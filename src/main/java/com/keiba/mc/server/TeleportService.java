@@ -48,6 +48,8 @@ public final class TeleportService {
         // 競馬場
         List<Object> vs = new ArrayList<>();
         for (Venue v : ks.data().venues.values()) {
+            if (com.keiba.core.Underground.isVenue(v) && !com.keiba.core.Underground.canVisit(ks.store(), p.getStringUUID()))
+                continue;   // 地下競馬場は、裏パスポートのランクが足りる人にだけ現れる
             List<Object> sp = new ArrayList<>();
             for (String[] s : VENUE_SPOTS)
                 if (VenueGeometry.spot(v, s[0]) != null)
@@ -73,6 +75,21 @@ public final class TeleportService {
                 mine.add(Json.map("kind", "ranch", "id", s.ownerUuid, "label", "自分の牧場", "spots", new ArrayList<Object>()));
             else
                 others.add(Json.map("kind", "ranch", "id", s.ownerUuid, "label", nm, "spots", new ArrayList<Object>()));
+        }
+        // 競馬協会(バベルの塔): 協会・カジノ、住人なら部屋・倉庫
+        if (ks.babel() != null && ks.babel().active() && ks.trade() != null) {
+            List<Object> bs = new ArrayList<>();
+            com.keiba.core.Babel bb = ks.trade().babel;
+            for (Object o : bb.destinations(p.getStringUUID())) {
+                Map<?, ?> d = (Map<?, ?>) o;
+                String kd = String.valueOf(d.get("kind"));
+                String did = String.valueOf(((Number) d.get("id")).longValue());
+                int fl = kd.equals("floor") ? Integer.parseInt(did) : 0;
+                if (kd.equals("floor") && fl != 1 && fl != 2 && fl != 3) continue;   // 階は協会・カジノだけ(上の階はエレベーターで)
+                if (!Boolean.TRUE.equals(d.get("ok"))) continue;
+                bs.add(Json.map("kind", "babel", "id", kd + ":" + did, "label", kd.equals("floor") ? (fl == 1 ? "協会(受付)" : fl == 2 ? "カジノ" : "ハイランクカジノ") : String.valueOf(d.get("label")), "spots", new ArrayList<Object>()));
+            }
+            groups.add(Json.map("title", "競馬協会 バベルの塔", "items", bs));
         }
         groups.add(Json.map("title", "自分の牧場", "items", mine));
         if (TradeSettings.i("tp.otherRanch") != 0)
@@ -106,6 +123,8 @@ public final class TeleportService {
                 Venue v = ks.data().venues.get(id);
                 if (v == null)
                     return new String[] { "その競馬場は見つかりません", "0" };
+                if (com.keiba.core.Underground.isVenue(v) && !com.keiba.core.Underground.canVisit(ks.store(), p.getStringUUID()))
+                    return new String[] { "その競馬場は見つかりません", "0" };
                 lv = ks.levelOf(v);
                 at = VenueGeometry.spot(v, spot.isEmpty() ? "ticket" : spot);
                 label = v.name;
@@ -119,6 +138,12 @@ public final class TeleportService {
                 at = ks.stage().doorSpot(sv);
                 label = sv.name;
                 break;
+            }
+            case "babel": {
+                if (ks.babel() == null) return new String[] { "バベルの塔は使えません", "0" };
+                String[] br = ks.babel().teleport(p, id);
+                if (br[1].equals("1")) last.put(p.getUUID(), System.currentTimeMillis());
+                return br;
             }
             case "ranch": {
                 RanchSite s = ks.sites().get(id);

@@ -154,7 +154,7 @@ public class LevelDesignTests {
         TradeSettings.reset();
 
         // ---- 入門の幼駒の初期年齢の設定
-        check(TradeSettings.get("starter.foalAgeYears") == 0.0, "標準は生まれたて");
+        check(TradeSettings.get("starter.foalAgeYears") == 1.0, "標準は1歳の幼駒(営業時間が7時間でも、翌日にはデビューできる)");
         TradeSettings.set("starter.foalAgeYears", 1.0); check(TradeSettings.get("starter.foalAgeYears") == 1.0, "初期年齢を変えられる"); TradeSettings.reset();
 
         // ---- 出馬表の見立て(過去成績から、今日の条件での成績と近走の調子)
@@ -191,6 +191,7 @@ public class LevelDesignTests {
                 if (age == 2 && w > 1) continue;
                 Horse hh = new Horse(); hh.id = "cv"; hh.sex = Sex.COLT; hh.birthMs = nowC - Math.round((age + 0.5) * Y); hh.wins = w; hh.runs = 3; hh.earnings = w * 3000L;
                 double miss = 1;
+                for (RaceDef d : DefaultRaces.autoRaces()) if (Eligibility.check(hh, d, nowC, Y) == null) miss = 0;   // 自動レースは、いつでも登録できる
                 for (RaceDef.VenueType vt : new RaceDef.VenueType[]{RaceDef.VenueType.LOCAL, RaceDef.VenueType.CENTRAL}) {
                     List<String> rr = DefaultRaces.defaultRotation(vt, alld); int hit = 0;
                     for (int c = 0; c < rr.size(); c++) { boolean ok = false; for (int k = 0; k < 3; k++) { RaceDef d = byId.get(rr.get((c + k) % rr.size())); if (d != null && Eligibility.check(hh, d, nowC, Y) == null) ok = true; } if (ok) hit++; }
@@ -198,16 +199,12 @@ public class LevelDesignTests {
                 }
                 if (1 - miss < worst) { worst = 1 - miss; worstAt = age + "歳" + w + "勝"; }
             }
-            check(worst >= 0.4, "標準の開催順(中央は重賞だけ・新馬〜条件戦は地方だけ)で、どの年齢・勝ち数でも出られるレースがある確率が40%以上(最低 " + Math.round(worst * 100) + "% = " + worstAt + ")");
+            check(worst >= 0.4, "標準の決まり(中央=G1・地方=G2/G3/ローカル・自動=新馬/未勝利/マイナーローカル)で、どの年齢・勝ち数でも出られるレースがある確率が40%以上(最低 " + Math.round(worst * 100) + "% = " + worstAt + ")");
         }
         List<String> rot = DefaultRaces.defaultRotation(RaceDef.VenueType.LOCAL, DefaultRaces.all());
         Map<String, Grade> gradeOf = new HashMap<>(); for (RaceDef r : DefaultRaces.all()) gradeOf.put(r.id, r.grade);
-        int maidenSlots = 0; for (String id : rot) if (gradeOf.get(id) == Grade.MAIDEN) maidenSlots++;
-        check(maidenSlots >= 8, "ローテーションに未勝利・新馬が十分入る(" + maidenSlots + "/" + rot.size() + ")");
-        int maxGap = 0, last = -1, first = -1;
-        for (int i = 0; i < rot.size(); i++) if (rot.get(i).equals("maiden_open")) { if (last >= 0) maxGap = Math.max(maxGap, i - last); else first = i; last = i; }
-        if (last >= 0) maxGap = Math.max(maxGap, rot.size() - last + first);
-        check(maxGap > 0 && maxGap <= rot.size() / 2 + 1, "古馬未勝利戦は1周に2回(間隔 " + maxGap + "/" + rot.size() + ")");
+        check(rot.stream().noneMatch(id -> gradeOf.get(id) == Grade.MAIDEN || gradeOf.get(id) == Grade.MINOR_LOCAL || gradeOf.get(id) == Grade.COND || gradeOf.get(id) == Grade.OPEN), "競馬場の開催順に新馬・未勝利・マイナーローカル・条件戦・オープンは入らない(自動レースが受け持つ)");
+        check(DefaultRaces.autoRaces().stream().filter(r -> r.grade == Grade.MAIDEN).count() >= 5 && DefaultRaces.autoRaces().stream().filter(r -> r.grade == Grade.MINOR_LOCAL).count() >= 4, "自動レースに新馬・未勝利・マイナーローカルが十分ある");
 
         // ---- 血統: 頭打ちにならない・最低〜最高からのランダム・運
         TradeSettings.reset();

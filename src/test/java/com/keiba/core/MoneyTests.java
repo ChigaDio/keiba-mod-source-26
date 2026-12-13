@@ -34,6 +34,7 @@ public class MoneyTests {
         Map<Grade, long[]> range = new EnumMap<>(Grade.class);
         List<RaceDef> all = new ArrayList<>(DefaultRaces.all()); all.addAll(DefaultRaces.worldPack()); all.addAll(DefaultRaces.autoRaces()); all.addAll(DefaultRaces.ladderGapFillers());
         for (RaceDef r : all) {
+            if (r.id.equals(Jackpot.RACE_ID)) { check(r.prize % 100_000L == 0 && r.prize > 0, r.id + ": 賞金は10万G単位 " + r.prize); continue; }   // 黄金の大祭典(ジャックポット)は別格
             long[] lh = range.computeIfAbsent(r.grade, k -> new long[]{Long.MAX_VALUE, 0});
             lh[0] = Math.min(lh[0], r.prize); lh[1] = Math.max(lh[1], r.prize);
             check(r.prize % 100_000L == 0 && r.prize > 0, r.id + ": 賞金は10万G単位 " + r.prize);
@@ -143,7 +144,7 @@ public class MoneyTests {
         // まっさらなワールドは換算しない(最初から新しい目盛り)
         Store fresh = new JsonFileStore(tmp());
         GameData g4 = new GameData(fresh); g4.load();
-        long g1prize = g4.racesList().stream().filter(r -> r.grade == Grade.G1).mapToLong(r -> r.prize).max().orElse(0);
+        long g1prize = g4.racesList().stream().filter(r -> r.grade == Grade.G1 && !r.id.equals(Jackpot.RACE_ID) && !r.id.startsWith("ug_")).mapToLong(r -> r.prize).max().orElse(0);
         check(Money.versionOf(fresh) == Money.VERSION && g1prize >= 100_000_000L && g1prize <= 500_000_000L, "新しいワールドは最初から億単位: " + Money.fmt(g1prize));
         Economy ef = new Economy(fresh); ef.deposit("p", 1000);
         new GameData(fresh).load();

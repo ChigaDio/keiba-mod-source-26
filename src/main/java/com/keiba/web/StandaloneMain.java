@@ -26,6 +26,7 @@ public final class StandaloneMain {
         Training.CFG.cooldownMs = Long.getLong("keiba.trainCooldownMin", 40L) * 60_000L;
         Training.CFG.feedCooldownMs = Long.getLong("keiba.feedCooldownMin", 60L) * 60_000L;
         Training.CFG.restCooldownMs = Long.getLong("keiba.restCooldownMin", 60L) * 60_000L;
+        Training.baseYearMs = Training.CFG.yearMs;
         Training.CFG.scale = Double.parseDouble(System.getProperty("keiba.trainScale", "1.0"));
         // 予約されていたバックアップからの復元があれば、データを開く前に展開する
         Path backupDir = Paths.get(System.getProperty("keiba.backupDir", dir.toAbsolutePath().normalize() + "-backups"));
@@ -34,16 +35,19 @@ public final class StandaloneMain {
         Store store = new JsonFileStore(dir, true);
         GameData data = new GameData(store);
         data.load();
-        if (data.venues.isEmpty()) {
+        boolean anyVenue = false;
+        for (Venue v0 : data.venues.values()) if (!Underground.isVenue(v0)) anyVenue = true;
+        if (!anyVenue) {
             String[][] defs = {{"tokyo", "東京競馬場"}, {"ooi", "大井競馬場"}};
             for (String[] d : defs) {
                 VenueTemplates.Template t = VenueTemplates.get(d[0]);
                 if (t == null) continue;
                 Venue v = VenueTemplates.createVenue(t, d[0], d[1]);
-                v.rotation = DefaultRaces.defaultRotation(v.type, data.racesList());
+                v.rotation = DefaultRaces.defaultRotation(v, data.racesList());
                 data.saveVenue(v);
             }
         }
+        Underground.ensureVenue(data);   // 地下競馬場のデータ(裏パスポートが無い人には見えない)
         Economy eco = new Economy(store);
         Scheduler sch = new Scheduler(data, eco);
         sch.forecastSims = 100;
@@ -76,6 +80,7 @@ public final class StandaloneMain {
         TradeHub hub = new TradeHub(data, eco, sch, autos);
         hub.load(System.currentTimeMillis());
         hub.seedDefaults(System.currentTimeMillis());
+        Ops.init(data.store, System.currentTimeMillis());
         WebAdmin web = new WebAdmin(data, sch, eco, token, port);
         web.setBindAddress(System.getProperty("keiba.bind", "127.0.0.1"));
         web.setAllowedOrigins(java.util.Arrays.asList(System.getProperty("keiba.origins", "").split(",")));
@@ -92,9 +97,13 @@ public final class StandaloneMain {
         System.out.println("管理Web: http://127.0.0.1:" + web.port() + "/?token=" + token);
         System.out.println("データ保存先: " + dir.toAbsolutePath() + "  (Ctrl+C で終了)");
         System.out.println("マイページ: http://127.0.0.1:" + web.port() + "/my/  (IDはMinecraftユーザー名。デモでは管理APIで発行: POST /api/accounts/<uuid>)");
-        long lastLife = 0;
+        long lastLife = 0, handledClose = Ops.lastClose(System.currentTimeMillis());
         while (true) {
             long now = System.currentTimeMillis();
+            if (Ops.frozen(now)) { sch.holdNew = true; Thread.sleep(1000); continue; }   // 営業時間の外は、処理を止める
+            long lc = Ops.lastClose(now);
+            if (lc > handledClose) { sch.shiftAfterClose(lc, Ops.nextOpen(lc) - lc); handledClose = lc; }
+            sch.holdNew = Ops.lastCall(now);
             try { sch.tick(now); } catch (Throwable e) { e.printStackTrace(); }
             data.kpi.tick(now);
             backup.tick(now);

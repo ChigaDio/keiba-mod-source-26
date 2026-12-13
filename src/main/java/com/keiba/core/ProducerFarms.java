@@ -125,9 +125,9 @@ public final class ProducerFarms {
         lastTick = now;
         List<CpuOwner> fs = list();
         if (fs.isEmpty()) return;
-        long slotMs = Math.max(1, TradeSettings.l("farm.slotHours")) * 3_600_000L;
+        long slotMs = Math.max(1, TradeSettings.l("farm.slotMin")) * 60_000L;
         long zone = TradeSettings.l("cpu.zoneOffsetMin") * 60_000L;
-        long idx = Math.floorDiv(now + zone, slotMs);
+        long idx = Math.floorDiv(Ops.worldLocal(now, zone), slotMs);
         if (lastSlot == Long.MIN_VALUE) { lastSlot = idx; saveSlot(); }
         if (idx > lastSlot) {
             long runs = Math.min(3, idx - lastSlot);
@@ -146,16 +146,19 @@ public final class ProducerFarms {
             }
             if (pendingSlots.isEmpty()) { Valuation.invalidate(data); cpus.invalidate(); slotBatchOpen = false; }
         }
-        long day = cpus.localDay(now), min = cpus.localMinuteOfDay(now);
         for (CpuOwner o : fs) {
             if (!o.enabled || heavy >= 1) continue;
             FarmProfile f = o.farm;
             try {
                 int off = Math.floorMod(o.id.hashCode(), 45);
-                if (f.lastGenDay != day && min >= TradeSettings.i("farm.genHour") * 60L + off) {
-                    f.lastGenDay = day; topUp(o, now); cpus.persist(o); heavy++; continue;
+                long genSlot = Ops.everyIndex(now, TradeSettings.l("farm.genEveryMin") * 60_000L, off * 60_000L, zone);
+                if (f.lastGenDay != genSlot) {
+                    boolean first = f.lastGenDay > genSlot;   // 周期の設定を変えた直後で、記録が先の番号になっているときは、補充せず周期だけ合わせる
+                    f.lastGenDay = genSlot;
+                    if (first) { cpus.persist(o); continue; }
+                    topUp(o, now); cpus.persist(o); heavy++; continue;
                 }
-                if (now - f.lastBreedMs >= TradeSettings.l("farm.breedIntervalHours") * 3_600_000L) {
+                if (Ops.elapsed(f.lastBreedMs, now) >= TradeSettings.l("farm.breedIntervalMin") * 60_000L) {
                     f.lastBreedMs = now; breedRun(o, now); cpus.persist(o); heavy++;
                 }
             } catch (RuntimeException ex) { o.addLog(now, "処理エラー: " + ex.getClass().getSimpleName()); cpus.persist(o); }
@@ -185,7 +188,7 @@ public final class ProducerFarms {
     public void slotFor(CpuOwner o, long now, long slotIdx) {
         FarmProfile f = o.farm;
         Rng rng = new Rng((slotIdx * 0x9E3779B97F4A7C15L) ^ o.id.hashCode() ^ now / 60_000L);
-        long slotMs = Math.max(1, TradeSettings.l("farm.slotHours")) * 3_600_000L;
+        long slotMs = Math.max(1, TradeSettings.l("farm.slotMin")) * 60_000L;
         long perDay = f.incomePerDay >= 0 ? f.incomePerDay : Math.round(TradeSettings.get("farm.incomeBase") + TradeSettings.get("farm.incomePerWealth") * o.wealth);
         long income = Math.round(perDay * slotMs / 86_400_000.0);
         if (income > 0) eco.deposit(o.uuid(), income);

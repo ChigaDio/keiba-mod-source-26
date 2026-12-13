@@ -39,7 +39,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1p
 #login form{background:var(--panel);padding:28px;border-radius:14px;border:1px solid var(--gold);width:340px}
 code{background:#0c1712;padding:1px 6px;border-radius:5px}
 .doc-cols{display:flex;gap:16px;align-items:flex-start}
-.doc-side{display:flex;flex-direction:column;gap:4px;min-width:170px;position:sticky;top:8px}
+.doc-side{display:flex;flex-direction:column;gap:4px;min-width:170px;position:sticky;top:8px;max-height:calc(100vh - 16px);overflow-y:auto}
 .doc-side button{text-align:left}.doc-side button.dim{opacity:.35}
 .doc-body{flex:1;min-width:0}
 .doc-h{margin:18px 0 6px;font-size:14px}

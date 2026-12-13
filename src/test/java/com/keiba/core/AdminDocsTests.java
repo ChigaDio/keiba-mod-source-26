@@ -31,7 +31,8 @@ public class AdminDocsTests {
 
         // 1) 書かれたコマンドは、実際のコマンド定義にある
         String src = Files.readString(Path.of(ROOT, "src/main/java/com/keiba/mc/cmd/KeibaCommands.java"))
-                + Files.readString(Path.of(ROOT, "src/main/java/com/keiba/mc/cmd/SaleCommands.java"));
+                + Files.readString(Path.of(ROOT, "src/main/java/com/keiba/mc/cmd/SaleCommands.java"))
+                + Files.readString(Path.of(ROOT, "src/main/java/com/keiba/mc/cmd/BabelCommands.java"));
         Set<String> literals = new HashSet<>();
         Matcher m = Pattern.compile("literal\\(\"([a-z_]+)\"\\)").matcher(src);
         while (m.find()) literals.add(m.group(1));

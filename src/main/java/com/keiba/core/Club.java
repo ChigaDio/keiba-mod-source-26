@@ -318,7 +318,7 @@ public final class Club {
         }
         long yearMs = Training.CFG.yearMs;
         // 幼駒もすぐ競走馬(2歳)になる
-        if (h.ageYears(now, yearMs) < 2.0) h.birthMs = now - Math.round(2.0 * yearMs);
+        if (h.ageYears(now, yearMs) < 2.0) h.birthMs = Ops.rewind(now, Math.round(2.0 * yearMs));
         h.saleRef = "";
         if (o.sold() > 0) { h.clubId = o.id; o.state = State.ACTIVE; byHorse.put(h.id, o.id); }
         else { o.state = State.ENDED; byHorse.remove(h.id); }

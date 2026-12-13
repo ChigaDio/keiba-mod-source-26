@@ -9,7 +9,7 @@
         "group": "Mod Development - keiba",
         "order": 0
       },
-      "projectName": "keiba-keiba-mod-source-26",
+      "projectName": "keiba",
       "mainClass": "net.neoforged.devlaunch.Main",
       "args": [
         "@D:\\Desk\\minecraft\\mod\\keiba\\keiba-mod-source-26\\build\\moddev\\clientRunProgramArgs.txt"
@@ -31,7 +31,7 @@
         "group": "Mod Development - keiba",
         "order": 1
       },
-      "projectName": "keiba-keiba-mod-source-26",
+      "projectName": "keiba",
       "mainClass": "net.neoforged.devlaunch.Main",
       "args": [
         "@D:\\Desk\\minecraft\\mod\\keiba\\keiba-mod-source-26\\build\\moddev\\serverRunProgramArgs.txt"

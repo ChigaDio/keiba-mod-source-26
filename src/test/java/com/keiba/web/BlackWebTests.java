@@ -76,14 +76,14 @@ public class BlackWebTests {
         for (Object o : Json.list(b2.j, "bag")) if (Json.str(mp(o), "id", "").equals("tune_mood")) bagItem = mp(o);
         check(bagItem != null && Json.str(bagItem, "text", "").equals(SpecialItems.get("tune_mood").text) && !Json.str(bagItem, "glyph", "").isEmpty() && Json.i(bagItem, "color", -1) >= 0, "持ち物にテキスト・色・字が付く(見た目を自動で作れる)");
         check(Json.list(bagItem, "lines").size() >= 2 && Json.list(bagItem, "lines").stream().noneMatch(o -> String.valueOf(o).contains("締め切")), "説明は行ごとに分かれ、「結果は締め切りで決まる」とは書かない");
-        // いまの既定では、マイページからは使えない(設定 black.useViaUi=0)。コードは残してあり、1にすれば使える
-        check(!Json.b(b2.j, "useViaUi", true), "画面のデータに、使えない印(useViaUi=false)が付く");
-        TradeWebTests.Resp u0 = my("POST", "black/use", Map.of("item", "tune_mood", "horse", "bw1"), ck);
-        check(!Json.b(u0.j, "ok", true) && Json.str(u0.j, "error", "").contains("使えません") && bm.count("u-steve", "tune_mood") == 1, "既定ではマイページからアイテムを使えず、持ち物も減らない: " + u0.raw);
+        // 既定では、マイページから餌・バフ系を使える。妨害(デバフ)系は、いつでもマイページからは使えない(実物で相手の馬を直接)
+        check(Json.b(b2.j, "useViaUi", false), "画面のデータに、使える印(useViaUi=true)が付く");
         TradeWebTests.Resp s0 = my("POST", "black/sabotage", Map.of("item", "tune_mood", "target", "bw1"), ck);
-        check(!Json.b(s0.j, "ok", true) && Json.str(s0.j, "error", "").contains("使えません"), "妨害もマイページからは使えない");
+        check(!Json.b(s0.j, "ok", true) && Json.str(s0.j, "error", "").contains("直接"), "妨害はマイページからは使えない(相手の馬を直接): " + s0.raw);
+        TradeSettings.set("black.useViaUi", 0);
+        TradeWebTests.Resp u0 = my("POST", "black/use", Map.of("item", "tune_mood", "horse", "bw1"), ck);
+        check(!Json.b(u0.j, "ok", true) && Json.str(u0.j, "error", "").contains("使えません") && bm.count("u-steve", "tune_mood") == 1, "設定を0にすると、マイページから使えず、持ち物も減らない: " + u0.raw);
         TradeSettings.set("black.useViaUi", 1);
-        check(Json.b(my("GET", "black", null, ck).j, "useViaUi", false), "設定を1にすると、使える印になる");
         TradeWebTests.Resp u1 = my("POST", "black/use", Map.of("item", "tune_mood", "horse", "bw1"), ck);
         check(u1.code == 200 && Json.b(u1.j, "ok", false) && bm.count("u-steve", "tune_mood") == 0, "使うと持ち物が減る: " + u1.raw);
         check(mp(u1.j.get("screen")).containsKey("bag"), "使ったあとの最新の画面が返る");

@@ -19,7 +19,7 @@ import java.security.SecureRandom;
 
 /** サーバー側のゲーム状態をまとめて持つ。サーバー起動中だけ get() が non-null。 */
 public final class KeibaServer {
-    private static final Logger LOG = LoggerFactory.getLogger("keiba");
+    static final Logger LOG = LoggerFactory.getLogger("keiba");
     private static KeibaServer INSTANCE;
 
     public static KeibaServer get() {
@@ -49,6 +49,8 @@ public final class KeibaServer {
     private com.keiba.mc.world.FarmBuilder farmBuilder;
     private ExchangeService exchange;
     private com.keiba.mc.world.ExchangeBuilder exchangeBuilder;
+    private BabelService babelService;
+    private com.keiba.mc.world.BabelBuilder babelBuilder;
     private Backup backup;
     private int tickCount;
     private final com.keiba.mc.world.SpectatorService crowd = new com.keiba.mc.world.SpectatorService(this);
@@ -57,6 +59,9 @@ public final class KeibaServer {
     private final BlackService black = new BlackService(this);
     private final com.keiba.mc.world.VisionService vision = new com.keiba.mc.world.VisionService(this);
     private final com.keiba.mc.world.VenueStaff staff = new com.keiba.mc.world.VenueStaff(this);
+    private final UgEventDirector ugEvents = new UgEventDirector(this);
+    private final WorldEventDirector worldEvents = new WorldEventDirector(this);
+    private final LogPusher logPusher = new LogPusher(this);
     private final java.util.Map<java.util.UUID, Long> joinedAt = new java.util.concurrent.ConcurrentHashMap<>();
 
     private KeibaServer(MinecraftServer s) {
@@ -69,6 +74,10 @@ public final class KeibaServer {
 
     public com.keiba.mc.world.VisionService vision() {
         return vision;
+    }
+
+    public UgEventDirector ugEvents() {
+        return ugEvents;
     }
 
     public com.keiba.mc.world.VenueStaff staff() {
@@ -110,6 +119,14 @@ public final class KeibaServer {
 
     public ExchangeService exchange() {
         return exchange;
+    }
+
+    public BabelService babel() {
+        return babelService;
+    }
+
+    public com.keiba.mc.world.BabelBuilder babelBuilder() {
+        return babelBuilder;
     }
 
     public com.keiba.mc.world.ExchangeBuilder exchangeBuilder() {
@@ -333,6 +350,7 @@ public final class KeibaServer {
     private void init() {
         // --- 設定をコアへ反映 ---
         Training.CFG.yearMs = (long) (KeibaConfig.YEAR_HOURS.get() * 3600_000L);
+        Training.baseYearMs = Training.CFG.yearMs;
         Training.CFG.cooldownMs = KeibaConfig.TRAIN_COOLDOWN_MIN.get() * 60_000L;
         Training.CFG.feedCooldownMs = KeibaConfig.FEED_COOLDOWN_MIN.get() * 60_000L;
         Training.CFG.restCooldownMs = KeibaConfig.REST_COOLDOWN_MIN.get() * 60_000L;
@@ -357,6 +375,7 @@ public final class KeibaServer {
         }
         data = new GameData(store);
         data.load();
+        data.mc = new McItems(server);   // ファンレターの贈り物・請求書のアイテム(持ち物の確認と受け渡し)
         economy = new Economy(store);
         ensureDefaultVenues();
 
@@ -388,6 +407,8 @@ public final class KeibaServer {
         autoRaces.yearMs = Training.CFG.yearMs;
         autoRaces.notifier = (uuid, msg) -> ranch.notifyOwner(uuid, "§6[競馬] §f" + msg);
         autoRaces.load(now());
+        Ops.init(data.store, now());   // 営業時間の世界時計(馬の年齢など)を使い始める時刻。初めてならいまを記録する
+        opsGate = new OpsGate(this);
 
         if (KeibaConfig.TRADE_ENABLED.get()) {
             try {
@@ -403,6 +424,8 @@ public final class KeibaServer {
                 farmBuilder = new com.keiba.mc.world.FarmBuilder(this);
                 exchange = new ExchangeService(this);
                 exchangeBuilder = new com.keiba.mc.world.ExchangeBuilder(this);
+                babelService = new BabelService(this);
+                babelBuilder = new com.keiba.mc.world.BabelBuilder(this);
                 LOG.info("[keiba] コンピューター馬主 {}人、セール会場 {}か所", hub.cpus.list().size(), hub.sales.venues().size());
             } catch (Throwable tradeError) {
                 LOG.error("[keiba] 取引機能の初期化に失敗しました。取引機能は無効のままです", tradeError);
@@ -414,6 +437,8 @@ public final class KeibaServer {
                 farmBuilder = null;
                 exchange = null;
                 exchangeBuilder = null;
+                babelService = null;
+                babelBuilder = null;
             }
         }
 
@@ -453,17 +478,26 @@ public final class KeibaServer {
 
     /** 初回だけ、中央(東京)と地方(大井)の競馬場データを用意する(ワールドへの建設は /keiba venue generate)。 */
     private void ensureDefaultVenues() {
-        if (!data.venues.isEmpty())
+        boolean any = false;
+        for (Venue v0 : data.venues.values())
+            if (!com.keiba.core.Underground.isVenue(v0) && !com.keiba.core.CustomRaces.isVenue(v0))
+                any = true;
+        if (any) {
+            com.keiba.core.Underground.ensureVenue(data);
+            com.keiba.core.CustomRaces.ensureVenue(data);
             return;
+        }
         String[][] defs = { { "tokyo", "tokyo", "東京競馬場" }, { "ooi", "ooi", "大井競馬場" } };
         for (String[] d : defs) {
             VenueTemplates.Template tpl = VenueTemplates.get(d[1]);
             if (tpl == null)
                 continue;
             Venue v = VenueTemplates.createVenue(tpl, d[0], d[2]);
-            v.rotation = DefaultRaces.defaultRotation(v.type, data.racesList());
+            v.rotation = DefaultRaces.defaultRotation(v, data.racesList());
             data.saveVenue(v);
         }
+        com.keiba.core.Underground.ensureVenue(data);   // 地下競馬場のデータ(建設は /keiba underground build)
+        com.keiba.core.CustomRaces.ensureVenue(data);   // カスタム競馬場のデータ(建設は /keiba custom build)
     }
 
     private void startWeb() {
@@ -640,9 +674,125 @@ public final class KeibaServer {
 
     // ------------------------------------------------------------------ tick
 
+    /**
+     * 地下競馬場を建てる(コマンド・管理タブレット共通)。データが無ければ作り、ワールドの最下層に生成する。
+     * 戻りは、できないときの理由(成功なら null)。
+     */
+    public String buildUnderground(net.minecraft.server.level.ServerLevel lv, net.minecraft.core.BlockPos at, int rot,
+            java.util.function.Consumer<String> say) {
+        if (TrackBuilder.busy())
+            return "別の競馬場を生成中です";
+        if (!lv.dimension().equals(net.minecraft.world.level.Level.OVERWORLD))
+            return "地下競馬場は、オーバーワールドでだけ建てられます(世界の最下層に掘るため)";
+        com.keiba.core.Underground.createVenue(data, true);
+        com.keiba.core.Venue v = data.venues.get(com.keiba.core.Underground.VENUE_ID);
+        if (v == null)
+            return "地下競馬場のデータを作れませんでした";
+        TrackBuilder.generate(lv, v, at, rot, say, null);
+        return null;
+    }
+
+    /**
+     * カスタム競馬場(東京と同じ見た目・内馬場は湖)を建てる(コマンド・管理タブレット共通)。
+     * 戻りは、できないときの理由(成功なら null)。
+     */
+    public String buildCustom(net.minecraft.server.level.ServerLevel lv, net.minecraft.core.BlockPos at, int rot,
+            java.util.function.Consumer<String> say) {
+        if (TrackBuilder.busy())
+            return "別の競馬場を生成中です";
+        com.keiba.core.CustomRaces.ensureVenue(data);
+        com.keiba.core.Venue v = data.venues.get(com.keiba.core.CustomRaces.VENUE_ID);
+        if (v == null)
+            return "カスタム競馬場のデータを作れませんでした";
+        TrackBuilder.generate(lv, v, at, rot, say, null);
+        return null;
+    }
+
+    private long ugEffectAt;
+
+    /** 地下競馬場の中にいる人に、耐火(マグマブロックで火傷しない)をつける。1秒ごと。 */
+    private void tickUnderground() {
+        if (server == null)
+            return;
+        com.keiba.core.Venue ug = null;
+        for (com.keiba.core.Venue v : data.venues.values())
+            if (com.keiba.core.Underground.isVenue(v) && v.origin != null && v.origin.length == 3)
+                ug = v;
+        if (ug == null)
+            return;
+        net.minecraft.server.level.ServerLevel lv = levelOf(ug);
+        if (lv == null)
+            return;
+        int by = ug.origin[1];
+        for (net.minecraft.server.level.ServerPlayer p : lv.players()) {
+            if (p.getY() < by - 8 || p.getY() > by + 60)
+                continue; // 世界の最下層にいる人だけ
+            p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE,
+                    260, 0, true, false, true));
+        }
+    }
+
+    private OpsGate opsGate;
+
+    /** 営業時間の外で、管理人以外のログインを止める(ログイン直後に呼ぶ)。キックしたら true。 */
+    public boolean kickIfClosed(net.minecraft.server.level.ServerPlayer p) { return opsGate != null && opsGate.kickIfClosed(p, now()); }
+
+    /** 建設の仕事だけを進める(営業時間の外でも止めない)。 */
+    private void tickBuilds() {
+        try {
+            com.keiba.mc.world.Protection.tick(server);
+        } catch (Throwable t) {
+            LOG.error("[keiba] Protection.tick", t);
+        }
+        try {
+            TrackBuilder.tickJobs(server);
+        } catch (Throwable t) {
+            LOG.error("[keiba] TrackBuilder", t);
+        }
+        if (KeibaConfig.RANCH_BUILD_ENABLED.get() && ranchBuilder != null) {
+            try {
+                ranchBuilder.tick(now());
+            } catch (Throwable t) {
+                LOG.error("[keiba] ranchBuilder", t);
+            }
+        }
+        if (hallBuilder != null) {
+            try {
+                hallBuilder.tick();
+            } catch (Throwable t) {
+                LOG.error("[keiba] hallBuilder", t);
+            }
+        }
+        if (farmBuilder != null) {
+            try {
+                farmBuilder.tick();
+            } catch (Throwable t) {
+                LOG.error("[keiba] farmBuilder", t);
+            }
+        }
+        if (exchangeBuilder != null) {
+            try {
+                exchangeBuilder.tick();
+            } catch (Throwable t) {
+                LOG.error("[keiba] exchangeBuilder", t);
+            }
+        }
+        if (babelBuilder != null) {
+            try {
+                babelBuilder.tick();
+            } catch (Throwable t) {
+                LOG.error("[keiba] babelBuilder", t);
+            }
+        }
+    }
+
     /** ServerTickEvent.Post から毎tick。 */
     public void tick() {
         tickCount++;
+        if (opsGate != null && opsGate.gate(now(), tickCount)) {   // 営業時間の外は、ゲームの処理をすべて止める
+            tickBuilds();   // ただし建設(競馬場・牧場・セール会場・バベルなど)は管理者の作業なので、営業時間の外でも進める
+            return;
+        }
         try {
             director.tick();
         } catch (Throwable t) {
@@ -663,6 +813,13 @@ public final class KeibaServer {
                 ranchBuilder.tick(now());
             } catch (Throwable t) {
                 LOG.error("[keiba] ranchBuilder", t);
+            }
+        }
+        if (tickCount % 20 == 0) {
+            try {
+                tickUnderground();
+            } catch (Throwable t) {
+                LOG.error("[keiba] tickUnderground", t);
             }
         }
         if (tickCount % 20 == 0 && abuse != null) {
@@ -704,6 +861,7 @@ public final class KeibaServer {
             }
             try {
                 data.kpi.tick(now);
+                data.kpi.sampleOnline(now, server.getPlayerList().getPlayerCount(), 0);   // 同時接続のピーク・平均(30秒に1回まで)
             } catch (Throwable t) {
                 LOG.error("[keiba] kpi.tick", t);
             }
@@ -750,6 +908,20 @@ public final class KeibaServer {
                 LOG.error("[keiba] exchangeBuilder", t);
             }
         }
+        if (babelBuilder != null) {
+            try {
+                babelBuilder.tick();
+            } catch (Throwable t) {
+                LOG.error("[keiba] babelBuilder", t);
+            }
+        }
+        if (babelService != null) {
+            try {
+                babelService.tick(now());
+            } catch (Throwable t) {
+                LOG.error("[keiba] babel", t);
+            }
+        }
         if (exchange != null) {
             try {
                 exchange.tick(now());
@@ -784,6 +956,27 @@ public final class KeibaServer {
                 black.tick();
             } catch (Throwable t) {
                 LOG.error("[keiba] tipsters.tick", t);
+            }
+        }
+        if (tickCount % 20 == 3) {
+            try {
+                logPusher.tick();
+            } catch (Throwable t) {
+                LOG.error("[keiba] logPusher.tick", t);
+            }
+        }
+        if (tickCount % 20 == 7) {
+            try {
+                ugEvents.tick(now());
+            } catch (Throwable t) {
+                LOG.error("[keiba] ugEvents.tick", t);
+            }
+        }
+        if (tickCount % 20 == 11) {
+            try {
+                worldEvents.tick(now());
+            } catch (Throwable t) {
+                LOG.error("[keiba] worldEvents.tick", t);
             }
         }
         if (tickCount % 10 == 0) {

@@ -226,3 +226,5 @@ public final class ModEntities { public static final DeferredRegister<EntityType
 * コア(テスト済み): `PaperFace`(新聞の紙面。`RaceFactory.Prepared` から印・オッズ・人気・コメントを作る。`lines` は説明文、`hasOdds`)、`VisionBoard`(ビジョンの内容。WAIT/ODDS/RACING/RESULT/IDLE。結果は `RaceInstance` の保存データだけから作れる)、`VisionLayout`(表示の配置=題名・副題・足元・左右4列、向き `yaw`/`right`、`text_display` を作る/書き換える/消すコマンドの文字列)。
 * MC: `NewspaperStandBlock`(右クリックで `KeibaServer.givePaper`。無料・同じレースは1人1部)、`ModItems.PaperItem`(右クリックで `UiService.openPaper` → 画面 "paper"。紙面のスナップショットは custom_data `keibaPaper`)、`ViewScreen.newspaper()`。`TrackBuilder` は馬券売り場に3つスタンドを置き、内馬場のビジョンの壁を建てて `spots["vision"]`(壁の手前のブロック)・`spots["vision_dir"]`(壁→客席の向き)を保存。`VisionService`(1秒ごと・128ブロック内にプレイヤーがいる競馬場だけ。内容が変わったときと30秒ごとに更新)。
 * 未確認の仮定: `text_display` の文字面が `Rotation` の向きに出ること(yaw=atan2(-dx,dz))、1行の高さ≒0.25×scale ブロック、座標が文字の中心であること。ずれたら `VisionLayout` の数値(`lineH`・各スロットの off/dy/scale)と `VisionService.geo` の0.40を調整。
+
+- バベルの塔: `BabelService`(舞台・窓口・カジノ)/`BabelBuilder`(段階的な建築)/`BabelCommands`。計算は core の `Babel`・`Casino`・`BabelPlan`。

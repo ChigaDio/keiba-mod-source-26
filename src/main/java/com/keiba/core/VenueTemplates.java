@@ -87,6 +87,16 @@ public final class VenueTemplates {
                 c("小倉 芝", Surface.TURF, 1615, 293, 130, 370, 25, true).slope(120, 270, 1.4),
                 c("小倉 ダート", Surface.DIRT, 1445, 291, 130, 350, 24, true),
                 "小回りで下り坂からの仕掛けが重要");
+        // ---- 地下(裏パスポート ランク3以上) ----
+        add("underground", "地下競馬場", "地下", RaceDef.VenueType.UNDERGROUND, 3, 0.0,
+                c("地下 芝", Surface.TURF, 2083, 526, 260, 520, 31, false).slope(180, 380, 1.0),
+                c("地下 ダート", Surface.DIRT, 1899, 502, 250, 480, 25, false),
+                "世界の最下層に建つ、東京と同じ大きさの競馬場。溶岩の灯りだけで走る。裏パスポートの上位の人だけが来られる");
+        // ---- カスタム競馬場(東京と同じ大きさ。ターフの内側は湖) ----
+        add("custom", "カスタム競馬場", "カスタム", RaceDef.VenueType.CUSTOM, 3, 0.15,
+                c("カスタム 芝", Surface.TURF, 2083, 526, 260, 520, 31, false).slope(180, 380, 1.0),
+                c("カスタム ダート", Surface.DIRT, 1899, 502, 250, 480, 25, false),
+                "プレイヤーが日時と条件を決めて開く、特別なレースの競馬場。東京と同じ大きさで、内側には湖と美しい風景が広がる");
         // ---- 地方 ----
         add("ooi", "大井競馬場", "南関東", RaceDef.VenueType.LOCAL, 2, 0.25,
                 c("大井 芝", Surface.TURF, 1500, 300, 130, 340, 22, false),

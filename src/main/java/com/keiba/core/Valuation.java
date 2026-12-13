@@ -15,19 +15,44 @@ public final class Valuation {
 
     private static final long INDEX_TTL_MS = 30_000L;
 
-    /** 全馬の参照用インデックス。 */
+    /**
+     * 全馬の参照用インデックス。馬は何千頭にもなるので、作るときは項目(Map)の参照とID表だけ用意して、
+     * Horse は必要になったものだけ作る(兄弟・産駒・祖先として実際に見るのはごく一部)。
+     */
     public static final class Index {
-        public final Map<String, Horse> byId = new HashMap<>();
-        public final Map<String, List<Horse>> bySire = new HashMap<>();
-        public final Map<String, List<Horse>> byDam = new HashMap<>();
+        private final Map<String, Map<String, Object>> raws = new HashMap<>();
+        private final Map<String, Horse> made = new java.util.concurrent.ConcurrentHashMap<>();
+        private final Map<String, List<String>> sireIds = new HashMap<>();
+        private final Map<String, List<String>> damIds = new HashMap<>();
+        /** ID から Horse(無ければ null)。 */
+        public final ById byId = new ById();
         long builtMs;
         /** 兄弟姉妹の点数の控え(この索引が生きている間だけ。人気種牡馬は産駒が多く、毎回数えると重い)。 */
         final Map<String, Double> sibMemo = new java.util.concurrent.ConcurrentHashMap<>();
 
+        public final class ById {
+            public Horse get(String id) {
+                if (id == null) return null;
+                Horse h = made.get(id);
+                if (h != null) return h;
+                Map<String, Object> m = raws.get(id);
+                if (m == null) return null;
+                h = Horse.fromMap(m);
+                Horse prev = made.putIfAbsent(id, h);
+                return prev != null ? prev : h;
+            }
+        }
+
+        private List<Horse> horses(List<String> ids) {
+            List<Horse> l = new ArrayList<>(ids.size());
+            for (String id : ids) { Horse h = byId.get(id); if (h != null) l.add(h); }
+            return l;
+        }
+
         public List<Horse> siblings(Horse h) {
             Map<String, Horse> out = new LinkedHashMap<>();
-            if (!h.damId.isEmpty()) for (Horse x : byDam.getOrDefault(h.damId, List.of())) if (!x.id.equals(h.id)) out.put(x.id, x);
-            if (!h.sireId.isEmpty()) for (Horse x : bySire.getOrDefault(h.sireId, List.of())) if (!x.id.equals(h.id)) out.putIfAbsent(x.id, x);
+            if (!h.damId.isEmpty()) for (Horse x : horses(damIds.getOrDefault(h.damId, List.of()))) if (!x.id.equals(h.id)) out.put(x.id, x);
+            if (!h.sireId.isEmpty()) for (Horse x : horses(sireIds.getOrDefault(h.sireId, List.of()))) if (!x.id.equals(h.id)) out.putIfAbsent(x.id, x);
             return new ArrayList<>(out.values());
         }
 
@@ -36,8 +61,8 @@ public final class Valuation {
         }
 
         public List<Horse> offspring(Horse h) {
-            if (h.sex == Sex.FILLY) return byDam.getOrDefault(h.id, List.of());
-            return bySire.getOrDefault(h.id, List.of());
+            if (h.sex == Sex.FILLY) return horses(damIds.getOrDefault(h.id, List.of()));
+            return horses(sireIds.getOrDefault(h.id, List.of()));
         }
     }
 
@@ -46,15 +71,16 @@ public final class Valuation {
     public static synchronized Index index(GameData data, long nowMs) {
         Index ix = CACHE.get(data);
         if (ix != null && Math.abs(nowMs - ix.builtMs) < INDEX_TTL_MS) return ix;
-        ix = new Index();
-        ix.builtMs = nowMs;
-        for (Horse h : data.allHorses()) {
-            ix.byId.put(h.id, h);
-            if (!h.sireId.isEmpty()) ix.bySire.computeIfAbsent(h.sireId, k -> new ArrayList<>()).add(h);
-            if (!h.damId.isEmpty()) ix.byDam.computeIfAbsent(h.damId, k -> new ArrayList<>()).add(h);
-        }
-        CACHE.put(data, ix);
-        return ix;
+        final Index nx = new Index();
+        nx.builtMs = nowMs;
+        data.eachRaw((id, m) -> {
+            nx.raws.put(id, m);
+            String sid = Json.str(m, "sireId", ""), did = Json.str(m, "damId", "");
+            if (!sid.isEmpty()) nx.sireIds.computeIfAbsent(sid, k -> new ArrayList<>()).add(id);
+            if (!did.isEmpty()) nx.damIds.computeIfAbsent(did, k -> new ArrayList<>()).add(id);
+        });
+        CACHE.put(data, nx);
+        return nx;
     }
 
     public static synchronized void invalidate(GameData data) { CACHE.remove(data); }

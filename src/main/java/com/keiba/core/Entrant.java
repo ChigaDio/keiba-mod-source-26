@@ -27,6 +27,12 @@ public final class Entrant {
     public Enums.Temper temper = Enums.Temper.NORMAL;
     public String jockeyName = "";
     public String ownerName = "";
+    /** 異名(地下競馬のダミー馬などに付く呼び名。なければ空)。 */
+    public String nick = "";
+    /** 見た目(地下のダミー馬。{@link DummyLook} の文字列。なければ空)。 */
+    public String look = "";
+    /** 地下から地上のレースに侵略してきた馬(馬券の対象外。いちばん後ろの馬番)。 */
+    public boolean invader;
     /** 勝負服などの表示色(RGB) */
     public int silks = 0xFFFFFF;
     /** 勝負服の柄(null なら silks の無地)。 */
@@ -51,7 +57,7 @@ public final class Entrant {
         Entrant e = new Entrant();
         e.id = id; e.name = name; e.stats = stats.copy(); e.apt = apt.copy(); e.style = style;
         e.skills = new ArrayList<>(skills); e.player = player; e.number = number; e.gate = gate;
-        e.jockey = jockey; e.condition = condition; e.temper = temper; e.jockeyName = jockeyName; e.ownerName = ownerName; e.silks = silks;
+        e.jockey = jockey; e.condition = condition; e.temper = temper; e.jockeyName = jockeyName; e.ownerName = ownerName; e.nick = nick; e.look = look; e.invader = invader; e.silks = silks;
         e.silkDesign = silkDesign == null ? null : silkDesign.copy(); e.menko = menko == null ? null : menko.copy(); e.silkOwner = silkOwner;
         return e;
     }
@@ -59,7 +65,7 @@ public final class Entrant {
     public java.util.Map<String, Object> toMap() {
         return Json.map("id", id, "name", name, "stats", stats.toMap(), "apt", apt.toMap(), "style", style.name(),
                 "skills", new ArrayList<Object>(skills), "player", player, "number", number, "gate", gate,
-                "jockey", jockey, "condition", condition, "temper", temper.name(), "jockeyName", jockeyName, "ownerName", ownerName, "silks", silks,
+                "jockey", jockey, "condition", condition, "temper", temper.name(), "jockeyName", jockeyName, "ownerName", ownerName, "nick", nick, "look", look == null ? "" : look, "invader", invader, "silks", silks,
                 "silkDesign", silkDesign == null ? null : silkDesign.toMap(), "menko", menko == null ? null : menko.toMap(), "silkOwner", silkOwner);
     }
 
@@ -72,7 +78,7 @@ public final class Entrant {
         e.player = Json.b(m, "player", false); e.number = Json.i(m, "number", 0); e.gate = Json.i(m, "gate", 0);
         e.jockey = Json.d(m, "jockey", 0.5); e.condition = Json.i(m, "condition", 0);
         e.temper = Json.en(m, "temper", Enums.Temper.class, Enums.Temper.NORMAL);
-        e.jockeyName = Json.str(m, "jockeyName", ""); e.ownerName = Json.str(m, "ownerName", ""); e.silks = Json.i(m, "silks", 0xFFFFFF);
+        e.jockeyName = Json.str(m, "jockeyName", ""); e.ownerName = Json.str(m, "ownerName", ""); e.nick = Json.str(m, "nick", ""); e.look = Json.str(m, "look", ""); e.invader = Json.b(m, "invader", false); e.silks = Json.i(m, "silks", 0xFFFFFF);
         if (m.get("silkDesign") instanceof java.util.Map) e.silkDesign = Livery.Silks.fromMap(Json.obj(m, "silkDesign"));
         if (m.get("menko") instanceof java.util.Map) e.menko = Livery.Menko.fromMap(Json.obj(m, "menko"));
         e.silkOwner = Json.str(m, "silkOwner", "");

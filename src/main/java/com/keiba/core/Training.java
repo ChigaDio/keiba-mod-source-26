@@ -64,6 +64,9 @@ public final class Training {
         }
     }
 
+    /** 設定ファイルの「馬の1歳の長さ」(管理Webで決めていないときに使う値)。起動時に設定する。0=未設定 */
+    public static volatile long baseYearMs = 0;
+
     /** 管理画面で明示的に決めた値だけ、設定(CFG)に反映する。 */
     public static void applySettings() {
         if (TradeSettings.isSet("train.gainScale")) CFG.scale = TradeSettings.get("train.gainScale");
@@ -149,6 +152,7 @@ public final class Training {
         if (h.pregnantUntilMs > 0) return "妊娠中は訓練できません";
         if (age < 0.25) return "まだ幼すぎて訓練できません";
         if (age < 1.0 && (k == Kind.POWER || k == Kind.STAMINA)) return "幼駒には負荷が高すぎます(スピード・賢さ・柔軟のみ可)";
+        if (k == Kind.REST && !h.registeredRaceId.isEmpty()) return "レースに登録中の馬は放牧できません(先に出走登録を取り消してください)";
         if (k == Kind.REST) {
             long rcd = CFG.restCooldownMs - (nowMs - h.lastRestMs);
             if (rcd > 0) return "放牧のクールタイム中です(あと" + waitText(rcd) + ")";

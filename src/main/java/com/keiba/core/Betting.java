@@ -86,11 +86,13 @@ public final class Betting {
     /** 1レース分の売上プール。 */
     public static final class Pool {
         public final int fieldSize;
+        /** 馬券の対象の頭数(地下の侵略馬は、いちばん後ろの馬番に入り、馬券の対象外)。通常は fieldSize と同じ。 */
+        public int betSize;
         public final Map<BetType, Map<String, Long>> money = new EnumMap<>(BetType.class);
         public final Map<BetType, Long> total = new EnumMap<>(BetType.class);
 
         public Pool(int fieldSize) {
-            this.fieldSize = fieldSize;
+            this.fieldSize = fieldSize; this.betSize = fieldSize;
             for (BetType t : BetType.values()) { money.put(t, new HashMap<>()); total.put(t, 0L); }
         }
 
@@ -135,10 +137,10 @@ public final class Betting {
 
     /** ファン投票(仮想売上)を作る。totalPerType は各券種の総額の目安。 */
     public static void addPublicMoney(Pool pool, Forecast fc, long totalPerType, Rng rng) {
-        int n = pool.fieldSize;
+        int n = pool.betSize;
         double[] w = fc.crowdStrength(rng);
-        // 単勝
-        double sum = 0; for (double x : w) sum += x;
+        // 単勝(侵略馬は馬券の対象外なので、人気の計算にも入れない)
+        double sum = 0; for (int i = 0; i < n && i < w.length; i++) sum += w[i];
         for (int i = 0; i < n; i++) pool.add(BetType.WIN, new int[]{i + 1}, round100(totalPerType * w[i] / sum));
         // 複勝(強さの平方根で平らに)
         double[] wp = new double[n]; double sp = 0;
@@ -209,11 +211,21 @@ public final class Betting {
         return s;
     }
 
+    /** 着順から、馬券の対象外の馬(馬番が betSize を超える侵略馬)を除く。複勝・ワイドなどは、除いた着順で数える。 */
+    public static int[] onlyBettable(int[] order, int betSize) {
+        if (order == null) return new int[0];
+        int c = 0; for (int x : order) if (x >= 1 && x <= betSize) c++;
+        if (c == order.length) return order;
+        int[] o = new int[c]; int k = 0;
+        for (int x : order) if (x >= 1 && x <= betSize) o[k++] = x;
+        return o;
+    }
+
     /** 確定オッズ(的中キー → 100G 当たりの払戻金額)。 */
     public static Map<String, Map<String, Long>> finalPayouts(Pool pool, int[] orderNumbers) {
         Map<String, Map<String, Long>> out = new LinkedHashMap<>();
         for (BetType t : BetType.values()) {
-            Set<String> keys = winningKeys(t, orderNumbers, pool.fieldSize);
+            Set<String> keys = winningKeys(t, onlyBettable(orderNumbers, pool.betSize), pool.betSize);
             long tot = pool.total.get(t);
             Map<String, Long> m = new LinkedHashMap<>();
             if (keys.isEmpty() || tot <= 0) { out.put(t.name(), m); continue; }
@@ -235,7 +247,7 @@ public final class Betting {
 
     /** チケットの払戻額。外れは 0。 */
     public static long payoutFor(Ticket tk, Map<String, Map<String, Long>> payouts, int[] orderNumbers, int fieldSize) {
-        Set<String> keys = winningKeys(tk.type, orderNumbers, fieldSize);
+        Set<String> keys = winningKeys(tk.type, onlyBettable(orderNumbers, fieldSize), fieldSize);
         String k = key(tk.type, tk.picks);
         if (!keys.contains(k)) return 0;
         Long per100 = payouts.getOrDefault(tk.type.name(), Collections.emptyMap()).get(k);

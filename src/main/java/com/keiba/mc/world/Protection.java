@@ -132,6 +132,14 @@ public final class Protection {
                     out.add(new Region(fp.dim, b[0], b[2], b[1], b[3], fp.y - 8, fp.y + FarmPlan.HEIGHT + 12));
                 }
             }
+            // 競馬協会(バベルの塔): 工事中から守る。敷地は±46ブロック・高さ約190ブロック
+            if (k.trade() != null) {
+                Babel.Tower bt = k.trade().babel.tower();
+                if (bt.placed && (bt.built || bt.buildRequested || bt.stage > 0)) {
+                    int[] bb = bt.plan().box();
+                    out.add(new Region(bt.dim, bb[0], bb[1], bb[4], bb[5], bb[2], bb[3]));
+                }
+            }
             // 牧場(建てた土地。工事中・引っ越し前の旧い場所も守る)
             for (RanchSite rs : k.sites().all()) {
                 if (rs.dim == null || rs.dim.isEmpty())
@@ -276,6 +284,12 @@ public final class Protection {
                 && sp.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
     }
 
+    /** バベルの塔: 自分の部屋の中だけは、持ち主が編集できる(壁・ドア・床・天井は守られたまま)。 */
+    private static boolean ownRoom(Entity e, BlockPos pos) {
+        KeibaServer k = KeibaServer.get();
+        return k != null && k.babel() != null && e instanceof ServerPlayer sp && k.babel().mayEditAt(sp, pos);
+    }
+
     private static void warn(Entity e) {
         if (!(e instanceof ServerPlayer sp))
             return;
@@ -291,7 +305,7 @@ public final class Protection {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onBreak(BreakBlockEvent e) {
-        if (isProtected(e.getLevel(), e.getPos()) && !canEdit(e.getPlayer())) {
+        if (isProtected(e.getLevel(), e.getPos()) && !canEdit(e.getPlayer()) && !ownRoom(e.getPlayer(), e.getPos())) {
             e.setCanceled(true);
             warn(e.getPlayer());
         }
@@ -299,7 +313,7 @@ public final class Protection {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onPlace(BlockEvent.EntityPlaceEvent e) {
-        if (isProtected(e.getLevel(), e.getPos()) && !canEdit(e.getEntity())) {
+        if (isProtected(e.getLevel(), e.getPos()) && !canEdit(e.getEntity()) && !ownRoom(e.getEntity(), e.getPos())) {
             e.setCanceled(true);
             warn(e.getEntity());
         }
@@ -313,7 +327,7 @@ public final class Protection {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onTool(BlockEvent.BlockToolModificationEvent e) {
-        if (isProtected(e.getLevel(), e.getPos()) && !canEdit(e.getPlayer()))
+        if (isProtected(e.getLevel(), e.getPos()) && !canEdit(e.getPlayer()) && !ownRoom(e.getPlayer(), e.getPos()))
             e.setCanceled(true); // 丸太の皮むき・耕す・道にする
     }
 

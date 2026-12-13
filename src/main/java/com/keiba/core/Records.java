@@ -33,6 +33,12 @@ public final class Records {
      * tickets は馬券(自動処理レースでは null)。
      */
     public synchronized void onSettled(RaceFactory.Prepared p, Map<String, Horse> horses, Settlement.Report rep, List<Betting.Ticket> tickets, long now, boolean auto) {
+        Underground.ctx(Underground.isRace(p.def));   // 地下のレースなら、この間に書くニュース・記事に「地下」の印がつく
+        try { settled(p, horses, rep, tickets, now, auto); }
+        finally { Underground.ctx(false); }
+    }
+
+    private void settled(RaceFactory.Prepared p, Map<String, Horse> horses, Settlement.Report rep, List<Betting.Ticket> tickets, long now, boolean auto) {
         RaceDef def = p.def;
         RaceInstance inst = p.inst;
         int n = p.field.size();
@@ -56,9 +62,9 @@ public final class Records {
             long prize = prizeOf.getOrDefault(e.id, 0L);
             order.add(Json.map("rank", k + 1, "number", e.number, "gate", e.gate, "horseId", e.id, "name", e.name, "owner", e.ownerName, "jockey", e.jockeyName,
                     "style", e.style.label, "time", round2(time), "margin", round2(margin), "last3f", Double.isNaN(last3) ? 0 : round2(last3),
-                    "odds", o, "pop", pe == null ? 0 : pe.popularity, "player", e.player, "silks", e.silks, "silkCode", e.silkCode(), "menko", e.menkoCode(), "cloth", Livery.SaddleCloth.color(e.gate)));
+                    "odds", o, "pop", pe == null ? 0 : pe.popularity, "nick", e.nick, "player", e.player, "silks", e.silks, "silkCode", e.silkCode(), "menko", e.menkoCode(), "cloth", Livery.SaddleCloth.color(e.gate)));
             // 馬ごとの過去成績(能力は入れない)
-            Map<String, Object> rec = Json.map("instance", inst.id, "raceId", def.id, "race", def.name, "grade", def.grade.name(), "gradeLabel", def.grade.label,
+            Map<String, Object> rec = Json.map("instance", inst.id, "raceId", def.id, "race", def.name, "jackpot", def.jackpot, "grade", def.grade.name(), "gradeLabel", def.grade.label,
                     "ms", now, "venue", venueName, "surface", def.surface.label, "distance", def.distance, "ground", inst.ground.name(), "weather", inst.weather.name(),
                     "name", e.name, "rank", k + 1, "field", n, "number", e.number, "time", round2(time), "margin", round2(margin), "last3f", Double.isNaN(last3) ? 0 : round2(last3),
                     "pop", pe == null ? 0 : pe.popularity, "odds", o, "jockey", e.jockeyName, "style", e.style.label, "prize", prize, "auto", auto);
@@ -67,15 +73,16 @@ public final class Records {
             if (k == 0) winnerHorse = h;
             if (k == 1) secondMargin = margin;
             if (pe != null && pe.popularity == 1) { favName = e.name; favRank = k + 1; }
-            if (h != null) creditTeam(h.ownerUuid, k == 0, def.grade == Enums.Grade.G1 && k == 0, prizeOf.getOrDefault(h.id, 0L), now);
+            if (h != null) creditTeam(h.ownerUuid, k == 0, def.officialGrade() == Enums.Grade.G1 && k == 0, prizeOf.getOrDefault(h.id, 0L), now);
         }
-        Map<String, Object> log = Json.map("instance", inst.id, "raceId", def.id, "name", def.name, "grade", def.grade.name(), "gradeLabel", def.grade.label,
+        Map<String, Object> log = Json.map("instance", inst.id, "raceId", def.id, "name", def.name, "jackpot", def.jackpot, "grade", def.grade.name(), "gradeLabel", def.grade.label,
                 "venue", venueName, "ms", now, "surface", def.surface.label, "distance", def.distance, "weather", inst.weather.name(), "ground", inst.ground.name(),
                 "field", n, "order", order, "headline", p.paper == null ? "" : p.paper.headline, "pace", p.result.paceLabel(), "auto", auto, "slot", inst.slotId);
+        if (Underground.isRace(def)) log.put("ug", true);
         addLog(log);
         // ニュース
-        boolean big = def.grade.rank <= Enums.Grade.G3.rank;
-        boolean g1 = def.grade == Enums.Grade.G1;
+        boolean big = def.officialGrade().rank <= Enums.Grade.G3.rank;
+        boolean g1 = def.officialGrade() == Enums.Grade.G1;
         boolean upset = winnerOdds >= TradeSettings.get("news.upsetOdds") && !auto;
         String link = "race:" + inst.id;
         if (big || upset || !inst.slotId.isEmpty()) {
@@ -117,7 +124,7 @@ public final class Records {
             if (ev.isNew()) data.boards.bump("rivals", 1);
             if (ev.isNew() && newsOn) data.news.add("rival", "【ライバル成立】" + a + "と" + b + "が「" + Json.str(m, "title", "") + "」の関係に(" + meets + "度の接戦)", "horse:" + Json.str(m, "a", ""), now);
             else if (levelUp && newsOn) data.news.add("rival", "【ライバル】" + a + "と" + b + "、通算" + meets + "度目の対決(" + Json.str(m, "title", "") + ")", "horse:" + Json.str(m, "a", ""), now);
-            if (ev.isNew() || levelUp || (!ev.isNew() && p.def.grade.rank <= Enums.Grade.G3.rank && !auto)) {
+            if (ev.isNew() || levelUp || (!ev.isNew() && p.def.officialGrade().rank <= Enums.Grade.G3.rank && !auto)) {
                 Articles.Article ra = data.articles.rival(ev, p.def.name, venueName, p.inst.id, now);
                 if (ra != null) data.articles.add(ra);
             }
@@ -197,6 +204,19 @@ public final class Records {
         List<Object> out = new ArrayList<>();
         for (Map<String, Object> e : logCache) {
             if (!includeAuto && Json.b(e, "auto", false)) continue;
+            out.add(e);
+            if (out.size() >= limit) break;
+        }
+        return out;
+    }
+
+    /** ugOk=false なら、地下のレースを除く。 */
+    public synchronized List<Object> raceLog(int limit, boolean includeAuto, boolean ugOk) {
+        loadLog();
+        List<Object> out = new ArrayList<>();
+        for (Map<String, Object> e : logCache) {
+            if (!includeAuto && Json.b(e, "auto", false)) continue;
+            if (!ugOk && Json.b(e, "ug", false)) continue;
             out.add(e);
             if (out.size() >= limit) break;
         }

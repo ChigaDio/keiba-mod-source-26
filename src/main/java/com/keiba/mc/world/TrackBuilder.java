@@ -17,6 +17,8 @@ import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.WallBlock;
+import net.minecraft.world.level.block.state.properties.WallSide;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -42,6 +44,10 @@ public final class TrackBuilder {
     private static final long BUDGET_NS = 12_000_000L; // 1tick あたり 12ms まで
     /** コース上空の片付け: コース面からこの高さ(ブロック)まで、砂・砂利・木・山などをすべて消す。落下ブロックが後から降ってこないように。 */
     private static final int CLEAR_UP = 300;
+    /** 地下競馬場: ワールドの最下層(岩盤の上)から、コース面までの高さ。岩盤は最大で下から5段。 */
+    private static final int UG_FLOOR_ABOVE_MIN = 9;
+    /** 地下競馬場: 空洞の高さ(コース面から天井まで)。スタンドの屋根より十分に高く。 */
+    private static final int UG_CAVE_HEIGHT = 44;
     /** ラチの上に置く灯りの間隔(ラチ沿いのブロック数)。 */
     private static final int RAIL_LIGHT_EVERY = 8;
 
@@ -87,6 +93,26 @@ public final class TrackBuilder {
         int damCount, ringCleared;
         boolean ringDone;
         Purge purge;
+        /** 内馬場のくり抜き(コースの内側の上空を片付ける)の作業状態 */
+        boolean hollowDone;
+        /** 置いた列のあいだの取り残し(広場の縦の筋・コーナーのすき間)を片付ける作業の状態 */
+        long[] gapKeys;
+        int gapIdx, gapCleared;
+        boolean gapDone;
+        /** 仕上げの片付け(全部置いたあと、範囲全体の上空を必ず片付ける)の状態 */
+        boolean postDone, postAnnounced;
+        int px0, pz0, pw, ph;
+        long pIdx, pCells, pCleared;
+        int hx0, hz0, hw, hh, hHead, hTail;
+        java.util.BitSet hSeen;
+        int[] hQueue;
+        int hCleared;
+        /** 地下競馬場か(世界の最下層に空洞を掘って建て、見た目を黒系・マグマ系に置き換える)。 */
+        boolean ug;
+        /** カスタム競馬場か(東京と同じ形で、内馬場が湖。桜・島・橋・あずまや・灯台などの景色を作る)。 */
+        boolean custom;
+        /** コース面から上を片付ける高さ。地上は CLEAR_UP、地下は空洞の高さ。 */
+        int clearUp = CLEAR_UP;
 
         void put(int x, int y, int z, BlockState s) {
             layer.put(new BlockPos(x, y, z).asLong(), s);
@@ -101,7 +127,24 @@ public final class TrackBuilder {
         }
 
         void commit() {
-            // 柵は隣の柵とつながるように向きを設定する(setBlock は隣接更新をしないため)
+            if (ug) {
+                for (Map.Entry<Long, BlockState> e : layer.entrySet()) {
+                    BlockState t = UndergroundStyle.theme(e.getValue());
+                    if (t != e.getValue())
+                        e.setValue(t);
+                }
+            }
+            // 柵・壁は隣とつながるように向きを設定する(setBlock は隣接更新をしないため)
+            for (Map.Entry<Long, BlockState> e : layer.entrySet()) {
+                BlockState s = e.getValue();
+                if (!(s.getBlock() instanceof WallBlock))
+                    continue;
+                BlockPos p = BlockPos.of(e.getKey());
+                e.setValue(s.setValue(BlockStateProperties.NORTH_WALL, wallAt(p.north()) ? WallSide.LOW : WallSide.NONE)
+                        .setValue(BlockStateProperties.SOUTH_WALL, wallAt(p.south()) ? WallSide.LOW : WallSide.NONE)
+                        .setValue(BlockStateProperties.EAST_WALL, wallAt(p.east()) ? WallSide.LOW : WallSide.NONE)
+                        .setValue(BlockStateProperties.WEST_WALL, wallAt(p.west()) ? WallSide.LOW : WallSide.NONE));
+            }
             for (Map.Entry<Long, BlockState> e : layer.entrySet()) {
                 BlockState s = e.getValue();
                 if (!(s.getBlock() instanceof FenceBlock))
@@ -120,6 +163,11 @@ public final class TrackBuilder {
             for (Map.Entry<Long, BlockState> e : l)
                 ops.add(new Op(e.getKey(), e.getValue()));
             layer = new LinkedHashMap<>();
+        }
+
+        private boolean wallAt(BlockPos p) {
+            BlockState n = layer.get(p.asLong());
+            return n != null && (n.getBlock() instanceof WallBlock || n.getBlock() instanceof FenceGateBlock);
         }
 
         private boolean fenceAt(BlockPos p) {
@@ -160,6 +208,9 @@ public final class TrackBuilder {
     public static void generate(ServerLevel lv, Venue v, BlockPos base, int rotationQuarter, Consumer<String> say,
             Runnable onDone) {
         VisionService.clear(lv, v); // 作り直すときは古いビジョンの表示を消す
+        boolean ug = Underground.isVenue(v);
+        if (ug) // 地下競馬場: プレイヤーの高さではなく、ワールドのいちばん下(岩盤のすぐ上)から建てる
+            base = new BlockPos(base.getX(), lv.getMinY() + UG_FLOOR_ABOVE_MIN, base.getZ());
         v.origin = new int[] { base.getX(), base.getY(), base.getZ() };
         v.dimension = lv.dimension().identifier().toString();
         v.rotationQuarter = ((rotationQuarter % 4) + 4) % 4;
@@ -170,8 +221,14 @@ public final class TrackBuilder {
         j.say = say;
         j.onDone = onDone;
         j.mpb = VenueGeometry.metersPerBlock();
+        if (ug) {
+            j.ug = true;
+            j.clearUp = UG_CAVE_HEIGHT;
+        }
+        j.custom = !ug && com.keiba.core.CustomRaces.isVenue(v);
         plan(j);
         JOBS.add(j);
+        Protection.invalidate(); // 建て始めた時点から保護範囲に入れる(出来上がりを待たない)
         say.accept("§6[競馬場] §f" + v.name + " の生成を開始します(配置 " + j.ops.size() + " ブロック)。完了まで数分かかります。");
     }
 
@@ -226,6 +283,8 @@ public final class TrackBuilder {
             j.lastPct = pct;
             j.say.accept("§7[競馬場] 生成中 " + pct + "%");
         }
+        if (j.next >= j.ops.size() && !postClear(j, t0))
+            return; // 仕上げの片付けが次の tick に続く
         if (j.next >= j.ops.size()) {
             JOBS.poll();
             if (j.purge != null)
@@ -292,6 +351,11 @@ public final class TrackBuilder {
         Random rnd = new Random(v.name == null ? 1L : v.name.hashCode());
         BlockState turf = ModBlocks.TRACK_TURF.get().defaultBlockState(),
                 dirt = ModBlocks.TRACK_DIRT.get().defaultBlockState();
+        if (j.ug) { // ターフは黒曜石、ダートは玄武岩(滑らか)
+            turf = Blocks.OBSIDIAN.defaultBlockState();
+            Block sb = UndergroundStyle.named("smooth_basalt");
+            dirt = (sb == null ? Blocks.BLACKSTONE : sb).defaultBlockState();
+        }
         BlockState soil = SOIL;
 
         // 1) コース面(整地+舗装)
@@ -328,7 +392,10 @@ public final class TrackBuilder {
                     j.put(p.getX(), by + 1, p.getZ(), RAIL);
                     // 夜でも見やすいように、ラチの上に一定間隔で灯り(ランタン)を置く。内ラチと外ラチは別々に数える
                     int cnt = lane < 0 ? ++innerCnt : ++outerCnt;
-                    j.put(p.getX(), by + 2, p.getZ(), cnt % RAIL_LIGHT_EVERY == 0 ? RAIL_LAMP : AIR);
+                    int every = j.ug ? 2 : RAIL_LIGHT_EVERY; // 地下はもっと細かく灯す
+                    j.put(p.getX(), by + 2, p.getZ(), cnt % every == 0 ? RAIL_LAMP : AIR);
+                    if (j.ug && cnt % every == 0) // 見えない明かり(光源ブロック)で、コース全体を明るくする
+                        j.put(p.getX(), by + 5, p.getZ(), Blocks.LIGHT.defaultBlockState());
                 }
             }
             // ハロン棒: ゴールまで残り 200m,400m,... 。1000m の倍数は赤、それ以外は白。
@@ -437,12 +504,16 @@ public final class TrackBuilder {
         for (int x = cx - len / 2 + 2; x <= mx0 + 24; x += 9) {
             if (Math.abs(x - cx) <= 4 || Math.abs(x - hallMid) <= 3)
                 continue;
-            tree(j, x, bz0 + oz * (pd0 + 5), rnd);
+            if (j.ug)
+                ugLamp(j, x, bz0 + oz * (pd0 + 5)); // 地下には木も花も無い。かわりに灯り
+            else
+                tree(j, x, bz0 + oz * (pd0 + 5), rnd);
         }
         for (int x = cx - len / 2 + 6; x <= mx0 + 20; x += 9) {
             if (Math.abs(x - cx) <= 4 || Math.abs(x - hallMid) <= 3)
                 continue;
-            flowerBed(j, x - 1, bz0 + oz * (pd0 + 4), 3, 2, rnd);
+            if (!j.ug)
+                flowerBed(j, x - 1, bz0 + oz * (pd0 + 4), 3, 2, rnd);
         }
         double dirtInset = 0; // 芝の内側にダートがあるときは、ダートの内ラチのさらに内側へビジョンを置く
         for (Enums.Surface sf : v.courses.keySet())
@@ -460,7 +531,7 @@ public final class TrackBuilder {
         // 俯瞰: 内馬場の中央(ローカル座標で、前直線の中央・半径の位置)の高所
         double[] mc = main.center();
         double[] cw = VenueGeometry.toWorld(v, mc[0] + shMain[0], mc[1] + shMain[1]);
-        v.spots.put("camera", new int[] { (int) Math.floor(cw[0]), by + 55, (int) Math.floor(cw[1]) });
+        v.spots.put("camera", new int[] { (int) Math.floor(cw[0]), by + (j.ug ? UG_CAVE_HEIGHT - 8 : 55), (int) Math.floor(cw[1]) });
         // 券売所(モーテルのロビー)の中のスタッフ位置(ticketHall と同じ配置: 左端 mx0、中央 mmid)
         putSpot(j, "ticket", j.lp(mmid, bz0 + oz * 5, 1));
         putSpot(j, "npc_reception1", j.lp(mmid - 4, bz0 + oz * 4, 1));
@@ -472,6 +543,18 @@ public final class TrackBuilder {
         v.spots.put("npc_stable1", new int[] { stableAnchor.getX() + 4, by + 1, stableAnchor.getZ() + 2 });
         v.spots.put("npc_stable2", new int[] { stableAnchor.getX() + 14, by + 1, stableAnchor.getZ() + 2 });
 
+        // 4b) 地下競馬場: 内馬場のマグマとネザー風の地形、まわりの床、天井の下まで掘る範囲の登録
+        if (j.ug) {
+            ugCavern(j, main);
+            j.commit();
+        }
+        // 4c) カスタム競馬場: 内馬場いっぱいの湖と、島・橋・鳥居・あずまや・灯台・桜
+        if (j.custom) {
+            customLake(j, main);
+            j.commit();
+            putSpot(j, "npc_host", j.lp(mmid + 8, bz0 + oz * 4, 1)); // レース開催受付のスタッフ(券売所の中)
+        }
+
         // 5) 場内スタッフ(受付・店員・厩舎員・調教師・係員)。いなくなったら VenueStaff が定期的に補充する。
         j.tasks.add(() -> {
             Protection.invalidate();
@@ -479,6 +562,437 @@ public final class TrackBuilder {
             if (k != null)
                 k.staff().ensure(j.v);
         });
+    }
+
+
+    // ------------------------------------------------------------------ 地下競馬場
+
+    /** 天井の1枚上を石で塞ぐ(掘った空洞に、上の洞窟の水や溶岩が落ちてこないように)。 */
+    private static void sealCeiling(Job j, BlockPos.MutableBlockPos mp, int x, int z, int y) {
+        if (y > j.lv.getMaxY())
+            return;
+        mp.set(x, y, z);
+        BlockState st = j.lv.getBlockState(mp);
+        if (st.isAir() || !st.getFluidState().isEmpty())
+            j.lv.setBlock(mp, Blocks.DEEPSLATE.defaultBlockState(), Block.UPDATE_CLIENTS);
+    }
+
+    /** 地下の灯り柱(黒い石の壁+シュルームライト)。木や花のかわり。 */
+    private static void ugLamp(Job j, int bx, int bz) {
+        BlockState wall = Blocks.POLISHED_BLACKSTONE_WALL.defaultBlockState();
+        j.lput(bx, bz, 0, Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState());
+        j.lput(bx, bz, 1, wall);
+        j.lput(bx, bz, 2, wall);
+        j.lput(bx, bz, 3, wall);
+        j.lput(bx, bz, 4, Blocks.SHROOMLIGHT.defaultBlockState());
+    }
+
+    private static int hash2(int x, int z) {
+        int h = x * 73856093 ^ z * 19349663;
+        h ^= h >>> 13;
+        h *= 0x5bd1e995;
+        h ^= h >>> 15;
+        return h & 0x7fffffff;
+    }
+
+    /**
+     * 地下競馬場の仕上げ: (1) ターフの内側すべてをマグマ(溶岩)にして、パーリンノイズで盛り上げたネザー風の地形(ネザーラック・玄武岩・
+     * ブラックストーン・ソウルサンド・グロウストーン)を作る。スタンドからコースの向こう側が見えるように、高さは低く、コースの近くはさらに低く抑える。
+     * (2) 施設とコースのあいだの空き地に、黒い石の床と灯りを敷く(空洞の底)。(3) 空洞を掘る範囲に、置かなかった列も加える。
+     */
+    private static void ugCavern(Job j, CourseLayout main) {
+        int by = j.base.getY();
+        double mpb = j.mpb;
+        Venue v = j.v;
+        // いちばん内側のコース(ダートが芝の内側にあれば、ダート)
+        CourseLayout in = main;
+        double[] ish = VenueGeometry.shift(v, main.surface);
+        for (CourseLayout c : v.courses.values()) {
+            double[] sh = VenueGeometry.shift(v, c.surface);
+            if (c.geoRadius() < in.geoRadius() || (c != main && VenueGeometry.isNested(v, c.surface))) {
+                in = c;
+                ish = sh;
+            }
+        }
+        long seed = v.name == null ? 7L : v.name.hashCode() * 31L + 17;
+        UndergroundStyle.Perlin big = new UndergroundStyle.Perlin(seed), fine = new UndergroundStyle.Perlin(seed ^ 0x9E3779B9L);
+        BlockState lava = Blocks.LAVA.defaultBlockState();
+        BlockState netherrack = Blocks.NETHERRACK.defaultBlockState(), blackstone = Blocks.BLACKSTONE.defaultBlockState();
+        BlockState basalt = Blocks.BASALT.defaultBlockState(), smooth = Blocks.SMOOTH_BASALT.defaultBlockState();
+        BlockState soul = Blocks.SOUL_SAND.defaultBlockState(), glow = Blocks.GLOWSTONE.defaultBlockState(), magma = Blocks.MAGMA_BLOCK.defaultBlockState();
+        Set<Long> infield = new HashSet<>();
+        int[] visionSpot = v.spots.get("vision");
+        double R = in.geoRadius(), S = in.geoStraight(), cz = in.center()[1] + ish[1], x0 = ish[0], x1 = ish[0] + S;
+        double margin = 3.0 * mpb;
+        int bx0 = (int) Math.floor((x0 - R) / mpb) - 1, bx1 = (int) Math.ceil((x1 + R) / mpb) + 1;
+        int bz0 = (int) Math.floor((cz - R) / mpb) - 1, bz1 = (int) Math.ceil((cz + R) / mpb) + 1;
+        int lavaCols = 0, landCols = 0;
+        for (int bx = bx0; bx <= bx1; bx++)
+            for (int bz = bz0; bz <= bz1; bz++) {
+                double lx = bx * mpb, lz = bz * mpb;
+                double dz = lz - cz, depth; // 内ラチからの内側への深さ[m]
+                if (lx >= x0 && lx <= x1)
+                    depth = R - Math.abs(dz);
+                else
+                    depth = R - Math.hypot(lx - (lx < x0 ? x0 : x1), dz);
+                if (depth < margin)
+                    continue;
+                BlockPos wp = j.lp(bx, bz, 0);
+                int x = wp.getX(), z = wp.getZ();
+                long k = ck(x, z);
+                if (j.colBottom.containsKey(k) || !infield.add(k))
+                    continue;
+                if (visionSpot != null && ((Math.abs(x - visionSpot[0]) <= 13 && Math.abs(z - visionSpot[2]) <= 4)
+                        || (Math.abs(x - visionSpot[0]) <= 4 && Math.abs(z - visionSpot[2]) <= 13)))
+                    continue; // 大型ビジョンの壁と手前の足場は、地形で埋めない
+                double fade = Math.max(0, Math.min(1, (depth / mpb - 3) / 14.0)); // コースの近くは低く、中央に向かって高く
+                double n = big.fbm(x / 30.0, z / 30.0, 4);
+                double raw = (n - 0.03) * 16;
+                int hgt = raw <= 0.6 ? 0 : (int) Math.round(raw * (0.2 + 0.8 * fade));
+                hgt = Math.min(hgt, 1 + (int) Math.round(6 * fade));
+                if (hgt <= 0) { // マグマの海
+                    j.put(x, by - 3, z, blackstone);
+                    j.put(x, by - 2, z, lava);
+                    j.put(x, by - 1, z, lava);
+                    lavaCols++;
+                    continue;
+                }
+                landCols++;
+                int top = by - 1 + hgt;
+                for (int y = by - 3; y <= top; y++)
+                    j.put(x, y, z, netherrack);
+                double r = fine.noise(x / 8.0, z / 8.0);
+                BlockState cap;
+                int hh = hash2(x, z);
+                if (hh % 97 == 0 && hgt >= 2)
+                    cap = glow;
+                else if (hgt <= 1)
+                    cap = r > 0.15 ? soul : netherrack;
+                else if (hgt >= 5)
+                    cap = r > 0 ? smooth : blackstone;
+                else
+                    cap = r > 0.5 ? magma : r < -0.45 ? blackstone : r > 0.2 ? basalt : netherrack;
+                j.put(x, top, z, cap);
+                // ときどき、細い玄武岩の柱(ネザーの玄武岩の三角州のように)
+                if (fade >= 0.6 && hgt >= 3 && hh % 163 == 1)
+                    for (int y = top + 1; y <= Math.min(top + 5, by + 9); y++)
+                        j.put(x, y, z, basalt);
+            }
+        // 施設とコースのまわりの空き地: 黒い石の床+灯り。掘る範囲に入れる
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+        for (Long k : j.colTop.keySet()) {
+            int x = (int) (k >> 32), z = (int) k.longValue();
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x);
+            minZ = Math.min(minZ, z);
+            maxZ = Math.max(maxZ, z);
+        }
+        int M = 10, floorCols = 0;
+        BlockState deepslate = Blocks.DEEPSLATE.defaultBlockState(), shroom = Blocks.SHROOMLIGHT.defaultBlockState();
+        for (int x = minX - M; x <= maxX + M; x++)
+            for (int z = minZ - M; z <= maxZ + M; z++) {
+                long k = ck(x, z);
+                if (j.colBottom.containsKey(k))
+                    continue; // 置いた列(コース・施設・内馬場)
+                j.clearOnly(x, z); // 置かない列も、天井まで掘る
+                int hh = hash2(x, z);
+                BlockState f = hh % 61 == 0 ? shroom : fine.noise(x / 12.0, z / 12.0) > 0.25 ? basalt : blackstone;
+                j.put(x, by - 1, z, deepslate);
+                j.put(x, by, z, f);
+                floorCols++;
+            }
+        // 地下は真っ暗なので、空洞全体に見えない明かり(光源ブロック)を格子状に置く(コース面の上3ブロック。施設や丘の列は除く)。
+        // あとから置く施設(スタンド・厩舎の壁など)は、同じ場所を上書きするので邪魔にならない
+        int lights = 0;
+        BlockState lightBlock = Blocks.LIGHT.defaultBlockState();
+        for (int x = minX - M; x <= maxX + M; x++)
+            for (int z = minZ - M; z <= maxZ + M; z++) {
+                if (z % 5 != 0 || Math.floorMod(x + (Math.floorMod(z / 5, 2)) * 2, 5) != 0)
+                    continue;
+                Integer top = j.colTop.get(ck(x, z));
+                if (top != null && top >= by + 3)
+                    continue;
+                j.put(x, by + 3, z, lightBlock);
+                lights++;
+            }
+        j.say.accept("§7[競馬場] 地下の明かり: " + lights + " か所に光源を置きます。");
+        j.say.accept("§7[競馬場] 内馬場: マグマの海 " + lavaCols + " 列・ネザー風の陸 " + landCols + " 列、まわりの床 " + floorCols + " 列を計画しました。");
+    }
+
+
+    // ------------------------------------------------------------------ カスタム競馬場
+
+    private static final BlockState CHERRY_LOG = vb("cherry_log");
+    private static final BlockState CHERRY_LEAVES = persistent(vb("cherry_leaves"));
+
+    private static BlockState persistent(BlockState s) {
+        return s.hasProperty(LeavesBlock.PERSISTENT) ? s.setValue(LeavesBlock.PERSISTENT, true) : s;
+    }
+
+    /** 桜の木。幹の高さ h、ふっくらした薄ピンクの樹冠。足もとは土と草にする。 */
+    private static void cherryTree(Job j, int bx, int bz, int h) {
+        for (int dx = -3; dx <= 3; dx++)
+            for (int dz = -3; dz <= 3; dz++) {
+                if (dx * dx + dz * dz > 10)
+                    continue;
+                j.lput(bx + dx, bz + dz, -1, SOIL);
+                j.lput(bx + dx, bz + dz, 0, GRASS);
+                for (int y = 1; y <= h + 4; y++)
+                    j.lput(bx + dx, bz + dz, y, AIR);
+            }
+        for (int dx = -3; dx <= 3; dx++)
+            for (int dz = -3; dz <= 3; dz++)
+                for (int dy = h - 2; dy <= h + 2; dy++) {
+                    int ddy = dy - h;
+                    if (dx * dx + dz * dz + ddy * ddy * 2 <= 10)
+                        j.lput(bx + dx, bz + dz, dy, CHERRY_LEAVES);
+                }
+        for (int y = 1; y <= h; y++)
+            j.lput(bx, bz, y, CHERRY_LOG);
+    }
+
+    /** 石灯籠(石レンガの柱+灯り)。 */
+    private static void stoneLantern(Job j, int bx, int bz) {
+        j.lput(bx, bz, 1, Blocks.STONE_BRICK_WALL.defaultBlockState());
+        j.lput(bx, bz, 2, Blocks.STONE_BRICK_WALL.defaultBlockState());
+        j.lput(bx, bz, 3, Blocks.LANTERN.defaultBlockState());
+    }
+
+    private static void disc(Job j, int cx, int cz, double r, int dy, BlockState s) {
+        int ri = (int) Math.ceil(r);
+        for (int dx = -ri; dx <= ri; dx++)
+            for (int dz = -ri; dz <= ri; dz++)
+                if (dx * dx + dz * dz <= r * r + 0.3)
+                    j.lput(cx + dx, cz + dz, dy, s);
+    }
+
+    /**
+     * カスタム競馬場の仕上げ: 内馬場いっぱいに湖を作る(岸は砂と草。水面はコース面より1低い)。湖の中央に、あずまやのある島と、
+     * そこへ渡る木の橋(端に鳥居)、灯台のある小島、桜の小島。岸には桜並木と石灯籠・花。スタンドからコースの向こう側と湖の景色が見える。
+     */
+    private static void customLake(Job j, CourseLayout main) {
+        int by = j.base.getY();
+        double mpb = j.mpb;
+        Venue v = j.v;
+        CourseLayout in = main;
+        double[] ish = VenueGeometry.shift(v, main.surface);
+        for (CourseLayout c : v.courses.values()) {
+            double[] sh = VenueGeometry.shift(v, c.surface);
+            if (c.geoRadius() < in.geoRadius() || (c != main && VenueGeometry.isNested(v, c.surface))) {
+                in = c;
+                ish = sh;
+            }
+        }
+        long seed = v.name == null ? 11L : v.name.hashCode() * 29L + 5;
+        UndergroundStyle.Perlin shoreN = new UndergroundStyle.Perlin(seed ^ 0x51EDL), fine = new UndergroundStyle.Perlin(seed ^ 0x9E3779B9L);
+        BlockState water = Blocks.WATER.defaultBlockState(), sand = Blocks.SAND.defaultBlockState(), gravel = Blocks.GRAVEL.defaultBlockState();
+        BlockState clay = Blocks.CLAY.defaultBlockState(), dirt = SOIL, stone = STONE, grass = GRASS;
+        double R = in.geoRadius(), S = in.geoStraight(), cz = in.center()[1] + ish[1], x0 = ish[0], x1 = ish[0] + S;
+        double margin = 3.0 * mpb;
+        int bx0 = (int) Math.floor((x0 - R) / mpb) - 1, bx1 = (int) Math.ceil((x1 + R) / mpb) + 1;
+        int bz0 = (int) Math.floor((cz - R) / mpb) - 1, bz1 = (int) Math.ceil((cz + R) / mpb) + 1;
+        int W = bx1 - bx0 + 1, H = bz1 - bz0 + 1;
+        double[][] dep = new double[W][H]; // 内ラチから内側への深さ(ブロック)。使えない列は -1
+        double[][] shoreW = new double[W][H]; // 岸の幅(ブロック)
+        Set<Long> seen = new HashSet<>();
+        for (int bx = bx0; bx <= bx1; bx++)
+            for (int bz = bz0; bz <= bz1; bz++) {
+                dep[bx - bx0][bz - bz0] = -1;
+                double lx = bx * mpb, lz = bz * mpb, dz = lz - cz, depth;
+                if (lx >= x0 && lx <= x1)
+                    depth = R - Math.abs(dz);
+                else
+                    depth = R - Math.hypot(lx - (lx < x0 ? x0 : x1), dz);
+                if (depth < 0)
+                    continue;
+                BlockPos wp = j.lp(bx, bz, 0);
+                long k = ck(wp.getX(), wp.getZ());
+                if (j.colBottom.containsKey(k) || !seen.add(k))
+                    continue; // コース・ラチ・施設・ビジョンの列は触らない
+                dep[bx - bx0][bz - bz0] = depth / mpb;
+                shoreW[bx - bx0][bz - bz0] = 7.0 + 2.5 * shoreN.noise(bx / 16.0, bz / 16.0);
+            }
+        double rB = R / mpb, halfS = S / mpb / 2;
+        double cxB = (x0 + x1) / 2 / mpb, czB = cz / mpb;
+        int icx = (int) Math.round(cxB), icz = (int) Math.round(czB);
+        boolean big = rB >= 20;
+        // 島の形(橋・灯台・桜の小島)
+        double ri = Math.max(5, Math.min(10, rB * 0.18));
+        int lhx = icx + (int) Math.round(Math.min(halfS * 0.5, rB * 1.2)), lhz = icz - (int) Math.round(rB * 0.1);
+        int chx = icx - (int) Math.round(Math.min(halfS * 0.5, rB * 1.2)), chz = icz + (int) Math.round(rB * 0.15);
+        int lakeCols = 0, bankCols = 0, islandCols = 0;
+        List<int[]> trees = new ArrayList<>(), lanterns = new ArrayList<>();
+        for (int bx = bx0; bx <= bx1; bx++)
+            for (int bz = bz0; bz <= bz1; bz++) {
+                double d = dep[bx - bx0][bz - bz0];
+                if (d < 0)
+                    continue;
+                BlockPos wp = j.lp(bx, bz, 0);
+                int x = wp.getX(), z = wp.getZ();
+                int hh = hash2(x, z);
+                double sw = shoreW[bx - bx0][bz - bz0];
+                double ex = (bx - cxB) / (ri * 1.5), ez = (bz - czB) / ri;
+                boolean island = big && ex * ex + ez * ez < 1 + 0.35 * fine.noise(bx / 6.0, bz / 6.0);
+                boolean islet1 = big && Math.hypot(bx - lhx, bz - lhz) < 3.6, islet2 = big && Math.hypot(bx - chx, bz - chz) < 3.0;
+                boolean lake = d > sw;
+                if (!lake) { // 岸: 草。湖のすぐ脇は砂浜
+                    j.put(x, by - 2, z, dirt);
+                    j.put(x, by - 1, z, dirt);
+                    boolean beach = d > sw - 1.3 && d > margin + 0.5;
+                    j.put(x, by, z, beach ? sand : grass);
+                    if (beach)
+                        j.put(x, by - 1, z, sand);
+                    bankCols++;
+                    if (!beach && d > 1.5 && hh % 13 == 0)
+                        j.put(x, by + 1, z, FLOWERS[hh / 13 % FLOWERS.length]);
+                    if (!beach && d >= 3.5 && d <= sw - 3.2 && hh % 31 == 0)
+                        trees.add(new int[] { bx, bz });
+                    else if (!beach && d >= 3.2 && d <= 4.2 && hh % 43 == 0)
+                        lanterns.add(new int[] { bx, bz });
+                    continue;
+                }
+                if (island || islet1 || islet2) { // 島: 水の中から土を盛って、草の頂
+                    for (int y = by - 5; y <= by - 1; y++)
+                        j.put(x, y, z, y == by - 5 ? stone : dirt);
+                    boolean beachI = island && ex * ex + ez * ez > 0.72;
+                    j.put(x, by, z, beachI ? sand : grass);
+                    if (!beachI && hh % 9 == 0)
+                        j.put(x, by + 1, z, FLOWERS[hh / 9 % FLOWERS.length]);
+                    islandCols++;
+                    continue;
+                }
+                // 湖: 岸から離れるほど深く(1〜4)。底は砂→砂利・粘土
+                int dd = Math.max(1, Math.min(4, 1 + (int) Math.floor((d - sw) / 1.5)));
+                int bedY = by - 1 - dd;
+                double r = fine.noise(x / 9.0, z / 9.0);
+                BlockState bed = dd <= 1 ? sand : r > 0.35 ? clay : r < -0.3 ? gravel : dd >= 3 ? gravel : sand;
+                if (dd >= 3 && hh % 97 == 0)
+                    bed = Blocks.SEA_LANTERN.defaultBlockState(); // 湖底の灯り(夜の水面がほんのり光る)
+                j.put(x, bedY - 1, z, stone);
+                j.put(x, bedY, z, bed);
+                for (int y = bedY + 1; y <= by - 1; y++)
+                    j.put(x, y, z, water);
+                j.put(x, by, z, AIR);
+                if (dd >= 2 && hh % 11 == 0)
+                    j.put(x, by, z, Blocks.LILY_PAD.defaultBlockState());
+                lakeCols++;
+            }
+        // 岸の並木(桜と、ふつうの木を交互に)と石灯籠
+        int ti = 0;
+        Random rnd = new Random(seed);
+        for (int[] t : trees) {
+            if (ti++ % 2 == 0)
+                cherryTree(j, t[0], t[1], 5 + rnd.nextInt(2));
+            else
+                tree(j, t[0], t[1], rnd);
+        }
+        for (int[] l : lanterns)
+            stoneLantern(j, l[0], l[1]);
+        // 中央の島: あずまや(7×7の床・4本の柱・段になった屋根)と、東側(橋)の入り口
+        if (big) {
+            for (int dx = -3; dx <= 3; dx++)
+                for (int dz = -3; dz <= 3; dz++) {
+                    j.lput(icx + dx, icz + dz, 0, PAVING);
+                    for (int y = 1; y <= 12; y++)
+                        j.lput(icx + dx, icz + dz, y, AIR);
+                }
+            BlockState post = Blocks.SPRUCE_LOG.defaultBlockState(), roof = Blocks.DARK_OAK_PLANKS.defaultBlockState(), slab = Blocks.DARK_OAK_SLAB.defaultBlockState();
+            for (int sx : new int[] { -3, 3 })
+                for (int sz : new int[] { -3, 3 })
+                    for (int y = 1; y <= 4; y++)
+                        j.lput(icx + sx, icz + sz, y, post);
+            BlockState fence = Blocks.SPRUCE_FENCE.defaultBlockState();
+            for (int k = -2; k <= 2; k++) { // 手すり(橋側の東は真ん中を開ける)
+                j.lput(icx + k, icz - 3, 1, fence);
+                j.lput(icx + k, icz + 3, 1, fence);
+                j.lput(icx - 3, icz + k, 1, fence);
+                if (Math.abs(k) >= 2)
+                    j.lput(icx + 3, icz + k, 1, fence);
+            }
+            for (int dx = -4; dx <= 4; dx++)
+                for (int dz = -4; dz <= 4; dz++)
+                    j.lput(icx + dx, icz + dz, 5, slab);
+            for (int dx = -3; dx <= 3; dx++)
+                for (int dz = -3; dz <= 3; dz++)
+                    j.lput(icx + dx, icz + dz, 6, roof);
+            for (int dx = -2; dx <= 2; dx++)
+                for (int dz = -2; dz <= 2; dz++)
+                    j.lput(icx + dx, icz + dz, 7, slab);
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                    j.lput(icx + dx, icz + dz, 8, roof);
+            j.lput(icx, icz, 9, slab);
+            j.lput(icx, icz, 10, Blocks.LANTERN.defaultBlockState());
+            j.lput(icx, icz, 4, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+            j.lput(icx, icz, 3, AIR);
+            // 木の橋: あずまやの東の入り口から、東の岸へ。幅5・両側に手すりと灯り・鳥居
+            BlockState plank = Blocks.SPRUCE_PLANKS.defaultBlockState(), pil = Blocks.SPRUCE_LOG.defaultBlockState();
+            int endBx = icx + 4;
+            for (int bx = icx + 4; bx <= bx1; bx++) {
+                int ix = bx - bx0, iz = icz - bz0;
+                if (ix < 0 || ix >= W || iz < 1 || iz >= H - 1)
+                    break;
+                double d = dep[ix][iz];
+                if (d < 0)
+                    break;
+                boolean onBank = d <= shoreW[ix][iz];
+                int i = bx - (icx + 4);
+                for (int dz = -2; dz <= 2; dz++)
+                    j.lput(bx, icz + dz, 0, plank);
+                for (int dz : new int[] { -2, 2 }) {
+                    j.lput(bx, icz + dz, 1, fence);
+                    if (i % 5 == 0) {
+                        j.lput(bx, icz + dz, 2, fence);
+                        j.lput(bx, icz + dz, 3, Blocks.LANTERN.defaultBlockState());
+                    }
+                    if (i % 4 == 0 && !onBank)
+                        for (int y = -5; y <= -1; y++)
+                            j.lput(bx, icz + dz, y, pil);
+                }
+                endBx = bx;
+                if (onBank && i > 3)
+                    break;
+            }
+            // 橋のたもとの鳥居(赤い2本の柱と、渡した梁)
+            BlockState red = RED_CONCRETE, black = BLACK_CONCRETE;
+            int tx = endBx - 2;
+            for (int sz : new int[] { -2, 2 })
+                for (int y = 1; y <= 5; y++)
+                    j.lput(tx, icz + sz, y, red);
+            for (int dz = -3; dz <= 3; dz++) {
+                j.lput(tx, icz + dz, 6, black);
+                if (Math.abs(dz) <= 2)
+                    j.lput(tx, icz + dz, 4, red);
+            }
+            // 灯台の小島: 白と赤のしま模様の塔、見晴らし台、ガラスの灯室、赤い屋根
+            int ix = lhx - bx0, iz = lhz - bz0;
+            if (ix >= 6 && ix < W - 6 && iz >= 6 && iz < H - 6 && dep[ix][iz] > shoreW[ix][iz] + 6) {
+                for (int y = 1; y <= 19; y++)
+                    disc(j, lhx, lhz, 4, y, AIR);
+                for (int y = 1; y <= 12; y++)
+                    disc(j, lhx, lhz, 2.2, y, (y + 1) % 4 >= 2 ? RED_CONCRETE : WHITE);
+                disc(j, lhx, lhz, 3.2, 13, PAVING);
+                for (int a = 0; a < 360; a += 20)
+                    j.lput(lhx + (int) Math.round(Math.cos(Math.toRadians(a)) * 3.2), lhz + (int) Math.round(Math.sin(Math.toRadians(a)) * 3.2), 14, fence);
+                for (int y = 14; y <= 16; y++) {
+                    disc(j, lhx, lhz, 1.6, y, Blocks.GLASS.defaultBlockState());
+                }
+                j.lput(lhx, lhz, 15, Blocks.SEA_LANTERN.defaultBlockState());
+                disc(j, lhx, lhz, 2.4, 17, RED_CONCRETE);
+                disc(j, lhx, lhz, 1.5, 18, RED_CONCRETE);
+                j.lput(lhx, lhz, 19, Blocks.LANTERN.defaultBlockState());
+                for (int y = 1; y <= 4; y++)
+                    j.lput(lhx, lhz - 2, y, y <= 2 ? Blocks.AIR.defaultBlockState() : WHITE); // 入口のへこみ
+            }
+            // 桜の小島
+            ix = chx - bx0;
+            iz = chz - bz0;
+            if (ix >= 6 && ix < W - 6 && iz >= 6 && iz < H - 6 && dep[ix][iz] > shoreW[ix][iz] + 5) {
+                cherryTree(j, chx, chz, 6);
+                j.lput(chx + 2, chz + 1, 1, Blocks.LANTERN.defaultBlockState());
+            }
+        }
+        j.say.accept("§7[競馬場] 内馬場: 湖 " + lakeCols + " 列・島 " + islandCols + " 列・岸 " + bankCols + " 列と、並木 " + trees.size() + " 本・灯籠 " + lanterns.size() + " 基を計画しました。");
     }
 
     private static void putSpot(Job j, String key, BlockPos p) {
@@ -519,7 +1033,7 @@ public final class TrackBuilder {
             }
             if (minX <= maxX) {
                 j.purge = new Purge(j.lv, new net.minecraft.world.phys.AABB(minX - 4, j.base.getY() - 8, minZ - 4,
-                        maxX + 5, Math.min(j.base.getY() + CLEAR_UP + 10, j.lv.getMaxY() + 1), maxZ + 5));
+                        maxX + 5, Math.min(j.base.getY() + j.clearUp + 10, j.lv.getMaxY() + 1), maxZ + 5));
                 PURGES.add(j.purge);
             }
             j.clearKeys = new long[j.colTop.size()];
@@ -528,9 +1042,10 @@ public final class TrackBuilder {
                 j.clearKeys[i++] = k;
             Arrays.sort(j.clearKeys);
             buildRings(j);
-            j.say.accept("§7[競馬場] 上空の障害物を片付けています(コース面から " + CLEAR_UP + " ブロックまで)。");
+            j.say.accept(j.ug ? "§7[競馬場] 世界の最下層に、地下の大空洞を掘っています(コース面から " + j.clearUp + " ブロックの高さ)。"
+                    : "§7[競馬場] 上空の障害物を片付けています(コース面から " + CLEAR_UP + " ブロックまで)。");
         }
-        int limit = Math.min(j.base.getY() + CLEAR_UP, j.lv.getMaxY());
+        int limit = Math.min(j.base.getY() + j.clearUp, j.lv.getMaxY());
         while (j.clearIdx < j.clearKeys.length) {
             if (System.nanoTime() - t0 > BUDGET_NS)
                 return false;
@@ -545,8 +1060,231 @@ public final class TrackBuilder {
                 if (!j.lv.getBlockState(mp).isAir())
                     j.lv.setBlock(mp, AIR, Block.UPDATE_CLIENTS);
             }
+            if (j.ug)
+                sealCeiling(j, mp, x, z, limit + 1);
         }
-        return ringPass(j, t0) && fillUnder(j, t0);
+        return ringPass(j, t0) && hollowPass(j, t0) && gapPass(j, t0) && fillUnder(j, t0);
+    }
+
+    /**
+     * 内馬場のくり抜き: コースの内側(内馬場)の上空を、コース面より上すべて片付ける(山・木・張り出した地形)。
+     * 内馬場の中心から、置く列(コース・ラチ)にぶつかるまで広げていく。ラチに切れ目があっても、置く列の外接の範囲より外へは出ない。
+     * 時間予算の範囲で行い、終われば true。地下競馬場には使わない(ugCavern が掘る)。
+     */
+    private static boolean hollowPass(Job j, long t0) {
+        if (j.hollowDone)
+            return true;
+        if (j.ug || TradeSettings.i("build.hollowInfield") == 0) {
+            j.hollowDone = true;
+            return true;
+        }
+        int by = j.base.getY();
+        if (j.hQueue == null) {
+            int[] cam = j.v.spots.get("camera");
+            if (cam == null || j.colTop.isEmpty()) {
+                j.hollowDone = true;
+                return true;
+            }
+            int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+            for (Long k : j.colTop.keySet()) {
+                int x = (int) (k >> 32), z = (int) k.longValue();
+                minX = Math.min(minX, x);
+                maxX = Math.max(maxX, x);
+                minZ = Math.min(minZ, z);
+                maxZ = Math.max(maxZ, z);
+            }
+            j.hx0 = minX;
+            j.hz0 = minZ;
+            j.hw = maxX - minX + 1;
+            j.hh = maxZ - minZ + 1;
+            long cells = (long) j.hw * j.hh;
+            int sx = cam[0] - j.hx0, sz = cam[2] - j.hz0;
+            if (cells > 6_000_000L || sx < 0 || sz < 0 || sx >= j.hw || sz >= j.hh) {
+                j.hollowDone = true; // 想定外に広い・中心が範囲外: 何もしない
+                return true;
+            }
+            j.hSeen = new java.util.BitSet((int) cells);
+            j.hQueue = new int[(int) cells];
+            int i0 = sz * j.hw + sx;
+            j.hSeen.set(i0);
+            j.hQueue[j.hTail++] = i0;
+        }
+        int limit = Math.min(by + j.clearUp, j.lv.getMaxY());
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        int[][] d4 = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        while (j.hHead < j.hTail) {
+            if (System.nanoTime() - t0 > BUDGET_NS)
+                return false;
+            int idx = j.hQueue[j.hHead++];
+            int cx = idx % j.hw, cz = idx / j.hw;
+            int x = j.hx0 + cx, z = j.hz0 + cz;
+            int top = Math.min(limit, j.lv.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1);
+            for (int y = by + 1; y <= top; y++) {
+                mp.set(x, y, z);
+                BlockState st = j.lv.getBlockState(mp);
+                if (!st.isAir() && st.getFluidState().isEmpty()) {
+                    j.lv.setBlock(mp, AIR, Block.UPDATE_CLIENTS);
+                    j.hCleared++;
+                }
+            }
+            for (int[] d : d4) {
+                int nx = cx + d[0], nz = cz + d[1];
+                if (nx < 0 || nz < 0 || nx >= j.hw || nz >= j.hh)
+                    continue;
+                int ni = nz * j.hw + nx;
+                if (j.hSeen.get(ni))
+                    continue;
+                j.hSeen.set(ni);
+                if (j.colTop.containsKey(ck(j.hx0 + nx, j.hz0 + nz)))
+                    continue; // コース・ラチ・施設の列は、ここでは広げない(それぞれの片付けで済んでいる)
+                j.hQueue[j.hTail++] = ni;
+            }
+        }
+        j.hollowDone = true;
+        j.hQueue = null;
+        j.hSeen = null;
+        if (j.hCleared > 0)
+            j.say.accept("§7[競馬場] 内馬場の上空もくり抜きました(" + j.hCleared + " ブロック)。");
+        return true;
+    }
+
+    /**
+     * 仕上げの片付け: コースも施設もすべて置き終わったあとで、もう一度、範囲(置いた列の外接 + clearMargin)の全部の列について、
+     * 置いたブロックの一番上(なければコース面)より上を、最上階の高さまで必ず消す。事前の片付けで取りこぼした山・木・張り出した地形・
+     * 流れ込んだ水などを、置いた列かどうかに関係なく消す。時間予算の範囲で行い、終われば true。失敗しても建設は止めない。
+     */
+    private static boolean postClear(Job j, long t0) {
+        if (j.postDone)
+            return true;
+        try {
+            int by = j.base.getY();
+            if (j.pw == 0) {
+                if (j.colTop.isEmpty()) {
+                    j.postDone = true;
+                    return true;
+                }
+                int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+                for (Long k : j.colTop.keySet()) {
+                    int x = (int) (k >> 32), z = (int) k.longValue();
+                    minX = Math.min(minX, x);
+                    maxX = Math.max(maxX, x);
+                    minZ = Math.min(minZ, z);
+                    maxZ = Math.max(maxZ, z);
+                }
+                int m = Math.max(0, TradeSettings.i("build.clearMargin"));
+                j.px0 = minX - m;
+                j.pz0 = minZ - m;
+                j.pw = maxX - minX + 1 + 2 * m;
+                j.ph = maxZ - minZ + 1 + 2 * m;
+                j.pCells = (long) j.pw * j.ph;
+                if (!j.postAnnounced) {
+                    j.postAnnounced = true;
+                    j.say.accept("§7[競馬場] 仕上げ: 範囲全体(" + j.pw + "×" + j.ph + ")の上空をもう一度片付けています。");
+                }
+            }
+            int limit = Math.min(by + j.clearUp, j.lv.getMaxY());
+            BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+            while (j.pIdx < j.pCells) {
+                if (System.nanoTime() - t0 > BUDGET_NS)
+                    return false;
+                int i = (int) j.pIdx++;
+                int x = j.px0 + i % j.pw, z = j.pz0 + i / j.pw;
+                if (!j.lv.isLoaded(new BlockPos(x, by, z)))
+                    continue;
+                Integer placed = j.colTop.get(ck(x, z));
+                int from = Math.max(by, placed == null ? by : placed) + 1;
+                int top = Math.min(limit, j.lv.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1);
+                for (int y = from; y <= top; y++) {
+                    mp.set(x, y, z);
+                    if (!j.lv.getBlockState(mp).isAir()) {
+                        j.lv.setBlock(mp, AIR, Block.UPDATE_CLIENTS);
+                        j.pCleared++;
+                    }
+                }
+                if (j.ug)
+                    sealCeiling(j, mp, x, z, limit + 1);
+            }
+            j.say.accept("§7[競馬場] 仕上げの片付けが終わりました(" + j.pCleared + " ブロックを消しました)。");
+        } catch (RuntimeException e) {
+            j.say.accept("§e[競馬場] 仕上げの片付けを途中でやめました: " + e);
+        }
+        j.postDone = true;
+        return true;
+    }
+
+    /**
+     * 置いた列のあいだに取り残された細いすき間(広場の縦の筋・コーナーのすき間)の片付け: 同じ行(z)・同じ列(x)で、置いた列に
+     * 長さ GAP_MAX 以下ではさまれている列の上空を、コース面より上すべて片付ける(水・溶岩は残す。内馬場のような広い所は hollowPass の仕事)。
+     * 地下競馬場は ugCavern が掘るので対象外。読み込まれていないチャンクには触れない。時間予算の範囲で行い、終われば true。
+     * ここで失敗しても建設を止めない(例外は記録して終わる)。
+     */
+    private static final int GAP_MAX = 24;
+
+    private static boolean gapPass(Job j, long t0) {
+        if (j.ug || j.gapDone || j.colTop.isEmpty())
+            return true;
+        try {
+            if (j.gapKeys == null) {
+                Map<Integer, java.util.ArrayList<Integer>> rows = new HashMap<>(), cols = new HashMap<>();
+                for (Long k : j.colTop.keySet()) {
+                    int x = (int) (k >> 32), z = (int) k.longValue();
+                    rows.computeIfAbsent(z, q -> new java.util.ArrayList<>()).add(x);
+                    cols.computeIfAbsent(x, q -> new java.util.ArrayList<>()).add(z);
+                }
+                java.util.LinkedHashSet<Long> gaps = new java.util.LinkedHashSet<>();
+                for (Map.Entry<Integer, java.util.ArrayList<Integer>> e : rows.entrySet()) {
+                    java.util.ArrayList<Integer> l = e.getValue();
+                    Collections.sort(l);
+                    for (int i = 1; i < l.size(); i++) {
+                        int len = l.get(i) - l.get(i - 1) - 1;
+                        if (len > 0 && len <= GAP_MAX)
+                            for (int x = l.get(i - 1) + 1; x < l.get(i); x++)
+                                gaps.add(ck(x, e.getKey()));
+                    }
+                }
+                for (Map.Entry<Integer, java.util.ArrayList<Integer>> e : cols.entrySet()) {
+                    java.util.ArrayList<Integer> l = e.getValue();
+                    Collections.sort(l);
+                    for (int i = 1; i < l.size(); i++) {
+                        int len = l.get(i) - l.get(i - 1) - 1;
+                        if (len > 0 && len <= GAP_MAX)
+                            for (int z = l.get(i - 1) + 1; z < l.get(i); z++)
+                                gaps.add(ck(e.getKey(), z));
+                    }
+                }
+                j.gapKeys = new long[gaps.size()];
+                int i = 0;
+                for (Long k : gaps)
+                    j.gapKeys[i++] = k;
+                Arrays.sort(j.gapKeys);
+            }
+            int by = j.base.getY(), limit = Math.min(by + j.clearUp, j.lv.getMaxY());
+            BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+            while (j.gapIdx < j.gapKeys.length) {
+                if (System.nanoTime() - t0 > BUDGET_NS)
+                    return false;
+                long k = j.gapKeys[j.gapIdx++];
+                int x = (int) (k >> 32), z = (int) k;
+                if (j.colTop.containsKey(k) || !j.lv.isLoaded(new BlockPos(x, by, z)))
+                    continue;
+                int top = Math.min(limit, j.lv.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1);
+                for (int y = by + 1; y <= top; y++) {
+                    mp.set(x, y, z);
+                    BlockState st = j.lv.getBlockState(mp);
+                    if (!st.isAir() && st.getFluidState().isEmpty()) {
+                        j.lv.setBlock(mp, AIR, Block.UPDATE_CLIENTS);
+                        j.gapCleared++;
+                    }
+                }
+            }
+            if (j.gapCleared > 0)
+                j.say.accept("§7[競馬場] 広場・コーナーのすき間の上空もくり抜きました(" + j.gapCleared + " ブロック)。");
+        } catch (RuntimeException e) {
+            j.say.accept("§e[競馬場] すき間の片付けを飛ばしました: " + e);
+        }
+        j.gapDone = true;
+        j.gapKeys = null;
+        return true;
     }
 
     /**
@@ -589,8 +1327,8 @@ public final class TrackBuilder {
             for (int y = from; y <= y0; y++) {
                 mp.set(x, y, z);
                 BlockState s = j.lv.getBlockState(mp);
-                if (s.getBlock() != Blocks.STONE) {
-                    j.lv.setBlock(mp, STONE, Block.UPDATE_CLIENTS);
+                if (s.getBlock() != (j.ug ? Blocks.DEEPSLATE : Blocks.STONE)) {
+                    j.lv.setBlock(mp, j.ug ? Blocks.DEEPSLATE.defaultBlockState() : STONE, Block.UPDATE_CLIENTS);
                     j.fillCount++;
                 }
             }
@@ -674,7 +1412,7 @@ public final class TrackBuilder {
             return true;
         int clearM = TradeSettings.i("build.clearMargin"), dam = TradeSettings.i("build.damRadius");
         int by = j.base.getY();
-        int limit = Math.min(by + CLEAR_UP, j.lv.getMaxY());
+        int limit = Math.min(by + j.clearUp, j.lv.getMaxY());
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
         BlockPos.MutableBlockPos np = new BlockPos.MutableBlockPos();
         int[][] d4 = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
@@ -696,18 +1434,18 @@ public final class TrackBuilder {
                 }
             }
             if (r <= dam) {
-                for (int y = by - 4; y <= by + 12; y++) {
+                for (int y = by - 4; y <= (j.ug ? limit : by + 12); y++) {
                     mp.set(x, y, z);
                     BlockState s = j.lv.getBlockState(mp);
                     if (!s.getFluidState().isEmpty()) {
-                        j.lv.setBlock(mp, DAM, Block.UPDATE_CLIENTS);
+                        j.lv.setBlock(mp, j.ug ? Blocks.DEEPSLATE_BRICKS.defaultBlockState() : DAM, Block.UPDATE_CLIENTS);
                         j.damCount++;
                     } else if (r == dam && s.isAir()) {
                         // いちばん外側: すぐ外側に流体があれば、同じ高さを石レンガで塞ぐ
                         for (int[] d : d4) {
                             np.set(x + d[0], y, z + d[1]);
                             if (!j.lv.getBlockState(np).getFluidState().isEmpty()) {
-                                j.lv.setBlock(mp, DAM, Block.UPDATE_CLIENTS);
+                                j.lv.setBlock(mp, j.ug ? Blocks.DEEPSLATE_BRICKS.defaultBlockState() : DAM, Block.UPDATE_CLIENTS);
                                 j.damCount++;
                                 break;
                             }
@@ -904,6 +1642,14 @@ public final class TrackBuilder {
                 else
                     s = WHITE;
                 L(j, bz0, oz, x, RB, y, s);
+            }
+            // 屋根の張り出し(前の3ブロック)の下は、地面まで空ける。ここに何も置かないと、「浮いている部分の下を石で埋める」処理が
+            // 屋根の高さから地面まで石で埋めてしまい、観覧席からコースが見えなくなる(石の壁ができる)
+            for (int d = -3; d <= -1; d++) {
+                L(j, bz0, oz, x, d, -1, SOIL);
+                L(j, bz0, oz, x, d, 0, GRASS);
+                for (int y = 1; y <= ry - 1; y++)
+                    L(j, bz0, oz, x, d, y, AIR);
             }
             // 大屋根(前へ3ブロック張り出す)。縁は白(6ごとに金)、下に照明
             for (int d = -3; d <= RB + 1; d++) {
@@ -1376,7 +2122,8 @@ public final class TrackBuilder {
             }
         BlockPos t = j.lp(mid, bz0 + oz * 3, 1);
         j.v.spots.put("terminal", new int[] { t.getX(), t.getY(), t.getZ() });
-        secretRoom(j, bz0, oz, xs, mid);
+        if (!j.ug) // 地下競馬場には闇市は無い(世界の底で、床を掘り下げられない)
+            secretRoom(j, bz0, oz, xs, mid);
     }
 
     /**
@@ -1424,7 +2171,18 @@ public final class TrackBuilder {
         // 入口の棚: ロビーの奥の壁、券売機と通路のあいだ。見た目は、ふつうの棚
         for (int y = 1; y <= 2; y++)
             L(j, bz0, oz, xs + 10, 8, y, shelf);
+        // 地下競馬場へ続く特別な扉: 黒曜石の枠と泣く黒曜石の扉(東の壁ぎわ)。ランク3以上の裏パスポートを持って右クリック
+        for (int y = yF + 1; y <= yF + 3; y++) {
+            L(j, bz0, oz, x1 - 1, 4, y, Blocks.OBSIDIAN.defaultBlockState());
+            L(j, bz0, oz, x1 - 1, 6, y, Blocks.OBSIDIAN.defaultBlockState());
+        }
+        L(j, bz0, oz, x1 - 1, 5, yF + 3, Blocks.OBSIDIAN.defaultBlockState());
+        L(j, bz0, oz, x1 - 1, 5, yF + 1, Blocks.CRYING_OBSIDIAN.defaultBlockState());
+        L(j, bz0, oz, x1 - 1, 5, yF + 2, Blocks.CRYING_OBSIDIAN.defaultBlockState());
+        L(j, bz0, oz, x1 - 1, 3, yF + 1, Blocks.SHROOMLIGHT.defaultBlockState());
+        L(j, bz0, oz, x1 - 1, 7, yF + 1, Blocks.SHROOMLIGHT.defaultBlockState());
         // スポット
+        putSpot(j, "ug_door", j.lp(x1 - 1, bz0 + oz * 5, yF + 1));
         putSpot(j, "blk_door", j.lp(xs + 10, bz0 + oz * 8, 1));
         putSpot(j, "blk_up", j.lp(xs + 10, bz0 + oz * 6, 1));
         putSpot(j, "blk_in", j.lp(mid, bz0 + oz * 3, yF + 1));
@@ -1523,6 +2281,11 @@ public final class TrackBuilder {
                 // 梁の下の吊りランタン
                 if (z == 2 && (x + 2) % 6 == 3)
                     j.put(wx, by + 8, wz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+                // 厩舎の中は、見えない明かり(光源ブロック)で明るくする
+                if (z == 2 && (x + 2) % (j.ug ? 2 : 4) == 0)
+                    j.put(wx, by + 6, wz, Blocks.LIGHT.defaultBlockState());
+                if (j.ug && (z == 0 || z == 4) && (x + 2) % 3 == 0)
+                    j.put(wx, by + 4, wz, Blocks.LIGHT.defaultBlockState());
             }
         // 妻壁の上の三角部分(床に近い順に切り妻の隙間を埋める)
         for (int x : new int[] { -2, 22 })
@@ -1537,6 +2300,12 @@ public final class TrackBuilder {
 
     /** 木(オーク風)。足元を芝にならし、葉は自然に枯れない設定にする。 */
     private static void tree(Job j, int bx, int bz, Random rnd) {
+        if (j.ug)
+            return; // 地下には木も花も無い
+        if (j.custom && (Math.floorMod(bx / 9 + bz, 2) == 0)) { // カスタム競馬場: 並木は桜と普通の木を交互に
+            cherryTree(j, bx, bz, 5 + rnd.nextInt(2));
+            return;
+        }
         int h = 4 + rnd.nextInt(2);
         for (int dx = -2; dx <= 2; dx++)
             for (int dz = -2; dz <= 2; dz++) {
@@ -1559,6 +2328,8 @@ public final class TrackBuilder {
     }
 
     private static void flowerBed(Job j, int bx, int bz, int w, int d, Random rnd) {
+        if (j.ug)
+            return; // 地下には木も花も無い
         for (int x = 0; x < w; x++)
             for (int z = 0; z < d; z++) {
                 j.lput(bx + x, bz + z, -1, SOIL);
@@ -1597,6 +2368,8 @@ public final class TrackBuilder {
         j.v.spots.put("vision", new int[] { vf.getX(), j.base.getY() + 9, vf.getZ() });
         j.v.spots.put("vision_dir",
                 new int[] { Integer.signum(vf.getX() - vw.getX()), 0, Integer.signum(vf.getZ() - vw.getZ()) });
+        if (j.ug || j.custom)
+            return; // 地下は池のかわりに、ugCavern がマグマとネザー風の地形を作る。カスタムは customLake が湖を作る
         // 池
         double[] mc = main.center();
         double[] cw = { mc[0] + sh[0], mc[1] + sh[1] };

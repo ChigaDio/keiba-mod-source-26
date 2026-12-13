@@ -153,6 +153,16 @@ public final class CpuOwner {
         return null; // セン馬の引退馬は繁殖に使えない
     }
 
+    /** catOf と同じ判定を、保存された項目(Map)から行う(Horse を作らないので速い)。 */
+    public static Cat catOfRaw(Map<String, Object> m, long nowMs, long yearMs) {
+        if (Json.b(m, "deceased", false)) return null;
+        if (!Json.b(m, "retired", false)) return Ops.elapsed(Json.l(m, "birthMs", 0), nowMs) / (double) yearMs < 2.0 ? Cat.FOAL : Cat.RACER;
+        String sex = Json.str(m, "sex", "");
+        if (sex.equals(Sex.COLT.name())) return Cat.STALLION;
+        if (sex.equals(Sex.FILLY.name())) return Cat.MARE;
+        return null;
+    }
+
     /** 好みに合う度合い(0〜1)。系統・脚質・馬場・距離・成長型・毛色が合うほど高い。 */
     public double taste(Horse h) {
         double s = 0; int n = 0;

@@ -27,7 +27,9 @@ public class KeibaNpcEntity extends PathfinderMob {
 
     /** 並び順は保存・スキンに使うので、新しい役は必ず末尾に足す。 */
     public enum Role {
-        GROOM, TRAINER, JOCKEY, ATTENDANT, RECEPTION, CLERK, STABLEHAND, SPECTATOR, EXCHANGER, TIPSTER
+        GROOM, TRAINER, JOCKEY, ATTENDANT, RECEPTION, CLERK, STABLEHAND, SPECTATOR, EXCHANGER, TIPSTER,
+        /** 地下競馬のイベントの人々(UgEventDirector が一時的に置く) */
+        POLICE, INSPECTOR, GANGSTER, INFORMANT, TYCOON, BROKER, ORGANIZER
     }
 
     public static final EntityDataAccessor<Integer> DATA_ROLE = SynchedEntityData.defineId(KeibaNpcEntity.class,
@@ -294,6 +296,10 @@ public class KeibaNpcEntity extends PathfinderMob {
                     ks.black().interactShop(sp, this, staffKey);
                 return client ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
             }
+            if (ks != null && staffKey.endsWith(":npc_host")) { // カスタム競馬場のレース開催受付: 開催予定と、開催するカスタムレースの画面
+                ks.ui().open(sp, "custom", "");
+                return client ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
+            }
             if (ks != null && ks.black() != null && staffKey.endsWith(":npc_odd")) { // 見た目の少し違う観客
                 ks.black().talkOdd(sp, staffKey.substring(0, staffKey.length() - ":npc_odd".length()));
                 return client ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
@@ -304,6 +310,14 @@ public class KeibaNpcEntity extends PathfinderMob {
             }
             if (ks != null && ks.tipsters() != null && staffKey.contains(":npc_tipster")) { // 勝負師: カメラがアップになり、窓口の画面が開く
                 ks.tipsters().interact(sp, this, staffKey);
+                return client ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
+            }
+            if (ks != null && staffKey.startsWith("ugev:")) { // 地下競馬のイベントの人(警官・査察官・ギャング・情報屋・大富豪・闇商人)
+                ks.ugEvents().interact(sp, this);
+                return client ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
+            }
+            if (ks != null && ks.babel() != null && staffKey.startsWith("babel:")) { // 競馬協会(バベルの塔)の受付・窓口・ディーラー・係
+                ks.babel().interactNpc(sp, staffKey);
                 return client ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
             }
             if (ks != null && ks.exchange() != null && staffKey.startsWith("exch:")) { // 換金所の両替商
@@ -382,5 +396,10 @@ public class KeibaNpcEntity extends PathfinderMob {
         this.nameHidden = input.getBooleanOr("KeibaNameHidden", false);
         if (nameHidden)
             this.setCustomNameVisible(false);
+    }
+
+    /** 溶岩・炎で燃えない(地下競馬場の対策)。UNVERIFIED: @Override を付けない(シグネチャが違っても無害にするため)。 */
+    public boolean fireImmune() {
+        return true;
     }
 }

@@ -177,7 +177,7 @@ public final class RanchService {
                 return Result.fail("所持金が足りません(" + Money.fmt(starterFoalPrice) + ")");
             String id = "h-" + Long.toHexString(rng.nextLong() & 0xFFFFFFFFFFFFL);
             Horse h = StarterHorses.foal(rng.nextLong(), sex,
-                    now() - Math.round(TradeSettings.get("starter.foalAgeYears") * Training.CFG.yearMs), id,
+                    Ops.rewind(now(), Math.round(TradeSettings.get("starter.foalAgeYears") * Training.CFG.yearMs)), id,
                     data().skills);
             h.ownerUuid = p.getStringUUID();
             h.ownerName = p.getGameProfile().name();
@@ -462,7 +462,10 @@ public final class RanchService {
         Horse h = owned(p, hh);
         if (h == null)
             return Result.fail("あなたの馬ではありません");
-        String err = ks.scheduler().register(instanceId, p.getStringUUID(), p.getGameProfile().name(), h, style, now());
+        String err = instanceId.startsWith("auto-")
+                ? (ks.autoRaces() == null ? "自動レースは動いていません"
+                        : ks.autoRaces().register(instanceId, p.getStringUUID(), p.getGameProfile().name(), h, style, now()))
+                : ks.scheduler().register(instanceId, p.getStringUUID(), p.getGameProfile().name(), h, style, now());
         return err == null ? Result.ok(h.name + "を登録しました(" + style.label + ")") : Result.fail(err);
     }
 
@@ -470,7 +473,9 @@ public final class RanchService {
         Horse h = owned(p, hh);
         if (h == null)
             return Result.fail("あなたの馬ではありません");
-        String err = ks.scheduler().cancel(instanceId, p.getStringUUID(), h.id);
+        String err = instanceId.startsWith("auto-")
+                ? (ks.autoRaces() == null ? "自動レースは動いていません" : ks.autoRaces().cancel(instanceId, p.getStringUUID(), h.id, now()))
+                : ks.scheduler().cancel(instanceId, p.getStringUUID(), h.id);
         return err == null ? Result.ok("登録を取り消しました") : Result.fail(err);
     }
 
@@ -551,7 +556,33 @@ public final class RanchService {
             return;
         lastSlowTick = now;
         Life.sweep(data(), now, Training.CFG.yearMs, (uuid, msg) -> notifyOwner(uuid, "§6[競馬] §f" + msg)); // 寿命・年齢による引退/死亡
-        for (Horse h : data().allHorses()) {
+        // 全馬を毎回 Horse に作り直さない: 牧場にいる(実体のある)馬と、出産の時期が来たプレイヤーの馬だけを見る
+        Map<String, RaceHorseEntity> live = new HashMap<>();   // 世界にいる馬の実体を1回だけ数える(馬ごとに全実体を探さない)
+        for (ServerLevel lv : ks.server().getAllLevels()) {
+            for (Entity en : lv.getAllEntities()) {
+                if (en instanceof RaceHorseEntity rh && !rh.isRemoved() && !rh.getHorseId().isEmpty()) {
+                    live.put(rh.getHorseId(), rh);
+                    entityIds.put(rh.getHorseId(), rh.getUUID());
+                }
+            }
+        }
+        Set<String> candSet = new LinkedHashSet<>(entityIds.keySet());
+        candSet.addAll(live.keySet());
+        List<String> cand = new ArrayList<>(candSet);
+        data().eachRaw((rid, rm) -> {
+            long pu = Json.l(rm, "pregnantUntil", 0);
+            if (pu > 0 && now >= pu && !CpuOwner.isCpu(Json.str(rm, "ownerUuid", "")) && !entityIds.containsKey(rid))
+                cand.add(rid);
+        });
+        for (String candId : cand) {
+            Horse h = data().horse(candId);
+            if (h == null) { // 記録が消された馬(亡くなって整理された馬など)の実体は取り除く
+                RaceHorseEntity ge = live.get(candId);
+                if (ge != null && !ge.isRaceScript())
+                    ge.discard();
+                entityIds.remove(candId);
+                continue;
+            }
             boolean changed = false;
             if (h.pregnantUntilMs > 0 && now >= h.pregnantUntilMs && !CpuOwner.isCpu(h.ownerUuid)) { // コンピューター馬主の出産は
                                                                                                      // CpuOwners が行う
@@ -578,7 +609,7 @@ public final class RanchService {
                     }
                 continue;
             }
-            RaceHorseEntity e = entityOf(h.id);
+            RaceHorseEntity e = live.get(h.id);
             if (e != null && !e.isRaceScript()) {
                 double age = h.ageYears(now, Training.CFG.yearMs);
                 e.setAgeYears((float) age);
@@ -613,7 +644,7 @@ public final class RanchService {
 
     /** 牧場の基準点(yard/door/home/gate)の世界座標。 */
     public Vec3 siteSpot(RanchSite s, String key) {
-        int[] l = RanchBlueprint.build(s.level).spot1(key);
+        int[] l = RanchBlueprint.build(s.appearance()).spot1(key);
         if (l == null || !s.placed())
             return null;
         int[] w = s.world(l[0], l[1], l[2]);
@@ -658,9 +689,14 @@ public final class RanchService {
     }
 
     public Result siteUpgrade(ServerPlayer p) {
+        return siteUpgrade(p, false);
+    }
+
+    /** expandOnly=true なら、建物はそのまま土地だけ広げる。 */
+    public Result siteUpgrade(ServerPlayer p, boolean expandOnly) {
         if (!KeibaConfig.RANCH_BUILD_ENABLED.get())
             return Result.fail("牧場の建築は現在無効です");
-        Ranch.Res r = ks.sites().requestUpgrade(p.getStringUUID(), now());
+        Ranch.Res r = ks.sites().requestUpgrade(p.getStringUUID(), now(), expandOnly);
         return r.ok ? Result.ok(r.message) : Result.fail(r.message);
     }
 

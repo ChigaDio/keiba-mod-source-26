@@ -183,6 +183,7 @@ public final class SaleCommands {
                                 net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
                 .then(Commands.literal("list").executes(SaleCommands::cpuList))
                 .then(Commands.literal("run").executes(SaleCommands::cpuRun)));
+        l.addAll(BabelCommands.nodes());
         return l;
     }
 

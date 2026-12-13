@@ -16,6 +16,7 @@ public final class AutoRaces {
 
     public final GameData data;
     public final Economy economy;
+    /** 旧: いまは使いません(管理Webで年の長さを変えてもすぐ反映されるよう、Training.CFG.yearMs を直接使います)。 */
     public long yearMs = Training.CFG.yearMs;
     /** 結果が出たとき(オーナーごとの通知)。Minecraft 側のチャット通知用 */
     public BiConsumer<String, String> notifier = (uuid, msg) -> {};
@@ -74,9 +75,9 @@ public final class AutoRaces {
         if (def == null) return "レース定義がありません";
         if (nowMs >= inst.closeMs) return "締め切りました。結果をお待ちください";
         if (!ownerUuid.equals(h.ownerUuid)) return "あなたの馬ではありません";
-        if (!h.registeredRaceId.isEmpty()) return "すでに別のレースに登録済みです";
+        if (!h.registeredRaceId.isEmpty()) return "すでに別のレースに登録済みです。同じ時間に走る別のレースには出せないので、先にそちらの登録を取り消してください";
         if (h.location != Location.FARM) return "牧場にいない馬は登録できません";
-        String why = Eligibility.check(h, def, nowMs, yearMs);
+        String why = Eligibility.check(h, def, nowMs, Training.CFG.yearMs);
         if (why != null) return why;
         if (inst.playerEntryCount() >= def.maxField) return "定員に達しました";
         if (def.entryFee > 0 && !economy.withdraw(ownerUuid, def.entryFee)) return "登録料(" + Money.fmt(def.entryFee) + ")が足りません";
@@ -104,6 +105,22 @@ public final class AutoRaces {
         save(inst);
         data.kpi.log("race_cancel", ownerUuid, e.ownerName, horseId, 0, "(自動)", "game", nowMs);
         return null;
+    }
+
+    /** 売買に出す前に、自動レースの出走登録を外せるか(締め切り前だけ)。doIt なら取り消す。外せなければ理由。 */
+    public synchronized String releaseEntry(Horse h, long nowMs, boolean doIt) {
+        if (!h.registeredRaceId.startsWith("auto-")) return null;
+        RaceInstance inst = instance(h.registeredRaceId);
+        if (inst == null || inst.entryOf(h.id) == null) {   // 古い印(もう登録されていない)
+            if (doIt) { h.registeredRaceId = ""; data.saveHorse(h); }
+            return null;
+        }
+        if (nowMs >= inst.closeMs) return "自動レースの締め切りが過ぎているため、レースが終わるまで売買できません";
+        if (!doIt) return null;
+        RaceDef d = data.races.get(inst.raceId);
+        String err = cancel(inst.id, h.ownerUuid, h.id, nowMs);
+        if (err == null) say(h.ownerUuid, "warn", "売買に出すため、「" + (d == null ? inst.raceId : d.name) + "」の出走登録を取り消しました(" + h.name + ")", nowMs);
+        return err;
     }
 
     // ------------------------------------------------------------------ 進行
@@ -182,13 +199,13 @@ public final class AutoRaces {
         }
         if (inst.entries.isEmpty()) return; // 不成立
         RaceFactory.decideConditions(inst, def, virtualVenue);
-        RaceFactory.closeEntries(inst, def, virtualVenue, hm, new ArrayList<>(data.cpuHorses.values()), data.dummies.values(), data.skills, nowMs, yearMs);
+        RaceFactory.closeEntries(inst, def, virtualVenue, hm, new ArrayList<>(data.cpuHorses.values()), data.dummies.values(), data.skills, nowMs, Training.CFG.yearMs);
         data.applyLiveries(inst.entrants);
         for (RaceInstance.Entry e : inst.entries) if (!e.com) {
             Horse h = hm.get(e.horseId);
             if (h != null) Eligibility.onEntered(h, def);
         }
-        RaceFactory.Prepared p = RaceFactory.prepare(inst, def, virtualVenue, data.skills, hm, null, nowMs, yearMs, 1, 1);
+        RaceFactory.Prepared p = RaceFactory.prepare(inst, def, virtualVenue, data.skills, hm, null, nowMs, Training.CFG.yearMs, 1, 1);
         // 両親の産駒実績も更新できるよう、親馬をマップに足す
         Map<String, Horse> all = new HashMap<>(hm);
         for (Horse h : hm.values()) for (String pid : new String[]{h.sireId, h.damId}) {

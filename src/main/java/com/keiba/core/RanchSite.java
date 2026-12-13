@@ -12,6 +12,11 @@ public final class RanchSite {
     public int x, z, y = Integer.MIN_VALUE;          // 中心。y は地面(芝の面)のブロックの高さ。MIN_VALUE=未決定(MCが決める)
     public int rot;                                  // 0〜3(90度刻み、時計回り)
     public int level = 1, targetLevel = 1;
+    /** 見た目(建物の設計図)のレベル。0なら level と同じ。「土地だけ広げる」改築のあとは、建物は古いまま土地だけ広がるので level より低い */
+    public int visLevel;
+    /** 申請中の改築が「土地だけ広げる」か */
+    public boolean expandOnly;
+    public int appearance() { return visLevel > 0 ? visLevel : level; }
     public String state = P_BUILD;
     public long paid;                                // 申請中の注文で払った額(失敗したら返す)
     public long createdMs, builtMs, requestedMs, lastMoveMs;
@@ -32,7 +37,7 @@ public final class RanchSite {
     /** 建っているレベル(申請中のアップグレードは含まない)。 */
     public int builtLevel() { return level; }
 
-    public RanchBlueprint.Plan plan() { return RanchBlueprint.build(level); }
+    public RanchBlueprint.Plan plan() { return RanchBlueprint.build(appearance()); }
 
     /** 設計図のローカル座標 → ワールド座標 {x,y,z}。 */
     public int[] world(int lx, int ly, int lz) { return world(lx, ly, lz, x, y, z, rot); }
@@ -65,7 +70,8 @@ public final class RanchSite {
     public Map<String, Object> toMap() {
         return Json.map("owner", ownerUuid, "ownerName", ownerName, "dim", dim, "x", x, "y", y, "z", z, "rot", rot, "level", level, "targetLevel", targetLevel,
                 "state", state, "paid", paid, "createdMs", createdMs, "builtMs", builtMs, "requestedMs", requestedMs, "lastMoveMs", lastMoveMs, "moves", moves, "auto", auto,
-                "message", message, "hasPrev", hasPrev, "prevDim", prevDim, "prevX", prevX, "prevY", prevY, "prevZ", prevZ, "prevRot", prevRot, "prevLevel", prevLevel);
+                "message", message, "hasPrev", hasPrev, "prevDim", prevDim, "prevX", prevX, "prevY", prevY, "prevZ", prevZ, "prevRot", prevRot, "prevLevel", prevLevel,
+                "visLevel", visLevel, "expandOnly", expandOnly);
     }
 
     public static RanchSite fromMap(Map<String, Object> m) {
@@ -78,6 +84,7 @@ public final class RanchSite {
         s.moves = Json.i(m, "moves", 0); s.auto = Json.b(m, "auto", false); s.message = Json.str(m, "message", "");
         s.hasPrev = Json.b(m, "hasPrev", false); s.prevDim = Json.str(m, "prevDim", "");
         s.prevX = Json.i(m, "prevX", 0); s.prevY = Json.i(m, "prevY", 0); s.prevZ = Json.i(m, "prevZ", 0); s.prevRot = Json.i(m, "prevRot", 0); s.prevLevel = Json.i(m, "prevLevel", 1);
+        s.visLevel = Json.i(m, "visLevel", 0); s.expandOnly = Json.b(m, "expandOnly", false);
         return s;
     }
 }

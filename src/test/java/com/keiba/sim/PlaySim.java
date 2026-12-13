@@ -53,6 +53,11 @@ public final class PlaySim {
     PlaySim(long hours, int nViewers, int nPlayers, Path dir, long seed) throws Exception {
         this.hours = hours; this.rnd = new Random(seed);
         TradeSettings.reset();
+        Ops.reset();
+        if (!OPS.isEmpty()) {
+            TradeSettings.set("ops.openHour", OPEN_H); TradeSettings.set("ops.closeHour", CLOSE_H);
+            if (Boolean.getBoolean("sim.opsClock")) Ops.epoch = 0;     // 営業時間の世界時計を使う(使わなければ、いまの実時間のまま)
+        }
         store = new JsonFileStore(dir);
         data = new GameData(store); data.load();
         for (String[] d : new String[][]{{"tokyo", "東京競馬場"}, {"ooi", "大井競馬場"}}) {
@@ -125,7 +130,7 @@ public final class PlaySim {
         if (free && !eco.withdraw(p.uuid, 500)) return null;
         String id = "h-s" + Long.toHexString(rnd.nextLong() & 0xFFFFFFFFFFL);
         // 買った直後は幼駒(1歳)。年齢は 12時間で1歳
-        Horse h = StarterHorses.foal(rnd.nextLong(), rnd.nextBoolean() ? Sex.COLT : Sex.FILLY, now - Math.round(TradeSettings.get("starter.foalAgeYears") * Training.CFG.yearMs), id, data.skills);
+        Horse h = StarterHorses.foal(rnd.nextLong(), rnd.nextBoolean() ? Sex.COLT : Sex.FILLY, Ops.rewind(now, Math.round(TradeSettings.get("starter.foalAgeYears") * Training.CFG.yearMs)), id, data.skills);
         h.ownerUuid = p.uuid; h.ownerName = p.name; data.saveHorse(h); p.bought++;
         count("buyFoal");
         return h;
@@ -373,12 +378,42 @@ public final class PlaySim {
     }
 
     // ------------------------------------------------------------------ 進行
+    // ---- 営業時間モード: -Dsim.ops=19-2 ならその時間だけサーバーが動き、それ以外は止まっている(時計だけが進む)
+    static final String OPS = System.getProperty("sim.ops", "");
+    static final int OPEN_H = OPS.isEmpty() ? 0 : Integer.parseInt(OPS.split("-")[0]), CLOSE_H = OPS.isEmpty() ? 0 : Integer.parseInt(OPS.split("-")[1]);
+    static boolean isOpen(long ms) {
+        if (OPS.isEmpty()) return true;
+        int h = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.of("Asia/Tokyo")).getHour();
+        return OPEN_H <= CLOSE_H ? (h >= OPEN_H && h < CLOSE_H) : (h >= OPEN_H || h < CLOSE_H);
+    }
+    static long nextOpen(long ms) { long t = ms; while (!isOpen(t)) t += 60_000L; return t - t % 60_000L; }
+    final List<String> daily = new ArrayList<>();
+    int sessionNo = 0, racesAtOpen = 0; long openedAt = 0;
+    void sessionClose() {
+        long uh = 0, deceased = 0, retired = 0, foals = 0, runners = 0; double ageSum = 0; long balSum = 0, wins = 0, runs = 0;
+        for (Player p : players) {
+            balSum += eco.balance(p.uuid);
+            for (Horse h : data.horsesOf(p.uuid)) { uh++; if (h.deceased) deceased++; else if (h.retired) retired++; double a = h.ageYears(now, Training.CFG.yearMs); ageSum += a; if (a < 2.0) foals++; else if (!h.retired) runners++; wins += h.wins; runs += h.runs; }
+        }
+        daily.add(String.format("営業%d回目(終了時): この営業のレース %d / 累計 %d レース / ユーザー馬 %d頭(平均年齢 %.1f歳・幼駒 %d・現役 %d・引退 %d・死亡 %d) / 出走 %d 勝 %d / プレイヤー合計G %d",
+                sessionNo, races.size() - racesAtOpen, races.size(), uh, uh == 0 ? 0 : ageSum / uh, foals, runners, retired, deceased, runs, wins, balSum));
+        System.out.println(daily.get(daily.size() - 1));
+    }
+
     void run() throws Exception {
         long end = START + hours * 3600_000L, lastLife = 0, lastHour = START, lastQ = 0;
         long wall0 = System.currentTimeMillis();
         sch.tick(now);
+        boolean inSession = false;
         while (now < end) {
             now += STEP;
+            if (!OPS.isEmpty()) {
+                if (!isOpen(now)) {
+                    if (inSession) { sessionClose(); inSession = false; }
+                    now = Math.min(end, nextOpen(now)); if (now >= end) break;   // サーバー停止中: 時計だけが進む
+                }
+                if (!inSession) { inSession = true; sessionNo++; racesAtOpen = races.size(); openedAt = now; lastLife = 0; }
+            }
             sch.tick(now);
             hub.tick(now);
             try { synchronized (ranch) { autos.tick(now); } } catch (RuntimeException e) { e.printStackTrace(); }
@@ -470,6 +505,7 @@ public final class PlaySim {
             }
             w.println("\n## 4. 行動の回数");
             w.println(actionCount.toString());
+            if (!daily.isEmpty()) { w.println("\n## 営業ごとの推移(サーバーは " + OPS + " 時だけ動く)"); for (String s : daily) w.println("- " + s); }
             w.println("\n## 5. 時間ごとの推移");
             for (String s : hourly) w.println("- " + s);
         }

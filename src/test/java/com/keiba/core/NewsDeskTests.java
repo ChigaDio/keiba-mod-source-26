@@ -116,7 +116,7 @@ public class NewsDeskTests {
         check(RivalBonus.luckBonus(1.0) == TradeSettings.get("rival.breedLuckPct") / 100.0, "配合の運のボーナスは設定どおり");
         // 設定が管理画面の一覧にある
         for (String k : new String[]{"rival.bonusOn", "rival.bonusGen", "rival.ancDecayPct", "rival.raceBonusPct", "rival.raceBonusMaxPct", "rival.breedConceptionPct", "rival.breedLuckPct", "rival.maxStrength",
-                "rival.level2Meets", "rival.level3Meets", "rival.photoMargin", "rival.titleLongPct", "board.rows", "board.keepDays", "news.pickupHours", "news.hammerPerSale"})
+                "rival.level2Meets", "rival.level3Meets", "rival.photoMargin", "rival.titleLongPct", "board.rows", "board.keepDays", "news.pickupMin", "news.hammerPerSale"})
             check((TradeSettings.def(k) != null), "管理画面の設定に " + k + " がある");
 
         // ---------- ランキング

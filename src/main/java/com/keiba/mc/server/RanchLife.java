@@ -113,7 +113,7 @@ public final class RanchLife {
         ServerLevel lv = levelOf(s.dim);
         if (lv == null)
             return;
-        RanchBlueprint.Plan plan = RanchBlueprint.build(s.level);
+        RanchBlueprint.Plan plan = RanchBlueprint.build(s.appearance());
         int[] yardL = plan.spot1("yard");
         if (yardL == null)
             return;
@@ -121,14 +121,14 @@ public final class RanchLife {
         if (!force && !lv.hasChunk(yw[0] >> 4, yw[2] >> 4))
             return; // 誰もいなくて読み込まれていない牧場は動かさない
         double hour = RanchSites.hourNow(now);
-        int day = (int) (now / 86_400_000L);
+        int day = (int) (Ops.active() ? Ops.dayIndex(now) : now / 86_400_000L);
         int step = (int) (now / STEP_MS);
         int[] bb = s.bounds(4);
         int idx = 0;
         for (Horse h : residents(s.ownerUuid)) {
             int myIdx = idx++;
             boolean injured = h.injuredUntilMs > now, tired = h.fatigue >= 70;
-            RanchSchedule.Activity a = RanchSchedule.activityAt(hour, h.id, s.level, day, injured, tired);
+            RanchSchedule.Activity a = RanchSchedule.activityAt(hour, h.id, s.appearance(), day, injured, tired);
             int[] tl = RanchSchedule.target(plan, a, myIdx, step);
             if (tl == null)
                 tl = yardL;

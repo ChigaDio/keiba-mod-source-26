@@ -33,6 +33,17 @@ public final class UiManager {
             if (path != null && ApricityBridge.openScreen(path))
                 return;
         }
+        if (screen.equals("casino")) {   // カジノは専用の画面(演出つき)
+            if (mc.gui.screen() instanceof CasinoScreen cs) {
+                cs.update(vm);
+            } else {
+                current = null;
+                mc.setScreenAndShow(new CasinoScreen(vm));
+            }
+            return;
+        }
+        if (screen.equals("babel") && Json.b(vm, "close", false) && !(current != null && mc.gui.screen() == current)) // 閉じる指示だけが届いた(もう閉じている)
+            return;
         // current は「いま画面に出ているときだけ」有効。閉じ方によっては onClose が呼ばれず current が残るので、
         // 実際に表示中か(mc.gui.screen() == current。26.2 以降 Minecraft#screen は Gui#screen() に移った)を必ず確かめる。これを怠ると、閉じた後に同じ画面を開こうとしても
         // 更新だけして何も表示しない(牧場の受付台が「2回目から開かない」原因)。

@@ -65,8 +65,22 @@ public final class ViewScreen extends Screen {
         return id;
     }
 
+    private long vmAt = System.currentTimeMillis();   // 画面のデータを受け取った時刻(イベントの残り時間の進みに使う)
+
+    private String lastArg = "";
+
     public void update(Map<String, Object> vm) {
+        if (id.equals("babel") && Json.b(vm, "close", false)) {   // エレベーターで移動した・窓口の用が済んだ
+            onClose();
+            return;
+        }
+        if (id.equals("babel") && !Json.str(vm, "arg", "").equals(lastArg)) {
+            lastArg = Json.str(vm, "arg", "");
+            scroll = 0;
+        }
         this.vm = vm;
+        this.vmAt = System.currentTimeMillis();
+        if (Json.str(vm, "toast", "").startsWith("請求書を送りました")) ivClear();   // 送れたら入力をリセット
         String t = Json.str(vm, "toast", "");
         if (!t.isEmpty()) {
             toast = t;
@@ -216,7 +230,7 @@ public final class ViewScreen extends Screen {
     }
 
     private boolean needsInput() {
-        return id.equals("horse") || id.equals("studmarket") || id.equals("wallet") || id.equals("sales")
+        return id.equals("horse") || id.equals("studmarket") || id.equals("wallet") || id.equals("sales") || id.equals("custom")
                 || id.equals("sale") || id.equals("market") || id.equals("pfarm") || id.equals("admin");
     }
 
@@ -352,7 +366,7 @@ public final class ViewScreen extends Screen {
         // ヘッダ
         g.fill(px, py, px + pw, py + 26, shopTheme ? 0xF01C1026 : PANEL);
         g.fill(px, py + 26, px + pw, py + 27, frame);
-        txt(g, HtmlScreensTitle.of(id), px + 10, py + 9, shopTheme ? 0xFFE9D7FF : GOLD);
+        txt(g, id.equals("babel") && !Json.str(vm, "title", "").isEmpty() ? Json.str(vm, "title", "") : HtmlScreensTitle.of(id), px + 10, py + 9, shopTheme ? 0xFFE9D7FF : GOLD);
         txtR(g, Json.l(vm, "wallet", 0) + " G", px + pw - 60, py + 9, 0xFF9BE0B4);
         int cx = px + pw - 50;
         btn(g, "閉じる", cx, py + 5, mx, my, true, RED, this::onClose);
@@ -377,7 +391,7 @@ public final class ViewScreen extends Screen {
         // フッタ
         g.fill(px, bodyBottom, px + pw, bodyBottom + 1, LINE);
         if (needsInput())
-            txt(g, "入力:", px + 12, py + ph - 16, DIM);
+            txt(g, id.equals("custom") ? "レース名:" : "入力:", px + 12, py + ph - 16, DIM);
         if (!toast.isEmpty() && System.currentTimeMillis() < toastUntil)
             txt(g, toast.length() > 60 ? toast.substring(0, 60) + "…" : toast, px + 220,
                     py + ph - (needsInput() ? 16 : 14), toastOk ? GREEN : RED);
@@ -435,6 +449,8 @@ public final class ViewScreen extends Screen {
                 return admin(g, mx, my, y);
             case "teleport":
                 return teleport(g, mx, my, y);
+            case "babel":
+                return babelPanel(g, mx, my, y);
             case "tipster":
                 return tipster(g, mx, my, y);
             case "terminal":
@@ -455,6 +471,8 @@ public final class ViewScreen extends Screen {
                 return studMarket(g, mx, my, y);
             case "race_entry":
                 return raceEntry(g, mx, my, y);
+            case "custom":
+                return custom(g, mx, my, y);
             case "betting":
                 return betting(g, mx, my, y);
             case "ticket":
@@ -468,12 +486,22 @@ public final class ViewScreen extends Screen {
                 return wallet(g, mx, my, y);
             case "livery":
                 return livery(g, mx, my, y);
+            case "letters":
+                return letters(g, mx, my, y);
+            case "invoice":
+                return invoice(g, mx, my, y);
             case "results":
                 return results(g, mx, my, y);
             case "farm":
                 return farm(g, mx, my, y);
             case "ranch":
                 return ranch(g, mx, my, y);
+            case "ranchbuild":
+                return ranchBuild(g, mx, my, y);
+            case "event":
+                return worldEvent(g, mx, my, y);
+            case "help":
+                return help(g, mx, my, y);
             case "ranking":
             case "leaderboard":
                 return leaderboard(g, mx, my, y);
@@ -499,10 +527,11 @@ public final class ViewScreen extends Screen {
 
     private int nav(GuiGraphicsExtractor g, int mx, int my, int y) {
         int x = px + 10;
-        String[][] n = { { "tablet", "ホーム" }, { "terminal", "ターミナル" }, { "stable", "厩舎" }, { "race_entry", "出走登録" }, { "betting", "馬券" },
+        String[][] n = { { "tablet", "ホーム" }, { "terminal", "ターミナル" }, { "stable", "厩舎" }, { "race_entry", "出走登録" }, { "custom", "カスタムレース" }, { "betting", "馬券" },
                 { "studmarket", "種付け依頼" }, { "breeding", "配合" }, { "results", "成績" }, { "farm", "牧場施設" },
                 { "ranch", "牧場(家・厩舎)" }, { "ranking", "殿堂・ランキング" }, { "sales", "セール" }, { "market", "売買サイト" }, { "teleport", "テレポート" },
-                { "pfarms", "生産牧場" }, { "wallet", "ウォレット" }, { "livery", "勝負服" } };
+                { "pfarms", "生産牧場" }, { "wallet", "ウォレット" }, { "livery", "勝負服" }, { "letters", "ファンレター" }, { "invoice", "請求書" },
+                { "event", "イベント" }, { "ranchbuild", "牧場づくり" }, { "help", "ヘルプ" } };
         for (String[] s : n) {
             final String sc = s[0];
             x += btn(g, s[1], x, y, mx, my, !sc.equals(id) && !(sc.equals("sales") && id.equals("sale"))
@@ -643,8 +672,257 @@ public final class ViewScreen extends Screen {
         return y;
     }
 
+    // ------------------------------------------------------------------ 競馬協会(バベルの塔)の画面: サーバーが出した「ブロックの並び」を描く
+
+    private void actMap(String action, Map<String, Object> args) {
+        Map<String, Object> m = new java.util.HashMap<>(args);
+        m.putIfAbsent("screen", id);
+        ClientActions.send(action, m);
+    }
+
+    private static int babelColor(String c) {
+        if ("green".equals(c))
+            return GREEN;
+        if ("red".equals(c))
+            return RED;
+        return GOLD;
+    }
+
+    private int babelPanel(GuiGraphicsExtractor g, int mx, int my, int y) {
+        for (Map<String, Object> b : L(vm, "blocks")) {
+            String t = Json.str(b, "t", "p");
+            switch (t) {
+                case "h":
+                    y += 4;
+                    rect(g, px + 8, y, px + pw - 8, y + 16, PANEL);
+                    txt(g, Json.str(b, "text", ""), px + 14, y + 4, GOLD);
+                    y += 22;
+                    break;
+                case "p":
+                    y = wrapText(g, Json.str(b, "text", ""), px + 14, y, pw - 30, TEXT) + 4;
+                    break;
+                case "dim":
+                    y = wrapText(g, Json.str(b, "text", ""), px + 14, y + 2, pw - 30, DIM) + 4;
+                    break;
+                case "kv":
+                    txt(g, Json.str(b, "k", ""), px + 14, y, DIM);
+                    txtR(g, Json.str(b, "v", ""), px + pw - 16, y, TEXT);
+                    y += 13;
+                    break;
+                case "gap":
+                    y += 8;
+                    break;
+                case "btns": {
+                    boolean column = Json.b(b, "column", false);
+                    int x = px + 14;
+                    for (Map<String, Object> it : L(b, "items")) {
+                        final String action = Json.str(it, "action", "");
+                        final Map<String, Object> args = Json.obj(it, "args");
+                        boolean on = Json.b(it, "on", true);
+                        String label = Json.str(it, "label", "");
+                        int w = font.width(label) + 18;
+                        if (column) {
+                            x = px + 14;
+                        } else if (x + w > px + pw - 12) {
+                            x = px + 14;
+                            y += 20;
+                        }
+                        btn(g, label, x, y, mx, my, on, babelColor(Json.str(it, "color", "")), () -> actMap(action, args));
+                        if (column) {
+                            String note = Json.str(it, "note", "");
+                            if (!on && !note.isEmpty())
+                                txt(g, note, x + w + 8, y + 4, DIM);
+                            y += 20;
+                        } else {
+                            x += w + 4;
+                        }
+                    }
+                    if (!column)
+                        y += 22;
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+        return y + 8;
+    }
+
     /** タブレットのホーム: アイコンの並び。押すとその画面を開く(スクロール可)。 */
+    private static int colorOf(String hex, int def) {
+        try { return 0xFF000000 | Integer.parseInt(hex.replace("#", ""), 16); } catch (RuntimeException e) { return def; }
+    }
+
+    private static String mmss(long ms) {
+        long m = Math.max(0, ms) / 60000;
+        return m >= 60 ? (m / 60) + "時間" + (m % 60) + "分" : m + "分";
+    }
+
+    /** タブレットのトップ・イベント画面のバナー。開催中ならそのイベントを、予約があれば次の予定を出す。大きく出すときは、効果の行も出す。 */
+    private int worldBanner(GuiGraphicsExtractor g, int mx, int my, int y, boolean big) {
+        return worldBanner(g, mx, my, y, big, Json.obj(vm, "world"));
+    }
+
+    private int worldBanner(GuiGraphicsExtractor g, int mx, int my, int y, boolean big, Map<String, Object> w) {
+        Map<String, Object> a = Json.obj(w, "active"), n = Json.obj(w, "next");
+        if (!Json.b(w, "enabled", true) || (a.isEmpty() && n.isEmpty()))
+            return y;
+        boolean act = !a.isEmpty();
+        Map<String, Object> e = act ? a : n;
+        int col = colorOf(Json.str(e, "color", "#C9971C"), 0xFFC9971C);
+        long elapsed = System.currentTimeMillis() - vmAt;
+        int lines = act && big ? Json.list(a, "lines").size() : 0;
+        int h = 30 + lines * 12;
+        rect(g, px + 8, y, px + pw - 8, y + h, 0xFF17121A);
+        g.fill(px + 8, y, px + 14, y + h, col);
+        g.fill(px + 8, y, px + pw - 8, y + 1, col);
+        g.fill(px + 8, y + h - 1, px + pw - 8, y + h, col);
+        String title = (act ? "開催中: " : "開催予定: ") + Json.str(e, "icon", "") + Json.str(e, "label", "");
+        txt(g, title, px + 22, y + 5, 0xFFF6EFE4);
+        String right = act ? "残り " + mmss(Json.l(a, "remainingMs", 0) - elapsed) : "開始まで " + mmss(Json.l(n, "inMs", 0) - elapsed);
+        txtR(g, right, px + pw - 16, y + 5, act ? GOLD : DIM);
+        txt(g, act ? Json.str(a, "summary", "") : "もうすぐ始まります", px + 22, y + 17, DIM);
+        int ly = y + 31;
+        if (act && big)
+            for (Object o : Json.list(a, "lines")) {
+                txt(g, "・" + o, px + 26, ly, TEXT);
+                ly += 12;
+            }
+        if (!big)
+            hits.add(new Hit(px + 8, y, px + pw - 8, y + h, () -> ClientActions.open("event", "")));
+        return y + h + 6;
+    }
+
+    /** 牧場づくり: 建てる・引っ越す・改築を、順番に分かりやすく。 */
+    private int ranchBuild(GuiGraphicsExtractor g, int mx, int my, int y) {
+        y = nav(g, mx, my, y);
+        boolean has = Json.b(vm, "has", false), pending = Json.b(vm, "pending", false);
+        txt(g, "牧場づくり", px + 12, y, GOLD);
+        y += 16;
+        if (!has) {
+            y = wrapText(g, "まだ牧場がありません。牧場は、ひとり1つ。家・厩舎・放牧場がついています。建てる場所は、2通りから選べます。", px + 14, y, pw - 28, TEXT) + 4;
+            rect(g, px + 8, y, px + pw - 8, y + 44, PANEL);
+            txt(g, "①おまかせ: 空いている場所を、自動で探して建てます", px + 14, y + 4, TEXT);
+            int x = px + 14;
+            btn(g, "自動で場所を決めて建てる", x, y + 22, mx, my, true, GREEN, () -> act("ranch.build", "screen", "ranchbuild"));
+            y += 50;
+            rect(g, px + 8, y, px + pw - 8, y + 44, PANEL);
+            txt(g, "②場所を選ぶ: 建てたい場所に向かって立ってから押します(前方に建ちます)", px + 14, y + 4, TEXT);
+            btn(g, "いま向いている先に建てる", px + 14, y + 22, mx, my, true, GOLD, () -> act("ranch.build", "here", true, "screen", "ranchbuild"));
+            y += 52;
+        } else {
+            for (Object o : Json.list(vm, "lines")) {
+                txt(g, String.valueOf(o), px + 14, y, TEXT);
+                y += 12;
+            }
+            y += 6;
+            if (pending) {
+                txt(g, "工事中です。まもなく完成します(完成するまで、引っ越し・改築はできません)。", px + 14, y, GOLD);
+                return y + 18;
+            }
+            rect(g, px + 8, y, px + pw - 8, y + 44, PANEL);
+            txt(g, "牧場へ行く: 自分の牧場の玄関へ移動します", px + 14, y + 4, TEXT);
+            btn(g, "牧場へ行く", px + 14, y + 22, mx, my, true, GREEN, () -> act("ranch.home", "screen", "ranchbuild"));
+            y += 50;
+            long up = Json.l(vm, "upgradeCost", -1);
+            rect(g, px + 8, y, px + pw - 8, y + 44, PANEL);
+            txt(g, up < 0 ? "改築: すでに最高レベルです" : "改築: 牧場のレベルを上げて、馬房や設備を増やします(" + Money.fmt(up) + ")", px + 14, y + 4, TEXT);
+            int ux = px + 14;
+            ux += btn(g, up < 0 ? "最高レベル" : "改築する(見た目も新しく)", ux, y + 22, mx, my, Json.b(vm, "canUpgrade", false), GOLD, () -> act("ranch.upgrade", "screen", "ranchbuild"));
+            if (up >= 0)
+                btn(g, "土地だけ広げる(建物はそのまま)", ux, y + 22, mx, my, Json.b(vm, "canUpgrade", false), GREEN, () -> act("ranch.upgrade", "screen", "ranchbuild", "expand", true));
+            y += 50;
+            rect(g, px + 8, y, px + pw - 8, y + 44, PANEL);
+            txt(g, "引っ越し: 牧場を別の場所に移します(馬・設備はそのままです)", px + 14, y + 4, TEXT);
+            int x = px + 14;
+            x += btn(g, "おまかせで引っ越す", x, y + 22, mx, my, Json.b(vm, "canMove", false), GOLD, () -> act("ranch.move", "screen", "ranchbuild"));
+            btn(g, "いま向いている先へ引っ越す", x, y + 22, mx, my, Json.b(vm, "canMove", false), GOLD, () -> act("ranch.move", "here", true, "screen", "ranchbuild"));
+            y += 52;
+            if (!Json.b(vm, "canMove", false)) {
+                y = wrapText(g, "いまは引っ越せません(工事中、または間隔が空いていないなど)。", px + 14, y, pw - 28, DIM) + 2;
+            }
+        }
+        y = wrapText(g, "ヒント: 向いている先に建てるときは、平らで広い場所に立つと失敗しにくいです。工事は自動で進みます。", px + 14, y + 4, pw - 28, DIM);
+        return y + 6;
+    }
+
+    private int worldEvent(GuiGraphicsExtractor g, int mx, int my, int y) {
+        y = nav(g, mx, my, y);
+        Map<String, Object> w = vm;
+        Map<String, Object> a = Json.obj(w, "active");
+        y = worldBanner(g, mx, my, y, true, w);
+        if (a.isEmpty() && Json.obj(w, "next").isEmpty()) {
+            txt(g, "いまは、開催中のイベントも予定もありません。", px + 14, y + 2, DIM);
+            y += 18;
+        }
+        Map<String, Object> host = Json.obj(w, "host");
+        if (!host.isEmpty()) { // 裏パスポートが無い人には、サーバーが host を送らない(闇のイベントは見せない)
+        rect(g, px + 8, y, px + pw - 8, y + 16, PANEL);
+        txt(g, "闇開催人(地下競馬のイベントに現れます)", px + 14, y + 4, GOLD);
+        y += 20;
+        y = wrapText(g, "闇開催人が来ているとき、お金を払えば「地下の悪魔の侵略」をいますぐ開催できます。開催中は頼めません。1人1日(日本時間)" + Json.i(host, "limit", 1) + "回までです。", px + 14, y, pw - 28, TEXT) + 4;
+        boolean can = Json.b(host, "can", false);
+        btn(g, "闇開催人に頼む(" + Json.str(host, "feeText", "") + ")", px + 14, y, mx, my, can, RED, () -> act("world.host", "screen", "event"));
+        y += 22;
+        if (!can && !Json.str(host, "why", "").isEmpty()) {
+            txt(g, Json.str(host, "why", ""), px + 14, y, DIM);
+            y += 14;
+        }
+        }
+        y += 6;
+        rect(g, px + 8, y, px + pw - 8, y + 16, PANEL);
+        txt(g, "予定", px + 14, y + 4, GOLD);
+        y += 20;
+        List<Map<String, Object>> rs = L(w, "reserved");
+        long nowMs = Json.l(w, "now", 0);
+        if (rs.isEmpty())
+            txt(g, "予約されているイベントはありません", px + 14, y, DIM);
+        for (Map<String, Object> r : rs) {
+            long inMin = Math.max(0, (Json.l(r, "at", 0) - nowMs) / 60000 - (System.currentTimeMillis() - vmAt) / 60000);
+            txt(g, Json.str(r, "icon", "") + Json.str(r, "label", "") + "  あと" + mmss(inMin * 60000), px + 14, y, TEXT);
+            y += 13;
+        }
+        y += 8;
+        rect(g, px + 8, y, px + pw - 8, y + 16, PANEL);
+        txt(g, "さいきんのイベント", px + 14, y + 4, GOLD);
+        y += 20;
+        List<Map<String, Object>> hs = L(w, "history");
+        if (hs.isEmpty())
+            txt(g, "まだありません", px + 14, y, DIM);
+        for (Map<String, Object> hh : hs.subList(0, Math.min(6, hs.size()))) {
+            txt(g, Json.str(hh, "icon", "") + Json.str(hh, "label", "") + (Json.l(hh, "invaded", 0) > 0 ? "  侵略馬 " + Json.l(hh, "invaded", 0) + "頭" : ""), px + 14, y, DIM);
+            y += 13;
+        }
+        return y + 8;
+    }
+
+    /** ヘルプ: はじめての人向けの遊び方。見出しを押すと、中身が開く。 */
+    private final java.util.Set<String> helpOpen = new java.util.HashSet<>();
+
+    private int help(GuiGraphicsExtractor g, int mx, int my, int y) {
+        y = nav(g, mx, my, y);
+        txt(g, "はじめての人へ。見出しを押すと、くわしく読めます。", px + 12, y, DIM);
+        y += 16;
+        int idx = 0;
+        for (Map<String, Object> s : L(vm, "sections")) {
+            final String key = Json.str(s, "title", "" + idx);
+            boolean open = helpOpen.contains(key) || idx == 0;
+            rect(g, px + 8, y, px + pw - 8, y + 18, open ? PANEL2 : PANEL);
+            txt(g, (open ? "▼ " : "▶ ") + key, px + 14, y + 5, open ? GOLD : TEXT);
+            final int hy = y;
+            hits.add(new Hit(px + 8, hy, px + pw - 8, hy + 18, () -> { if (!helpOpen.remove(key)) helpOpen.add(key); }));
+            y += 22;
+            if (open)
+                for (Object o : Json.list(s, "lines"))
+                    y = wrapText(g, "・" + o, px + 18, y, pw - 40, TEXT) + 3;
+            y += 2;
+            idx++;
+        }
+        return y + 6;
+    }
+
     private int tablet(GuiGraphicsExtractor g, int mx, int my, int y) {
+        y = worldBanner(g, mx, my, y + 2, false);
         List<Map<String, Object>> apps = L(vm, "apps");
         int cols = pw >= 520 ? 4 : pw >= 380 ? 3 : 2, gap = 8, margin = 12;
         int tw = (pw - margin * 2 - gap * (cols - 1)) / cols, th = 62;
@@ -664,6 +942,12 @@ public final class ViewScreen extends Screen {
                 d = d.substring(0, d.length() - 1);
             txt(g, d, cx + 44, cy + 26, DIM);
             g.fill(cx + 1, cy + th - 2, cx + tw - 1, cy + th - 1, col); // 下の色線
+            if (Json.i(a, "badge", 0) > 0) { // 未読・未払いがあるアイコンの右上に、赤い丸のビックリマーク
+                int bx = cx + 8 + 30 - 5, by = cy + 8 - 5;
+                rect(g, bx, by, bx + 11, by + 11, 0xFFE0453C);
+                g.fill(bx + 5, by + 2, bx + 6, by + 7, 0xFFFFFFFF);
+                g.fill(bx + 5, by + 8, bx + 6, by + 9, 0xFFFFFFFF);
+            }
             hits.add(new Hit(cx, cy, cx + tw, cy + th, () -> ClientActions.open(sc, "")));
             i++;
         }
@@ -671,6 +955,193 @@ public final class ViewScreen extends Screen {
         return y + 4 + rows * (th + gap) + 4;
     }
 
+
+
+    // ------------------------------------------------------------------ ファンレター・請求書
+    private String ltSel = "";
+    private String ivTab = "pay", ivTo = "", ivToName = "";
+    private long ivMoney = 0;
+    private final java.util.List<Map<String, Object>> ivLines = new java.util.ArrayList<>();
+
+    private static String tierMark(int tier) {
+        return tier >= 4 ? "★★★★" : tier == 3 ? "★★★" : tier == 2 ? "★★" : tier == 1 ? "★" : "";
+    }
+
+    /** ファンレター: 手紙の一覧。読むと既読になり、贈り物は持ち物に空きがあれば受け取れる。 */
+    private int letters(GuiGraphicsExtractor g, int mx, int my, int y) {
+        y = nav(g, mx, my, y);
+        List<Map<String, Object>> items = L(vm, "items");
+        int unread = Json.i(vm, "unread", 0);
+        txt(g, "ファンレター   未読 " + unread + "通 / " + items.size() + "通", px + 12, y + 4, GOLD);
+        int bx = px + pw - 12 - (font.width("すべて既読") + 14);
+        btn(g, "すべて既読", bx, y, mx, my, unread > 0, GOLD, () -> act("post.letter.readall", "arg", ""));
+        y += 22;
+        if (!Json.b(vm, "enabled", true)) { txt(g, "ファンレターは、いまお休み中です", px + 14, y, DIM); return y + 14; }
+        if (items.isEmpty()) {
+            txt(g, "まだ手紙は届いていません。時間が経つと、ファンから届きます。", px + 14, y, DIM);
+            return y + 14;
+        }
+        for (Map<String, Object> it : items) {
+            final String id = Json.str(it, "id", "");
+            boolean sel = id.equals(ltSel), isNew = !Json.b(it, "read", false);
+            boolean hov = mx >= px + 10 && mx < px + pw - 10 && my >= y && my < y + 22 && my >= bodyTop && my < bodyBottom;
+            rect(g, px + 10, y, px + pw - 10, y + 22, sel ? HOVER : hov ? HOVER : PANEL2);
+            if (isNew) { g.fill(px + 12, y + 4, px + 26, y + 18, 0xFFE0645C); txt(g, "!", px + 18, y + 7, 0xFFFFFFFF); }
+            txt(g, Json.str(it, "title", ""), px + 32, y + 7, isNew ? TEXT : DIM);
+            boolean hasGift = !L(it, "gifts").isEmpty();
+            boolean claimed = Json.b(it, "claimed", false);
+            String tag = !hasGift ? "" : claimed ? "受取済" : "贈り物 " + tierMark(Json.i(it, "tier", 1));
+            txtR(g, tag, px + pw - 16, y + 7, claimed ? DIM : GOLD);
+            hits.add(new Hit(px + 10, y, px + pw - 10, y + 22, () -> { ltSel = id.equals(ltSel) ? "" : id; if (!ltSel.isEmpty()) act("post.letter.read", "id", id, "arg", ""); }));
+            y += 24;
+            if (sel) {
+                int top = y;
+                y = wrapText(g, Json.str(it, "text", ""), px + 22, y + 4, pw - 50, TEXT) + 4;
+                if (hasGift) {
+                    txt(g, "贈り物: " + Json.str(it, "giftText", ""), px + 22, y, GOLD);
+                    y += 12;
+                    int slots = Json.i(it, "giftSlots", 0);
+                    if (!claimed) {
+                        txt(g, (slots > 0 ? "持ち物に空きが " + slots + " スロット以上 必要です(足りないと受け取れません)" : "闇市のアイテムなので、持ち物の空きは要りません") + "   保管あと " + (Json.l(it, "remainingMs", 0) / 86_400_000L) + "日", px + 22, y, DIM);
+                        y += 14;
+                        btn(g, "贈り物を受け取る", px + 22, y, mx, my, true, GREEN, () -> act("post.letter.claim", "id", id, "arg", ""));
+                        y += 22;
+                    }
+                }
+                g.fill(px + 12, top, px + 14, y, GOLD);
+                y += 4;
+            }
+        }
+        return y;
+    }
+
+    private void ivClear() { ivLines.clear(); ivMoney = 0; ivTo = ""; ivToName = ""; }
+
+    private void ivAdd(String k, String id, String name, int n) {
+        for (Map<String, Object> l : ivLines) if (Json.str(l, "k", "mc").equals(k) && Json.str(l, "id", "").equals(id)) { l.put("n", Json.i(l, "n", 0) + n); return; }
+        if (ivLines.size() < 8) ivLines.add(Json.map("k", k, "id", id, "n", n, "name", name));
+    }
+
+    /** 請求書: 支払う(請求されたもの)・請求する(相手とお金・アイテムを選ぶ)・請求した一覧。 */
+    private int invoice(GuiGraphicsExtractor g, int mx, int my, int y) {
+        y = nav(g, mx, my, y);
+        final String argNow = Json.str(vm, "arg", "");
+        Map<String, Object> inbox = M(vm, "inbox"), sent = M(vm, "sent");
+        int np = L(inbox, "pending").size();
+        int x = px + 12;
+        x += btn(g, "支払う" + (np > 0 ? "(" + np + ")" : ""), x, y, mx, my, !ivTab.equals("pay"), np > 0 ? RED : GOLD, () -> ivTab = "pay");
+        x += btn(g, "請求する", x, y, mx, my, !ivTab.equals("make"), GOLD, () -> ivTab = "make");
+        x += btn(g, "請求した一覧", x, y, mx, my, !ivTab.equals("sent"), GOLD, () -> ivTab = "sent");
+        txtR(g, "所持金 " + fmtG(Json.l(vm, "balance", 0)), px + pw - 14, y + 4, TEXT);
+        y += 24;
+        if (!Json.b(vm, "enabled", true)) { txt(g, "請求書は、いまお休み中です", px + 14, y, DIM); return y + 14; }
+        if (ivTab.equals("pay")) {
+            if (L(inbox, "pending").isEmpty()) { txt(g, "請求されているものはありません", px + 14, y, DIM); y += 16; }
+            for (Map<String, Object> inv : L(inbox, "pending")) {
+                final String id = Json.str(inv, "id", "");
+                int top = y;
+                rect(g, px + 10, y, px + pw - 10, y + 16, PANEL2);
+                txt(g, Json.str(inv, "fromName", "") + " さんから", px + 16, y + 4, GOLD);
+                txtR(g, "あと " + Math.max(1, Json.l(inv, "remainingMs", 0) / 3_600_000L) + "時間", px + pw - 16, y + 4, DIM);
+                y += 20;
+                if (Json.l(inv, "money", 0) > 0) {
+                    boolean ok = Json.b(inv, "moneyOk", false);
+                    txt(g, (ok ? "✔ " : "✘ ") + "お金 " + Json.str(inv, "moneyText", ""), px + 20, y, ok ? GREEN : RED);
+                    y += 11;
+                }
+                for (Map<String, Object> l : L(inv, "lines")) {
+                    boolean ok = Json.b(l, "ok", false);
+                    int have = Json.i(l, "have", 0);
+                    txt(g, (ok ? "✔ " : "✘ ") + Json.str(l, "name", "") + " ×" + Json.i(l, "n", 1) + (Json.str(l, "k", "mc").equals("sp") ? "(闇市)" : "") + "   持っている: " + (have < 0 ? "?" : String.valueOf(have)), px + 20, y, ok ? GREEN : RED);
+                    y += 11;
+                }
+                if (!Json.str(inv, "note", "").isEmpty()) { txt(g, "メモ: " + Json.str(inv, "note", ""), px + 20, y, DIM); y += 11; }
+                String why = Json.str(inv, "blockReason", "");
+                if (!why.isEmpty()) { y = wrapText(g, why, px + 20, y, pw - 60, RED); }
+                int bx2 = px + 20;
+                bx2 += btn(g, "支払う", bx2, y + 2, mx, my, Json.b(inv, "canPay", false), GREEN, () -> act("post.invoice.pay", "id", id, "arg", argNow));
+                btn(g, "断る", bx2, y + 2, mx, my, true, RED, () -> act("post.invoice.decline", "id", id, "arg", argNow));
+                y += 24;
+                g.fill(px + 10, top, px + 12, y - 4, GOLD);
+            }
+            List<Map<String, Object>> hist = L(inbox, "history");
+            if (!hist.isEmpty()) {
+                txt(g, "これまで", px + 12, y + 2, DIM); y += 14;
+                for (Map<String, Object> h : hist) { txt(g, Json.str(h, "fromName", "") + "  " + Json.str(h, "summary", "") + "  [" + stateLabel(Json.str(h, "state", "")) + "]", px + 18, y, DIM); y += 11; }
+            }
+            return y;
+        }
+        if (ivTab.equals("sent")) {
+            if (L(sent, "pending").isEmpty()) { txt(g, "未払いの請求はありません", px + 14, y, DIM); y += 16; }
+            for (Map<String, Object> inv : L(sent, "pending")) {
+                final String id = Json.str(inv, "id", "");
+                txt(g, Json.str(inv, "toName", "") + " さんへ  " + Json.str(inv, "summary", ""), px + 16, y + 4, TEXT);
+                btn(g, "取り下げ", px + pw - 16 - (font.width("取り下げ") + 14), y, mx, my, true, RED, () -> act("post.invoice.cancel", "id", id, "arg", argNow));
+                y += 22;
+            }
+            for (Map<String, Object> h : L(sent, "history")) { txt(g, Json.str(h, "toName", "") + " さんへ  " + Json.str(h, "summary", "") + "  [" + stateLabel(Json.str(h, "state", "")) + "]", px + 18, y, DIM); y += 11; }
+            return y;
+        }
+        // ---- 請求する
+        txt(g, "1. 相手", px + 12, y, GOLD);
+        txt(g, ivToName.isEmpty() ? "(まだ選んでいません)" : ivToName + " さん", px + 60, y, ivToName.isEmpty() ? DIM : GREEN);
+        y += 14;
+        int nx = px + 14;
+        for (Map<String, Object> n : L(vm, "nearby")) {
+            final String u = Json.str(n, "uuid", ""), nm = Json.str(n, "name", "");
+            nx += btn(g, "近く: " + nm, nx, y, mx, my, true, BLUE, () -> { ivTo = u; ivToName = nm; });
+            if (nx > px + pw - 90) { nx = px + 14; y += 20; }
+        }
+        y += 20;
+        txt(g, "下の入力欄に書いてから押す →", px + 14, y + 4, DIM);
+        int sx = px + 14 + font.width("下の入力欄に書いてから押す →") + 8;
+        sx += btn(g, "名前で検索", sx, y, mx, my, true, GOLD, () -> ClientActions.open("invoice", "p|" + input.getValue()));
+        sx += btn(g, "アイテム検索", sx, y, mx, my, true, GOLD, () -> ClientActions.open("invoice", "i|" + input.getValue()));
+        btn(g, "金額にする", sx, y, mx, my, true, GOLD, () -> ivMoney = Math.max(0, parse(input.getValue(), 0)));
+        y += 22;
+        String fk = Json.str(vm, "foundKind", "");
+        List<Map<String, Object>> found = L(vm, "found");
+        if (!fk.isEmpty()) {
+            txt(g, fk.equals("p") ? "検索結果(相手)" : "検索結果(アイテム。マイクラの全アイテム+闇市)", px + 12, y, DIM);
+            y += 12;
+            if (found.isEmpty()) { txt(g, "見つかりませんでした", px + 16, y, DIM); y += 12; }
+            int shown = 0;
+            for (Map<String, Object> f : found) {
+                if (shown++ >= 8) break;
+                if (fk.equals("p")) {
+                    final String u = Json.str(f, "uuid", ""), nm = Json.str(f, "name", "");
+                    btn(g, nm + (Json.b(f, "online", false) ? "(オンライン)" : ""), px + 16, y, mx, my, true, GREEN, () -> { ivTo = u; ivToName = nm; });
+                    y += 20;
+                } else {
+                    final String k = Json.str(f, "k", "mc"), id = Json.str(f, "id", ""), nm = Json.str(f, "name", "");
+                    txt(g, nm, px + 16, y + 4, TEXT);
+                    int ax = px + 16 + Math.min(150, font.width(nm)) + 8;
+                    for (int c : new int[] { 1, 16, 64 }) { final int cc = c; ax += btn(g, "+" + c, ax, y, mx, my, true, GREEN, () -> ivAdd(k, id, nm, cc)); }
+                    y += 20;
+                }
+            }
+        }
+        y += 4;
+        txt(g, "2. 請求する内容(お金とアイテムは同時にできます)", px + 12, y, GOLD);
+        y += 14;
+        txt(g, "お金: " + (ivMoney > 0 ? fmtG(ivMoney) : "なし") + "   (入力欄の数字を「金額にする」で設定。単位はG)", px + 16, y, TEXT);
+        y += 13;
+        for (int i = 0; i < ivLines.size(); i++) {
+            final int ii = i;
+            Map<String, Object> l = ivLines.get(i);
+            txt(g, "・" + Json.str(l, "name", Json.str(l, "id", "")) + " ×" + Json.i(l, "n", 1), px + 20, y + 4, TEXT);
+            btn(g, "消す", px + pw - 16 - (font.width("消す") + 14), y, mx, my, true, RED, () -> { if (ii < ivLines.size()) ivLines.remove(ii); });
+            y += 20;
+        }
+        y += 4;
+        boolean can = !ivTo.isEmpty() && (ivMoney > 0 || !ivLines.isEmpty());
+        btn(g, "請求書を送る", px + 14, y, mx, my, can, GREEN, () -> act("post.invoice.create", "to", ivTo, "money", ivMoney, "lines", new java.util.ArrayList<Object>(ivLines), "note", "", "arg", argNow));
+        return y + 24;
+    }
+
+    private static String stateLabel(String s) {
+        switch (s) { case "PAID": return "支払い済み"; case "DECLINED": return "断られた"; case "CANCELED": return "取り下げ"; case "EXPIRED": return "期限切れ"; default: return "未払い"; }
+    }
 
     // ------------------------------------------------------------------ 管理者タブレット
     /** 管理者タブレット(OP専用)。タブ: コマンド / 補填・補助 / 状態・掃除。 */
@@ -689,6 +1160,8 @@ public final class ViewScreen extends Screen {
             return adminPlayer(g, mx, my, y, target);
         if (tab.equals("info"))
             return adminInfo(g, mx, my, y, here);
+        if (tab.equals("event"))
+            return adminEvent(g, mx, my, y, here);
         txt(g, "ボタンを押すとそのコマンドを実行します。入力欄が要るものは、下の「入力」に書いてから押します。結果はチャット欄に出ます。", px + 12, y, DIM);
         y += 16;
         for (Map<String, Object> grp : L(vm, "groups")) {
@@ -811,6 +1284,56 @@ public final class ViewScreen extends Screen {
         act("admin.skipTo", "instance", inst, "to", to, "arg", here);
     }
 
+    /** 管理者タブレット: 世界イベントの即時開催・予約・中止。 */
+    private int adminEvent(GuiGraphicsExtractor g, int mx, int my, int y, final String here) {
+        Map<String, Object> w = Json.obj(vm, "world");
+        Map<String, Object> a = Json.obj(w, "active");
+        rect(g, px + 8, y, px + pw - 8, y + 16, PANEL);
+        txt(g, "世界イベント(全員に見える・同時に1つ・" + Json.l(w, "durMin", 60) + "〜" + Json.l(w, "durMax", 90) + "分)", px + 14, y + 4, GOLD);
+        y += 22;
+        if (a.isEmpty()) {
+            txt(g, "いまは開催していません", px + 14, y, DIM);
+            y += 16;
+        } else {
+            txt(g, "開催中: " + Json.str(a, "label", "") + "(残り" + (Json.l(a, "remainingMs", 0) / 60000) + "分)", px + 14, y, GREEN);
+            y += 14;
+            for (Object o : Json.list(a, "lines")) {
+                txt(g, "・" + o, px + 22, y, DIM);
+                y += 12;
+            }
+            y += 4;
+            btn(g, "いますぐ終わらせる", px + 14, y, mx, my, true, RED, () -> act("admin.world.stop", "arg", here));
+            y += 26;
+        }
+        final boolean busy = !a.isEmpty();
+        for (Map<String, Object> k : L(w, "kinds")) {
+            final String kind = Json.str(k, "kind", "");
+            txt(g, Json.str(k, "icon", "") + " " + Json.str(k, "label", "") + ": " + Json.str(k, "summary", ""), px + 14, y, TEXT);
+            y += 14;
+            int bx = px + 22;
+            bx += btn(g, "いますぐ開催", bx, y, mx, my, !busy, GREEN, () -> act("admin.world.start", "kind", kind, "arg", here));
+            bx += btn(g, "30分後に予約", bx, y, mx, my, true, GOLD, () -> act("admin.world.reserve", "kind", kind, "inMin", 30, "arg", here));
+            bx += btn(g, "1時間後に予約", bx, y, mx, my, true, GOLD, () -> act("admin.world.reserve", "kind", kind, "inMin", 60, "arg", here));
+            bx += btn(g, "3時間後に予約", bx, y, mx, my, true, GOLD, () -> act("admin.world.reserve", "kind", kind, "inMin", 180, "arg", here));
+            y += 26;
+        }
+        rect(g, px + 8, y, px + pw - 8, y + 16, PANEL);
+        txt(g, "予約", px + 14, y + 4, GOLD);
+        y += 22;
+        List<Map<String, Object>> rs = L(w, "reserved");
+        if (rs.isEmpty())
+            txt(g, "予約はありません(数値や自動開催の頻度は、管理画面の「世界イベント」で変えられます)", px + 14, y, DIM);
+        long nowMs = Json.l(w, "now", 0);
+        for (Map<String, Object> r : rs) {
+            final String rid = Json.str(r, "id", "");
+            long inMin = Math.max(0, (Json.l(r, "at", 0) - nowMs) / 60000);
+            txt(g, Json.str(r, "icon", "") + " " + Json.str(r, "label", "") + "  約" + inMin + "分後", px + 14, y + 4, TEXT);
+            btn(g, "取り消す", px + pw - 110, y, mx, my, true, RED, () -> act("admin.world.cancel", "id", rid, "arg", here));
+            y += 24;
+        }
+        return y;
+    }
+
     private int adminInfo(GuiGraphicsExtractor g, int mx, int my, int y, final String here) {
         for (Map<String, Object> l : L(vm, "lines")) {
             txt(g, Json.str(l, "k", ""), px + 14, y, DIM);
@@ -927,21 +1450,32 @@ public final class ViewScreen extends Screen {
             y += 22;
             for (Map<String, Object> r : L(v, "active")) {
                 final String inst = Json.str(r, "instance", "");
-                txt(g, font.plainSubstrByWidth(Json.str(r, "race", ""), 176), px + 18, y + 4, TEXT);
-                txt(g, Json.str(r, "stateLabel", "") + " " + ms(Json.l(r, "remainingMs", 0)), px + 200, y + 4, DIM);
-                int x = px + 320;
+                // 1行目: レース名・状態・残り時間。2行目: ボタン(幅が足りなければ折り返す。観戦などが右に切れないように)
+                txt(g, font.plainSubstrByWidth(Json.str(r, "race", ""), pw - 200), px + 18, y + 4, TEXT);
+                txtR(g, Json.str(r, "stateLabel", "") + " " + ms(Json.l(r, "remainingMs", 0)), px + pw - 14, y + 4, DIM);
+                y += 18;
+                int x = px + 18, limit = px + pw - 14;
+                List<Object[]> bs = new ArrayList<>();
+                if ("REGISTRATION".equals(Json.str(r, "state", "")))
+                    bs.add(new Object[] { "出走登録", GREEN, (Runnable) () -> ClientActions.open("race_entry", inst) });
                 if (Json.b(r, "bet", false))
-                    x += btn(g, "馬券", x, y, mx, my, true, GREEN, () -> ClientActions.open("betting", inst));
-                x += btn(g, "新聞", x, y, mx, my, true, BLUE, () -> ClientActions.open("newspaper", inst));
+                    bs.add(new Object[] { "馬券", GREEN, (Runnable) () -> ClientActions.open("betting", inst) });
+                bs.add(new Object[] { "新聞", BLUE, (Runnable) () -> ClientActions.open("newspaper", inst) });
                 if (Json.b(r, "watch", false)) {
-                    x += btn(g, "観戦", x, y, mx, my, true, GOLD,
-                            () -> act("watch", "instance", inst, "mode", 1, "number", 0));
-                    x += btn(g, "俯瞰", x, y, mx, my, true, GOLD,
-                            () -> act("watch", "instance", inst, "mode", 3, "number", 0));
-                    x += btn(g, "実況", x, y, mx, my, true, GOLD,
-                            () -> act("watch", "instance", inst, "mode", 7, "number", 0));
+                    bs.add(new Object[] { "観戦", GOLD, (Runnable) () -> act("watch", "instance", inst, "mode", 1, "number", 0) });
+                    bs.add(new Object[] { "俯瞰", GOLD, (Runnable) () -> act("watch", "instance", inst, "mode", 3, "number", 0) });
+                    bs.add(new Object[] { "実況", GOLD, (Runnable) () -> act("watch", "instance", inst, "mode", 7, "number", 0) });
+                    bs.add(new Object[] { "ドラマ", RED, (Runnable) () -> act("watch", "instance", inst, "mode", 8, "number", 0) });
                 }
-                y += 20;
+                for (Object[] b : bs) {
+                    String label = (String) b[0];
+                    if (x + font.width(label) + 18 > limit && x > px + 18) {
+                        x = px + 18;
+                        y += 20;
+                    }
+                    x += btn(g, label, x, y, mx, my, true, (Integer) b[1], (Runnable) b[2]);
+                }
+                y += 24;
             }
             y += 4;
         }
@@ -1520,6 +2054,26 @@ public final class ViewScreen extends Screen {
             txt(g, "次のエサまで " + msL(fcd), px + 12, y, DIM);
             y += 12;
         }
+        // おすすめのレース(登録受付中で、この馬が出られるもの)。ここから出走登録できる
+        List<Map<String, Object>> recs = L(vm, "recommend");
+        txt(g, "おすすめのレース(出走登録)", px + 12, y + 2, GOLD);
+        y += 16;
+        if (!Json.str(vm, "registeredRace", "").isEmpty()) {
+            txt(g, "すでにレースに登録されています(放牧はできません)", px + 18, y + 2, DIM);
+            y += 14;
+        } else if (recs.isEmpty()) {
+            txt(g, "いま出られるレースはありません", px + 18, y + 2, DIM);
+            y += 14;
+        }
+        for (Map<String, Object> r : recs) {
+            final String rinst = Json.str(r, "instance", "");
+            final String rstyle = Json.str(vm, "bestStyle", "SENKO");
+            txt(g, font.plainSubstrByWidth("[" + Json.str(r, "gradeLabel", "") + "] " + Json.str(r, "race", ""), pw - 190), px + 18, y + 1, TEXT);
+            txt(g, Json.str(r, "surface", "") + Json.i(r, "distance", 0) + "m  " + Json.str(r, "note", ""), px + 18, y + 11, DIM);
+            btn(g, "出走登録", px + pw - 80, y + 2, mx, my, true, GREEN, () -> act("enter", "instance", rinst, "horse", hid, "style", rstyle));
+            y += 26;
+        }
+        y += 4;
         txt(g, "エサ(手持ちから与える)", px + 12, y + 2, GOLD);
         y += 16;
         for (Map<String, Object> f : L(vm, "feeds")) {
@@ -1631,6 +2185,24 @@ public final class ViewScreen extends Screen {
         }
     }
 
+    /** キャリーオーバー付きの大型レースの帯。金の枠・暗い赤の地に、ジャックポットの額を大きく出す。出したら高さを返す(出さなければ0)。 */
+    private int jackpotBar(GuiGraphicsExtractor g, Map<String, Object> r, int x1, int y, int x2) {
+        Map<String, Object> jp = Json.obj(r, "jp");
+        if (jp == null || !Json.b(jp, "on", false)) return 0;
+        int h = 30;
+        rect(g, x1 - 1, y - 1, x2 + 1, y + h + 1, 0xFFE6C25A);        // 金の枠
+        rect(g, x1, y, x2, y + h, 0xFF3A1620);                       // 暗い赤
+        rect(g, x1, y, x1 + 5, y + h, 0xFFE6C25A);
+        long t = System.currentTimeMillis() / 120;
+        int sparkle = (int) (x1 + 12 + (t * 7) % Math.max(40, x2 - x1 - 24));
+        rect(g, sparkle, y + 1, sparkle + 2, y + h - 1, 0x55FFF1B8);   // ゆっくり流れる光
+        txt(g, "◆ キャリーオーバー  " + Json.str(jp, "typeLabel", "") + "的中者で山分け", x1 + 10, y + 3, 0xFFFFE9A8);
+        int c = Json.i(jp, "carried", 0);
+        txtR(g, c > 0 ? c + "回持ち越し中" : "初回 元手" + Json.str(jp, "seedText", ""), x2 - 8, y + 3, 0xFFFF8A7A);
+        txt(g, "ジャックポット  " + Json.str(jp, "potText", ""), x1 + 10, y + 16, 0xFFFFD866);
+        return h + 4;
+    }
+
     private int raceEntry(GuiGraphicsExtractor g, int mx, int my, int y) {
         y = nav(g, mx, my, y);
         List<Map<String, Object>> races = L(vm, "races");
@@ -1640,6 +2212,7 @@ public final class ViewScreen extends Screen {
         }
         for (Map<String, Object> r : races) {
             final String inst = Json.str(r, "instance", "");
+            y += jackpotBar(g, r, px + 8, y, px + pw - 8);
             rect(g, px + 8, y, px + pw - 8, y + 30, PANEL2);
             txt(g, "[" + Json.str(r, "grade", "") + "] " + Json.str(r, "race", ""), px + 14, y + 4, GOLD);
             txt(g, Json.str(r, "venue", "") + "  " + Json.str(r, "surface", "") + Json.i(r, "distance", 0) + "m  "
@@ -1650,6 +2223,17 @@ public final class ViewScreen extends Screen {
             if (!Json.str(r, "glory", "").isEmpty())
                 txtR(g, "栄光: " + Json.str(r, "glory", ""), px + pw - 14, y + 16, GOLD);
             y += 34;
+            // いま登録されている馬(馬名と馬主。騎手は出さない)
+            List<Map<String, Object>> ent = L(r, "entrantList");
+            if (ent.isEmpty()) {
+                txt(g, "登録している馬: まだいません", px + 18, y + 2, DIM);
+                y += 14;
+            } else {
+                StringBuilder sb = new StringBuilder();
+                for (Map<String, Object> e : ent)
+                    sb.append(sb.length() == 0 ? "" : " / ").append(Json.str(e, "name", "")).append("(").append(Json.str(e, "owner", "")).append(")");
+                y = wrapText(g, "登録している馬 " + ent.size() + "頭: " + sb, px + 18, y + 2, pw - 36, DIM) + 3;
+            }
             for (Map<String, Object> h : L(r, "horses")) {
                 final String hid = Json.str(h, "id", "");
                 txt(g, Json.str(h, "name", ""), px + 18, y + 4, TEXT);
@@ -1679,6 +2263,235 @@ public final class ViewScreen extends Screen {
             y += 4;
         }
         return y;
+    }
+
+
+    // ------------------------------------------------------------------ カスタムレース(受付NPC・タブレット)
+
+    private String cuTab = "list";
+    private int cuGrade = 3, cuDist = 3, cuSurface = 0, cuAge = 2, cuSex = 0, cuField = 12, cuFee = 0, cuMinW = 0, cuMaxW = 0, cuMinE = 0, cuMaxE = 0, cuDay = 1, cuHour = 20, cuMin = 0;
+    private boolean cuCpu = true;
+    private static final long[] CU_FEES = { 0, 100_000, 500_000, 1_000_000, 3_000_000, 5_000_000, 10_000_000 };
+    private static final long[] CU_EARN = { 0, 1_000_000, 5_000_000, 10_000_000, 50_000_000, 100_000_000, 500_000_000, 1_000_000_000L };
+    private final Map<String, java.util.Set<String>> cuPicks = new HashMap<>();
+    private Map<String, Object> cuPicksVm;
+
+    /** ◀ 値 ▶ の1行(ドロップダウンの代わり)。 */
+    private int stepper(GuiGraphicsExtractor g, int mx, int my, int x, int y, String label, String value, Runnable dec, Runnable inc) {
+        txt(g, label, x, y + 4, DIM);
+        int bx = x + 150;
+        bx += btn(g, "<", bx, y, mx, my, true, GOLD, dec);
+        txt(g, value, bx + 2, y + 4, TEXT);
+        bx += Math.max(96, font.width(value) + 10);
+        btn(g, ">", bx, y, mx, my, true, GOLD, inc);
+        return y + 20;
+    }
+
+    private static int wrap(int v, int d, int n) {
+        return ((v + d) % n + n) % n;
+    }
+
+    private int custom(GuiGraphicsExtractor g, int mx, int my, int y) {
+        y = nav(g, mx, my, y);
+        if (cuPicksVm != vm) {
+            cuPicksVm = vm;
+            cuPicks.clear();
+        }
+        int x = px + 10;
+        x += btn(g, "開催レース予定", x, y, mx, my, !cuTab.equals("list"), GOLD, () -> cuTab = "list");
+        btn(g, "開催カスタムレース", x, y, mx, my, !cuTab.equals("make"), GOLD, () -> cuTab = "make");
+        y += 24;
+        if (!Json.b(vm, "built", true)) {
+            txt(g, "カスタム競馬場がまだ建てられていません。建てられるまで、予約はできません。", px + 12, y, RED);
+            y += 14;
+        }
+        return cuTab.equals("make") ? customMake(g, mx, my, y) : customList(g, mx, my, y);
+    }
+
+    private int customList(GuiGraphicsExtractor g, int mx, int my, int y) {
+        txt(g, "予約されたレースに、自分の馬を1頭だけ登録できます(受付が終わる前なら取り消せます)。", px + 12, y, DIM);
+        y += 12;
+        txt(g, "同じ時間に走る別のレースに出ている馬は、先にそちらの登録を取り消してください。", px + 12, y, DIM);
+        y += 16;
+        List<Map<String, Object>> up = L(vm, "upcoming");
+        if (up.isEmpty()) {
+            txt(g, "開催予定のカスタムレースはありません。「開催カスタムレース」から予約できます。", px + 14, y, DIM);
+            y += 16;
+        }
+        for (Map<String, Object> r : up) {
+            final String inst = Json.str(r, "instId", ""), rid = Json.str(r, "id", "");
+            rect(g, px + 8, y, px + pw - 8, y + 42, PANEL2);
+            txt(g, "[" + Json.str(r, "gradeLabel", "") + "] " + Json.str(r, "name", ""), px + 14, y + 4, GOLD);
+            txtR(g, "登録は " + Json.str(r, "closeText", "") + " まで", px + pw - 14, y + 4, GREEN);
+            txt(g, "主催 " + Json.str(r, "host", "") + "  発走 " + Json.str(r, "startText", "") + "  " + Json.str(r, "surfaceLabel", "")
+                    + Json.i(r, "distance", 0) + "m  " + Json.i(r, "field", 0) + "頭立て  登録料 " + (Json.l(r, "entryFee", 0) > 0 ? Money.fmt(Json.l(r, "entryFee", 0)) : "無料"), px + 14, y + 16, DIM);
+            txt(g, "総賞金 " + Money.fmt(Json.l(r, "prize", 0)) + "(1〜5着に配分)  登録 " + Json.i(r, "entrants", 0) + "頭" + (Json.b(r, "over", false) ? "  定員超え" : ""), px + 14, y + 28, TEXT);
+            y += 46;
+            StringBuilder cs = new StringBuilder();
+            for (Object c : Json.list(r, "conditions"))
+                cs.append(cs.length() == 0 ? "" : " / ").append(c);
+            y = wrapText(g, "出走条件: " + cs, px + 18, y, pw - 36, DIM) + 3;
+            if (Json.b(r, "mine", false)) { // 開催者: 定員を超えたときの選抜と、取り消し
+                java.util.Set<String> set = cuPicks.computeIfAbsent(rid, k -> {
+                    java.util.Set<String> s0 = new java.util.LinkedHashSet<>();
+                    for (Map<String, Object> e : L(r, "entrantList"))
+                        if (Json.b(e, "picked", false))
+                            s0.add(Json.str(e, "horseId", ""));
+                    return s0;
+                });
+                txt(g, "あなたが開くレースです。定員を超えたとき、先に出走させる馬を選べます(ユーザーの馬が優先)。", px + 18, y, GOLD);
+                y += 13;
+                int ex = px + 18;
+                for (Map<String, Object> e : L(r, "entrantList")) {
+                    final String hid = Json.str(e, "horseId", "");
+                    boolean on = set.contains(hid);
+                    String lb = (on ? "[x] " : "[ ] ") + Json.str(e, "horseName", "") + "(" + Json.str(e, "owner", "") + (Json.b(e, "cpu", false) ? "・CPU" : "") + ")";
+                    int w = font.width(lb) + 18;
+                    if (ex + w > px + pw - 14) {
+                        ex = px + 18;
+                        y += 20;
+                    }
+                    ex += btn(g, lb, ex, y, mx, my, true, on ? GREEN : GOLD, () -> {
+                        if (!set.remove(hid))
+                            set.add(hid);
+                    });
+                }
+                y += 20;
+                int bx = px + 18;
+                bx += btn(g, "この馬を先に出走させる", bx, y, mx, my, true, GREEN, () -> act("custom.picks", "id", rid, "horses", new ArrayList<Object>(set)));
+                btn(g, "レースを取り消す", bx, y, mx, my, true, RED, () -> act("custom.cancel", "id", rid));
+                y += 22;
+            }
+            for (Map<String, Object> h : L(r, "horses")) {
+                final String hid = Json.str(h, "id", "");
+                txt(g, Json.str(h, "name", ""), px + 18, y + 4, TEXT);
+                if (Json.b(h, "entered", false)) {
+                    if (Json.b(r, "registrationOpen", false))
+                        btn(g, "取消", px + pw - 60, y, mx, my, true, RED, () -> act("cancel", "instance", inst, "horse", hid));
+                    txt(g, "登録済み(" + styleLabel(Json.str(h, "enteredStyle", "")) + ")", px + 200, y + 4, GREEN);
+                } else if (Json.b(h, "ok", false)) {
+                    String cur = styleOf.getOrDefault(hid, Json.str(h, "best", "SENKO"));
+                    int sx = px + 200;
+                    for (Map<String, Object> s : L(h, "styles")) {
+                        final String st = Json.str(s, "style", "");
+                        boolean sel = st.equals(cur);
+                        sx += btn(g, Json.str(s, "label", "") + Json.str(s, "apt", ""), sx, y, mx, my, !sel, sel ? GREEN : GOLD, () -> styleOf.put(hid, st));
+                    }
+                    final String chosen = cur;
+                    btn(g, "登録", px + pw - 56, y, mx, my, true, GREEN, () -> {
+                        styleOf.put(hid, chosen);
+                        act("enter", "instance", inst, "horse", hid, "style", chosen);
+                    });
+                } else
+                    txt(g, Json.str(h, "reason", ""), px + 200, y + 4, RED);
+                y += 20;
+            }
+            y += 6;
+        }
+        List<Map<String, Object>> past = L(vm, "past");
+        if (!past.isEmpty()) {
+            txt(g, "最近のあなたのレース", px + 12, y, GOLD);
+            y += 13;
+            for (Map<String, Object> p : past) {
+                boolean done = "DONE".equals(Json.str(p, "status", ""));
+                txt(g, Json.str(p, "name", "") + "  " + Json.str(p, "startText", "") + "  " + (done ? "開催済み" : "中止 " + Json.str(p, "why", "")), px + 18, y, done ? GREEN : RED);
+                y += 12;
+            }
+        }
+        return y + 6;
+    }
+
+    private int customMake(GuiGraphicsExtractor g, int mx, int my, int y) {
+        Map<String, Object> o = M(vm, "options");
+        if (!Json.b(o, "enabled", true)) {
+            txt(g, "いま、新しいカスタムレースは受け付けていません。", px + 14, y, DIM);
+            return y + 16;
+        }
+        List<Map<String, Object>> classes = L(o, "classes"), ages = L(o, "ages"), sexes = L(o, "sexes");
+        List<Object> dists = Json.list(o, "distances");
+        long feeMax = Json.l(o, "entryFeeMax", 0);
+        int fieldMin = Json.i(o, "fieldMin", 6), fieldMax = Json.i(o, "fieldMax", 18);
+        cuGrade = Math.min(cuGrade, classes.size() - 1);
+        cuDist = Math.min(cuDist, dists.size() - 1);
+        cuAge = Math.min(cuAge, ages.size() - 1);
+        cuSex = Math.min(cuSex, sexes.size() - 1);
+        cuField = Math.max(fieldMin, Math.min(fieldMax, cuField));
+        while (CU_FEES[cuFee] > feeMax && cuFee > 0)
+            cuFee--;
+        final int X = px + 14;
+        txt(g, "下の入力欄にレース名を入れて、条件を選び、最後に「開催する」を押します。", X, y, DIM);
+        y += 16;
+        txt(g, "レース名: " + (input.getValue().isEmpty() ? "(下の入力欄に入力)" : input.getValue()), X, y, TEXT);
+        y += 16;
+        y = stepper(g, mx, my, X, y, "コース", cuSurface == 0 ? "芝" : "ダート", () -> cuSurface = 1 - cuSurface, () -> cuSurface = 1 - cuSurface);
+        final int nd = dists.size();
+        y = stepper(g, mx, my, X, y, "距離", ((Number) dists.get(cuDist)).intValue() + "m", () -> cuDist = wrap(cuDist, -1, nd), () -> cuDist = wrap(cuDist, 1, nd));
+        final int nc = classes.size();
+        y = stepper(g, mx, my, X, y, "クラス", Json.str(classes.get(cuGrade), "label", ""), () -> cuGrade = wrap(cuGrade, -1, nc), () -> cuGrade = wrap(cuGrade, 1, nc));
+        final int fMin = fieldMin, fMax = fieldMax;
+        y = stepper(g, mx, my, X, y, "出走頭数", cuField + "頭", () -> cuField = cuField <= fMin ? fMax : cuField - 1, () -> cuField = cuField >= fMax ? fMin : cuField + 1);
+        int nf = 0;
+        while (nf < CU_FEES.length && CU_FEES[nf] <= feeMax)
+            nf++;
+        final int nfee = Math.max(1, nf);
+        y = stepper(g, mx, my, X, y, "出走登録料", cuFee == 0 ? "無料" : Money.fmt(CU_FEES[cuFee]), () -> cuFee = wrap(cuFee, -1, nfee), () -> cuFee = wrap(cuFee, 1, nfee));
+        y += 4;
+        txt(g, "出走できる馬の条件", X, y, GOLD);
+        y += 14;
+        final int na = ages.size(), ns = sexes.size();
+        y = stepper(g, mx, my, X, y, "年齢", Json.str(ages.get(cuAge), "label", ""), () -> cuAge = wrap(cuAge, -1, na), () -> cuAge = wrap(cuAge, 1, na));
+        y = stepper(g, mx, my, X, y, "性別", Json.str(sexes.get(cuSex), "label", ""), () -> cuSex = wrap(cuSex, -1, ns), () -> cuSex = wrap(cuSex, 1, ns));
+        y = stepper(g, mx, my, X, y, "勝利数(以上)", cuMinW + "勝", () -> cuMinW = wrap(cuMinW, -1, 11), () -> cuMinW = wrap(cuMinW, 1, 11));
+        y = stepper(g, mx, my, X, y, "勝利数(以下)", cuMaxW == 0 ? "制限なし" : (cuMaxW - 1) + "勝", () -> cuMaxW = wrap(cuMaxW, -1, 12), () -> cuMaxW = wrap(cuMaxW, 1, 12));
+        y = stepper(g, mx, my, X, y, "生涯獲得賞金(以上)", cuMinE == 0 ? "制限なし" : Money.fmt(CU_EARN[cuMinE]), () -> cuMinE = wrap(cuMinE, -1, CU_EARN.length), () -> cuMinE = wrap(cuMinE, 1, CU_EARN.length));
+        y = stepper(g, mx, my, X, y, "生涯獲得賞金(以下)", cuMaxE == 0 ? "制限なし" : Money.fmt(CU_EARN[cuMaxE]), () -> cuMaxE = wrap(cuMaxE, -1, CU_EARN.length), () -> cuMaxE = wrap(cuMaxE, 1, CU_EARN.length));
+        y = stepper(g, mx, my, X, y, "CPUの馬", cuCpu ? "出走できる" : "出走できない", () -> cuCpu = !cuCpu, () -> cuCpu = !cuCpu);
+        y += 4;
+        txt(g, "開催する日時(あなたの時計)", X, y, GOLD);
+        y += 14;
+        java.time.LocalDate day = java.time.LocalDate.now().plusDays(cuDay);
+        int maxDays = (int) Math.max(1, Json.l(o, "maxLeadDays", 14));
+        final int nDays = maxDays + 1;
+        String dl = day.getMonthValue() + "/" + day.getDayOfMonth() + "(" + java.time.format.TextStyle.SHORT.name().charAt(0) + ")";
+        dl = day.getMonthValue() + "月" + day.getDayOfMonth() + "日(" + day.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.JAPANESE) + ")"
+                + (cuDay == 0 ? " 今日" : cuDay == 1 ? " 明日" : "");
+        y = stepper(g, mx, my, X, y, "日付", dl, () -> cuDay = wrap(cuDay, -1, nDays), () -> cuDay = wrap(cuDay, 1, nDays));
+        y = stepper(g, mx, my, X, y, "時", cuHour + "時", () -> cuHour = wrap(cuHour, -1, 24), () -> cuHour = wrap(cuHour, 1, 24));
+        y = stepper(g, mx, my, X, y, "分", String.format("%02d分", cuMin * 10), () -> cuMin = wrap(cuMin, -1, 6), () -> cuMin = wrap(cuMin, 1, 6));
+        if (Json.b(o, "opsActive", false)) {   // 開催できるのは営業時間の中だけ(別の日でもよい)
+            long pickMs = java.time.LocalDate.now().plusDays(cuDay).atTime(cuHour, cuMin * 10).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+            boolean inOps = cuOpsOk(o, pickMs);
+            y = wrapText(g, inOps ? "開催できるのは、" + Json.str(o, "opsRule", "") + "だけです(別の日でもかまいません)。"
+                    : "この時刻は営業時間の外です。" + Json.str(o, "opsRule", "") + "にしてください。", X, y, pw - 28, inOps ? DIM : RED) + 4;
+        }
+        y += 4;
+        Map<String, Object> cl = classes.get(cuGrade);
+        StringBuilder pl = new StringBuilder();
+        List<Object> places = Json.list(cl, "places");
+        for (int i = 0; i < places.size(); i++)
+            pl.append(i == 0 ? "" : " / ").append(i + 1).append("着 ").append(Money.fmt(((Number) places.get(i)).longValue()));
+        y = wrapText(g, "システム賞金 " + Money.fmt(Json.l(cl, "systemPrize", 0)) + "(+ 集まった登録料の" + Json.l(o, "feeSharePct", 100) + "%)。配分: " + pl
+                + "。主催料は賞金の" + Math.round(Json.d(cl, "hostPct", 0)) + "%で " + Money.fmt(Json.l(cl, "hostFee", 0)) + "、予約するときに払います(中止にすると" + Json.l(o, "cancelRefundPct", 0) + "%が戻ります)。", X, y, pw - 28, DIM) + 2;
+        y = wrapText(g, "足りない出走馬は、クラスに合うダミー馬が出ます。1人1頭まで。開催の" + Json.l(o, "minLeadMin", 60) + "分以上前から予約でき、登録は発走の約16分前に締め切られます。", X, y, pw - 28, DIM) + 4;
+        final long feeV = cuFee < CU_FEES.length ? CU_FEES[cuFee] : 0;
+        final String gradeId = Json.str(cl, "id", "OPEN"), ageId = Json.str(ages.get(cuAge), "id", "THREE_UP"), sexId = Json.str(sexes.get(cuSex), "id", "ALL");
+        final int distV = ((Number) dists.get(cuDist)).intValue();
+        btn(g, "このレースを開催する", X, y, mx, my, true, GREEN, () -> {
+            long startMs = java.time.LocalDate.now().plusDays(cuDay).atTime(cuHour, cuMin * 10).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+            act("custom.create", "name", input.getValue(), "surface", cuSurface == 0 ? "TURF" : "DIRT", "distance", distV, "grade", gradeId, "field", cuField,
+                    "entryFee", feeV, "ageRule", ageId, "sexRule", sexId, "minWins", cuMinW, "maxWins", cuMaxW == 0 ? -1 : cuMaxW - 1,
+                    "minEarnings", CU_EARN[cuMinE], "maxEarnings", CU_EARN[cuMaxE], "cpuOk", cuCpu, "startMs", startMs);
+            cuTab = "list";
+        });
+        return y + 24;
+    }
+
+    /** 営業時間の中で、レースを始めてよい時刻か(サーバーの Ops.startOk と同じ計算。サーバーでも確かめる)。 */
+    private static boolean cuOpsOk(Map<String, Object> o, long ms) {
+        if (!Json.b(o, "opsActive", false)) return true;
+        long winMin = Json.l(o, "opsWinMin", 1440), openMin = Json.l(o, "opsOpenMin", 0), hold = Json.l(o, "opsHoldMin", 0), zone = Json.l(o, "opsZoneMin", 540);
+        long rel = Math.floorMod(Math.floorDiv(ms, 60_000L) + zone - openMin, 1440L);
+        return rel < winMin && rel + hold <= winMin;
     }
 
     private static String styleLabel(String s) {
@@ -1813,6 +2626,7 @@ public final class ViewScreen extends Screen {
             return nav(g, mx, my, y + 16);
         }
         final String inst = Json.str(vm, "instance", "");
+        y += jackpotBar(g, vm, px + 8, y, px + pw - 8);
         txt(g, "[" + Json.str(vm, "grade", "") + "] " + Json.str(vm, "race", ""), px + 12, y, GOLD);
         txtR(g, Json.str(vm, "state", "") + " 残り " + ms(Json.l(vm, "remainingMs", 0)), px + pw - 14, y, GREEN);
         txt(g, Json.str(vm, "venue", "") + "  " + Json.str(vm, "conditions", ""), px + 12, y + 12, DIM);
@@ -1951,6 +2765,21 @@ public final class ViewScreen extends Screen {
         }
         final int INK = 0xFF1C1A17, SUB = 0xFF4A4640, PAPER = 0xFFEFE9D8, RED = 0xFFB3261E;
         int x0 = px + 8, x1 = px + pw - 8;
+        // 同じころのレースの新聞に切り替えるタブ
+        List<Map<String, Object>> others = L(vm, "others");
+        if (!others.isEmpty()) {
+            String cur = Json.str(vm, "id", "");
+            int tx = x0;
+            for (Map<String, Object> o : others) {
+                final String oid = Json.str(o, "id", "");
+                String lb = Json.str(o, "label", oid);
+                int w = font.width(lb) + 14;
+                if (tx + w > x1) { tx = x0; y += 20; }
+                boolean on = oid.equals(cur);
+                tx += btn(g, lb, tx, y, mx, my, !on, on ? GOLD : BLUE, () -> ClientActions.open("newspaper", oid)) + 2;
+            }
+            y += 24;
+        }
         // 題字(黒地に白)
         g.fill(x0, y, x1, y + 22, 0xFF161513);
         big(g, "競馬新聞", x0 + 8, y + 4, 1.6f, 0xFFFFFFFF);
@@ -2234,6 +3063,8 @@ public final class ViewScreen extends Screen {
                 long up = Json.l(vm, "upgradeCost", -1);
                 x += btn(g, up < 0 ? "最高レベル" : "改築 " + Money.fmt(up), x, y, mx, my, Json.b(vm, "canUpgrade", false),
                         GOLD, () -> act("ranch.upgrade"));
+                if (up >= 0)
+                    x += btn(g, "土地だけ広げる", x, y, mx, my, Json.b(vm, "canUpgrade", false), GREEN, () -> act("ranch.upgrade", "expand", true));
                 x += btn(g, "引っ越し(自動)", x, y, mx, my, Json.b(vm, "canMove", false), GOLD, () -> act("ranch.move"));
                 btn(g, "引っ越し(向いている先)", x, y, mx, my, Json.b(vm, "canMove", false), GOLD,
                         () -> act("ranch.move", "here", true));
@@ -2585,10 +3416,10 @@ public final class ViewScreen extends Screen {
             bkIcon(g, it, px + 12, y);
             txt(g, Json.str(it, "name", id) + " ×" + Json.i(it, "count", 0) + "  〈" + Json.str(it, "kindLabel", "") + "〉", px + 44, y, hostile ? 0xFFC58CFF : TEXT);
             int bx = px + pw - 12;
-            String l1 = hostile ? "妨害する" : "使う", l2 = "取り出す";
+            String l1 = hostile ? "直接使う" : "使う", l2 = "取り出す";
             int w1 = font.width(l1) + 14, w2 = font.width(l2) + 14;
             bx -= w1 + 4;
-            btn(g, l1, bx, y - 2, mx, my, Json.b(vm, "useViaUi", true) && (hostile ? !bkTarget.isEmpty() : !bkHorse.isEmpty()), hostile ? 0xFFC58CFF : GREEN,
+            btn(g, l1, bx, y - 2, mx, my, Json.b(vm, "useViaUi", true) && !hostile && !bkHorse.isEmpty(), hostile ? 0xFFC58CFF : GREEN,
                     () -> act(hostile ? "black.sab" : "black.use", "arg", mode, "item", id, hostile ? "target" : "horse", hostile ? bkTarget : bkHorse));
             bx -= w2 + 4;
             btn(g, l2, bx, y - 2, mx, my, true, GOLD, () -> act("black.out", "arg", mode, "item", id, "n", 1));

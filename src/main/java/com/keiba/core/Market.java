@@ -106,15 +106,19 @@ public final class Market {
         if (h == null || !uuid.equals(h.ownerUuid)) return Res.fail("あなたの馬ではありません");
         if (h.deceased) return Res.fail("この馬は亡くなっています");
         if (!h.saleRef.isEmpty()) return Res.fail("すでに売りに出しています");
-        if (!h.clubId.isEmpty()) return Res.fail("一口馬主の馬は売れません(引退するまで)");
+        if (!h.clubId.isEmpty()) return Res.fail("一口馬主・シンジケートの馬は売れません(引退・終了するまで)");
+        String busy = trade.raceBusy(h, now);   // レースに出ている間は売買できない(受付中の登録だけなら、出品するとき自動で取り消す)
+        if (busy != null) return Res.fail(busy);
         if (h.location != Enums.Location.FARM) return Res.fail("牧場にいない馬は出品できません");
-        if (!h.registeredRaceId.isEmpty()) return Res.fail("レースに登録中の馬は出品できません");
         Cat c = CpuOwner.catOf(h, now, Training.CFG.yearMs);
         if (c == null) return Res.fail("この馬は売買できません(セン馬の引退馬など)");
         if (h.pregnantUntilMs > 0 && h.pregnantUntilMs - now < 3_600_000L) return Res.fail("出産が近いため出品できません");
         if (price < Money.MIN_PRICE || price > Money.MAX_PRICE) return Res.fail("売値は" + Money.fmt(Money.MIN_PRICE) + "〜" + Money.fmt(Money.MAX_PRICE) + "で指定してください");
         int mine = openOf(uuid).size();
         if (mine >= TradeSettings.i("market.maxListings")) return Res.fail("同時に出せるのは" + TradeSettings.i("market.maxListings") + "頭までです");
+        String rel = trade.releaseFromRaces(h, now);   // 受付中の出走登録を取り消す(登録料は返金)
+        if (rel != null) return Res.fail(rel);
+        h = data.horse(horseId);   // 登録の取り消しで馬のデータが書き換わったので、読み直す
         Listing l = new Listing();
         do { l.id = "m" + Long.toHexString(rnd.nextLong() & 0xFFFFFFFFL); } while (listings.containsKey(l.id));
         l.horseId = h.id; l.horseName = h.name; l.sellerUuid = uuid; l.sellerName = name == null ? "" : name; l.cat = c; l.price = price;
@@ -171,6 +175,7 @@ public final class Market {
             close(l, Status.CANCELLED, now);
             return Res.fail("この馬はもう買えません");
         }
+        if (!h.registeredRaceId.isEmpty() || trade.raceBusy(h, now) != null) return Res.fail("この馬はいまレースに出ているため、売買できません。レースが終わってからお試しください");
         if (h.location != Enums.Location.FARM) return Res.fail("この馬は移動中です。少し待ってからお試しください");
         String cap = trade.canHold(buyer, h, now);
         if (cap != null) return Res.fail(cap);
@@ -197,6 +202,15 @@ public final class Market {
             if (l.status != Status.OPEN) continue;
             Horse h = data.horse(l.horseId);
             if (h == null || h.deceased || !h.ownerUuid.equals(l.sellerUuid)) { close(l, Status.CANCELLED, now); continue; }
+            Cat nowCat = CpuOwner.catOf(h, now, Training.CFG.yearMs);   // 引退・種付け/繁殖入りなどで区分が変わった
+            if (nowCat != l.cat) {
+                if (nowCat == null || Trade.cancelOnLifeChange()) {
+                    close(l, Status.CANCELLED, now);
+                    trade.tell(l.sellerUuid, "info", "【売買サイト】" + l.horseName + "は" + (nowCat == null ? "売買できない状態" : l.cat.label + "から" + nowCat.label + "に") + "なったため、出品を取り下げました(馬の変化はそのまま反映されています)", now);
+                    continue;
+                }
+                l.cat = nowCat; save(l);
+            }
             if (now >= l.expiresMs) {
                 close(l, Status.EXPIRED, now);
                 trade.tell(l.sellerUuid, "info", "【売買サイト】" + l.horseName + "の出品が期限切れになりました(売れませんでした)", now);

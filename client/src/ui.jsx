@@ -99,6 +99,22 @@ export function ToastHost({ children }) {
 
 export function Empty({ children }) { return <div className="empty">{children}</div>; }
 export function Err({ e }) { return e ? <div className="empty bad">{e.message || String(e)}</div> : null; }
+/** キャリーオーバー付きの大型レースの飾り。積み立て(持ち越し)額を大きく見せる。 */
+export function JackpotBanner({ jp, big }) {
+  if (!jp || !jp.on) return null;
+  return (
+    <div className={'jp-banner' + (big ? ' big' : '')} aria-label="キャリーオーバー">
+      <div className="jp-lead"><span className="jp-mark">◆</span> キャリーオーバー　{jp.typeLabel}の的中者で山分け</div>
+      <div className="jp-pot"><small>ジャックポット</small><b>{jp.potText}</b></div>
+      <div className="jp-sub">
+        {jp.carried > 0 ? <span className="jp-chain">{jp.carried}回持ち越し中</span> : <span>初回の元手 {jp.seedText}</span>}
+        {big && <span>1着賞金 {jp.prizeText}</span>}
+        {big && jp.hits > 0 && <span>これまでの最高額 {jp.biggestText}</span>}
+        {big && jp.lastHitMs > 0 && <span>前回の的中 {jp.lastHitText}({(jp.lastHitNames || []).join('・')})</span>}
+      </div>
+    </div>
+  );
+}
 export function Grade({ g, label }) { return <span className={'grade g-' + (g || 'X')}>{label || g}</span>; }
 
 export function useAction() {

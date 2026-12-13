@@ -23,15 +23,16 @@ public class DummyTests {
         Venue venue = VenueTemplates.createVenue(VenueTemplates.get("tokyo"), "tokyo", "東京競馬場");
 
         // ---- 事前データ
-        check(data.dummies.size() == 700, "ダミー馬が事前に700体(7クラス×100)入っている: " + data.dummies.size());
+        check(data.dummies.size() == 800 && data.dummies.values().stream().filter(d -> d.cls != Cls.UNDERGROUND).count() == 700, "ダミー馬が事前に800体(通常7クラス×100+地下100)入っている: " + data.dummies.size());
         Map<Cls, List<DummyHorse>> by = new EnumMap<>(Cls.class);
-        for (DummyHorse d : data.dummies.values()) by.computeIfAbsent(d.cls, k -> new ArrayList<>()).add(d);
-        boolean hundred = true; for (Cls c : Cls.values()) if (by.getOrDefault(c, List.of()).size() != 100) hundred = false;
+        for (DummyHorse d : data.dummies.values()) if (d.cls != Cls.UNDERGROUND) by.computeIfAbsent(d.cls, k -> new ArrayList<>()).add(d);
+        boolean hundred = true; for (Cls c : Cls.values()) if (c != Cls.UNDERGROUND && by.getOrDefault(c, List.of()).size() != 100) hundred = false;
         check(hundred, "新馬・未勝利・マイナー・ローカル・G3・G2・G1 が100体ずつ");
-        check(new HashSet<>(data.dummies.values().stream().map(d -> d.name).toList()).size() == 700, "名前は全員ちがう");
+        check(new HashSet<>(data.dummies.values().stream().map(d -> d.name).toList()).size() == 800, "名前は全員ちがう");
         double prev = 0; boolean up = true; boolean weak = true;
         StringBuilder avgs = new StringBuilder();
         for (Cls c : Cls.values()) {
+            if (c == Cls.UNDERGROUND) continue;
             double avg = by.get(c).stream().mapToInt(d -> d.stats.total() / 5).average().orElse(0);
             avgs.append(c.label).append(Math.round(avg)).append(' ');
             if (avg <= prev) up = false; prev = avg;
@@ -125,7 +126,7 @@ public class DummyTests {
         check(id.equals("d_g3_101"), "次のIDは番号の続き " + id);
         data.deleteDummy("d_g3_001");
         GameData data2 = new GameData(store); data2.load();
-        check(data2.dummies.size() == 699 && !data2.dummies.containsKey("d_g3_001"), "削除は保存され、再読み込みしても戻らない(1度きりの事前追加)");
+        check(data2.dummies.size() == 799 && !data2.dummies.containsKey("d_g3_001"), "削除は保存され、再読み込みしても戻らない(1度きりの事前追加)");
         for (DummyHorse d : new ArrayList<>(data2.dummies.values())) if (d.cls == Cls.G2) data2.deleteDummy(d.id);
         GameData data3 = new GameData(store); data3.load();
         check(data3.dummies.values().stream().noneMatch(d -> d.cls == Cls.G2), "クラスを空にしても、勝手に補充されない");

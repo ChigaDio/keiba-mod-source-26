@@ -62,7 +62,7 @@ public final class StateBars {
         } catch (RuntimeException e) {
             // セール側の失敗でレースのゲージを止めない
         }
-        double range = TradeSettings.get("bar.range");
+        double range = TradeSettings.get("bar.range"), rangeY = TradeSettings.get("bar.rangeY");
         Set<UUID> keep = new HashSet<>();
         Map<String, Bar> byVenue = new HashMap<>();
         for (ServerPlayer p : ks.server().getPlayerList().getPlayers()) {
@@ -72,13 +72,26 @@ public final class StateBars {
                 ServerLevel lv = ks.levelOf(v);
                 if (lv == null || lv != p.level())
                     continue;
-                Vec3 c = VenueGeometry.spot(v, "stand");
-                if (c == null)
+                // 競馬場の主な施設(スタンド・パドック・厩舎・券売所・ゴール)のうち、いちばん近いものまでの距離で判定する
+                // (スタンド1点だけだと、複数の競馬場があるとき/競馬場が大きいとき、離れた場所でも出てしまう)
+                double dmin = Double.MAX_VALUE;
+                boolean any = false;
+                for (String key : new String[] { "stand", "paddock", "stable", "ticket", "goal" }) {
+                    Vec3 c = VenueGeometry.spot(v, key);
+                    if (c == null)
+                        continue;
+                    any = true;
+                    if (Math.abs(p.getY() - c.y) > rangeY)
+                        continue; // 地下競馬場の真上の地上などでは出さない(高さが違う)
+                    double dx = p.getX() - c.x, dz = p.getZ() - c.z, d2 = dx * dx + dz * dz;
+                    if (d2 < dmin)
+                        dmin = d2;
+                }
+                if (!any)
                     continue;
-                double dx = p.getX() - c.x, dz = p.getZ() - c.z, d2 = dx * dx + dz * dz;
-                if (d2 <= range * range && d2 < best) {
+                if (dmin <= range * range && dmin < best) {
                     near = v;
-                    best = d2;
+                    best = dmin;
                 }
             }
             if (near == null)

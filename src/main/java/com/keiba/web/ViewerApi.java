@@ -154,7 +154,18 @@ final class ViewerApi {
                 data.badges.onLogin(uuid, now, eco.balance(uuid));
                 data.badges.onClubEarn(uuid, clubEarn, now);
                 return Json.map("ok", true, "name", viewers.nameOf(uuid), "balance", eco.balance(uuid), "nextIncomeMs", viewers.nextIncomeMs(uuid, now), "incomeG", TradeSettings.l("viewer.incomeG"),
-                        "cheersLeft", viewers.cheersLeft(uuid, now), "caster", viewers.isCaster(uuid), "pred", data.records.predStats(uuid, now), "holdings", hold, "now", now);
+                        "cheersLeft", viewers.cheersLeft(uuid, now), "caster", viewers.isCaster(uuid), "pred", data.records.predStats(uuid, now), "holdings", hold, "ug", Underground.viewerPublic(Underground.viewerOffer(data, uuid, now)), "now", now);
+            }
+            case "ug": {   // 裏パスポート(視聴者が買える)。条件: 観戦したレース数と買った馬券の枚数(ug.viewerWatch / ug.viewerBets)
+                need(uuid);
+                if (seg.length < 2 || !post) return Json.map("ok", true, "ug", Underground.viewerPublic(Underground.viewerOffer(data, uuid, now)));
+                if (seg[1].equals("decline")) { Underground.viewerDecline(data, uuid, now); return Json.map("ok", true, "ug", Underground.viewerPublic(Underground.viewerOffer(data, uuid, now))); }
+                if (seg[1].equals("buy")) {
+                    String err = Underground.viewerBuy(data, eco, uuid, now);
+                    if (err != null) return Json.map("ok", false, "error", err);
+                    return Json.map("ok", true, "message", "裏パスポートを手に入れました。レース一覧とニュースに、地下競馬が出るようになります", "balance", eco.balance(uuid), "ug", Underground.viewerPublic(Underground.viewerOffer(data, uuid, now)));
+                }
+                break;
             }
             case "password": {
                 if (!post) break;
@@ -164,8 +175,8 @@ final class ViewerApi {
                 viewers.accounts().logoutAll(uuid);
                 return Json.map("ok", true, "message", "パスワードを変更しました。もう一度ログインしてください");
             }
-            case "board": return cached("board", 1000, now, () -> info.board(now));
-            case "slots": return cached("slots", 3000, now, () -> Json.map("items", info.slots(now), "now", now));
+            case "board": { boolean uo = info.ugOk(uuid); return cached(uo ? "boardU" : "board", 1000, now, () -> info.board(now, uo)); }
+            case "slots": { boolean uo = info.ugOk(uuid); return cached(uo ? "slotsU" : "slots", 3000, now, () -> Json.map("items", info.slots(now, uo), "now", now)); }
             case "race": {
                 if (seg.length < 2) break;
                 return info.raceDetail(uuid, seg[1], now);
@@ -196,21 +207,23 @@ final class ViewerApi {
                 return Json.map("items", data.records.recentTickets(uuid, 60), "pred", data.records.predStats(uuid, now), "balance", eco.balance(uuid));
             }
             case "notices": { need(uuid); return Json.map("items", Notices.list(data.store, uuid, Notices.max())); }
-            case "results": return cached("results", 3000, now, () -> Json.map("items", data.records.raceLog(qi(query, "limit", 30, 1, 100), true)));
+            case "results": { boolean uo = info.ugOk(uuid); return cached(uo ? "resultsU" : "results", 3000, now, () -> Json.map("items", data.records.raceLog(qi(query, "limit", 30, 1, 100), true, uo))); }
             case "result": {
                 if (seg.length < 2) break;
                 Map<String, Object> m = data.records.raceLogOf(seg[1]);
-                if (m == null) throw new WebAdmin.HttpError(404, "そのレースの記録はありません");
+                if (m == null || (Json.b(m, "ug", false) && !info.ugOk(uuid))) throw new WebAdmin.HttpError(404, "そのレースの記録はありません");
                 return m;
             }
             case "news": {
                 int lim = qi(query, "limit", 30, 1, 100);
-                return cached("news" + lim, 2000, now, () -> Json.map("items", data.news.list(lim), "last", data.news.lastId()));
+                boolean uo = info.ugOk(uuid);
+                return cached((uo ? "newsU" : "news") + lim, 2000, now, () -> Json.map("items", data.news.list(lim, uo), "last", data.news.lastId()));
             }
             case "paper": {
-                String key = "paper" + String.join("/", seg) + "?" + query;
-                if (seg.length > 1) return PaperApi.paper(data, seg, query);
-                return cached(key, 2000, now, () -> PaperApi.paper(data, seg, query));
+                boolean uo = info.ugOk(uuid);
+                String key = (uo ? "paperU" : "paper") + String.join("/", seg) + "?" + query;
+                if (seg.length > 1) return PaperApi.paper(data, seg, query, uo);
+                return cached(key, 2000, now, () -> PaperApi.paper(data, seg, query, uo));
             }
             case "ranks": return cached("ranks?" + query, 5000, now, () -> PaperApi.board(data, query, now));
             case "rivals": return cached("rivals?" + query, 3000, now, () -> PaperApi.rivals(data, query));
@@ -231,6 +244,16 @@ final class ViewerApi {
                     for (Club.Offer o : data.club.list(open ? Club.State.OPEN : Club.State.ACTIVE)) { if (l.size() >= 60) break; l.add(data.club.view(o, uuid, now)); }
                     return Json.map("items", l, "now", now);
                 });
+            }
+            case "syndicates": return SyndicateApi.overview(data, eco, uuid, false, now);
+            case "syndicate": {
+                if (seg.length < 2) break;
+                if (post) { need(uuid); cache2.clear(); return SyndicateApi.action(data, eco, seg[1], in, uuid, viewers.nameOf(uuid), false, now); }
+                Syndicates.Syn o = data.syndicates.get(seg[1]);
+                if (o == null) throw new WebAdmin.HttpError(404, "そのシンジケートはありません");
+                Map<String, Object> m = data.syndicates.view(o, uuid, now);
+                m.put("horse", info.horse(uuid, o.horseId, now));
+                return m;
             }
             case "club": {
                 if (seg.length < 2) break;
@@ -265,15 +288,19 @@ final class ViewerApi {
             }
             case "replay": {
                 if (seg.length < 2) break;
+                if (info.ugHidden(sch().instance(seg[1]), uuid)) throw new WebAdmin.HttpError(404, "そのレースはありません");
                 Map<String, Object> rp = info.replay(seg[1], now);
                 if (uuid != null) data.badges.onWatch(uuid, seg[1], "RACING".equals(rp.get("state")), now);
                 return rp;
             }
             case "badges": { need(uuid); return data.badges.mine(uuid, now); }
+            case "quests": { need(uuid); return data.quests.mine(uuid, now); }
+            case "ugevent": { need(uuid); return SyndicateApi.ugEvent(data, sch(), eco, method, seg, uuid, now); }
+            case "world": return WorldApi.player(data, eco, uuid == null ? "" : viewers.nameOf(uuid), method, seg, uuid, now);
             case "profile": {
                 if (post) {
                     need(uuid);
-                    String err = data.badges.setProfile(uuid, in.containsKey("bio") ? Json.str(in, "bio", "") : null, in.containsKey("pub") ? Json.b(in, "pub", false) : null,
+                    String err = data.badges.setProfile(uuid, viewers.nameOf(uuid), in.containsKey("bio") ? Json.str(in, "bio", "") : null, in.containsKey("pub") ? Json.b(in, "pub", false) : null,
                             in.containsKey("pin") ? Json.list(in, "pin") : null, now);
                     return err == null ? data.badges.mine(uuid, now) : Json.map("ok", false, "error", err);
                 }
@@ -282,11 +309,11 @@ final class ViewerApi {
                 String nm = svg ? seg[1].substring(0, seg[1].length() - 4) : seg[1];
                 Map<String, Object> pr = data.badges.publicProfile(nm, now);
                 if (pr == null) throw new WebAdmin.HttpError(404, "公開されているプロフィールがありません");
-                pr.put("name", viewers.nameOf(Viewers.uuidFor(nm)) == null ? nm : viewers.nameOf(Viewers.uuidFor(nm)));
+                if (!"owner".equals(pr.get("kind"))) pr.put("name", viewers.nameOf(Viewers.uuidFor(nm)) == null ? nm : viewers.nameOf(Viewers.uuidFor(nm)));
                 return svg ? new Svg(data.badges.cardSvg(pr)) : pr;
             }
             case "share": { if (!post) break; need(uuid); data.badges.onShare(uuid, now); return Json.map("ok", true); }
-            case "live": return info.live(seg.length > 1 ? seg[1] : q(query, "venue"), now);
+            case "live": return info.live(seg.length > 1 ? seg[1] : q(query, "venue"), now, info.ugOk(uuid));
             case "hof": return cached("hof", 10000, now, () -> Json.map("items", data.records.ceremonies(50)));
             default: break;
         }

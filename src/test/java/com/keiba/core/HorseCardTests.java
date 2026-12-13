@@ -82,15 +82,15 @@ public class HorseCardTests {
         List<Object> notMine = bm.bagFor(A, other.id, now);
         check(!notMine.isEmpty() && notMine.stream().noneMatch(o -> Json.b((Map<String, Object>) o, "can", true)) && Json.str((Map<String, Object>) notMine.get(0), "why", "").contains("あなたの馬ではありません"), "他人の馬には与えられない(理由つき)");
         // 馬カードからの使用は、マイページ・タブレットの停止設定とは関係なく使える(コアの use)
-        check(!SpecialItems.useViaUi(), "マイページ・タブレットからの使用は、既定で止まっている");
+        check(SpecialItems.useViaUi(), "マイページ・タブレットからの餌・バフの使用は、既定で使える");
         Ranch.Res r = bm.use(A, race.id, "tune_mood", now + 30, true);
         check(r.ok && bm.count(A, "tune_mood") == 1, "馬カードから与えると使え、持ち物が減る: " + r.message);
         check(SpecialItems.UI_OFF.contains("馬を右クリック"), "使えない理由に、右クリックの案内がある");
         // 設定は管理画面から変えられる
-        check(TradeSettings.defs().stream().anyMatch(s -> s.key.equals("black.useViaUi") && s.def == 0), "設定 black.useViaUi(既定0)がある");
+        check(TradeSettings.defs().stream().anyMatch(s -> s.key.equals("black.useViaUi") && s.def == 1), "設定 black.useViaUi(既定1)がある");
         TradeSettings.set("black.useViaUi", 1);
         check(SpecialItems.useViaUi(), "1にすると使える");
-        TradeSettings.set("black.useViaUi", 0);
+        TradeSettings.set("black.useViaUi", 1);
         // 使うと馬カードの効果欄に出る
         Map<String, Object> after = HorseCard.build(data, race, A, now + 40);
         check(Json.list(after, "fx").size() >= 0, "効果の欄がある");

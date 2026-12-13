@@ -206,3 +206,75 @@ a.back { font-size: 13px; color: var(--mute); }
 .bd-pin { margin-top: 6px; padding: 4px 10px; font-size: 12.5px; } .bd-pin.on { border-color: var(--turf); color: var(--turf); font-weight: 700; }
 .check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 .card-prev { display: grid; place-items: center; } .card-prev img, .card-img { max-width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--rail); }
+
+/* ---- 裏パスポート(視聴者): 地面の亀裂から地の底が開く演出。黒曜石とマグマの色 ---- */
+.ug-veil { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgba(10, 5, 8, .94); animation: ug-dim .8s ease-out both; }
+.ug-stage { position: relative; width: min(560px, 100%); min-height: 340px; display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: #150b0e; box-shadow: 0 0 0 1px #3a1a12, 0 20px 80px rgba(255, 90, 20, .22); }
+.ug-stage::before { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 70% at 50% 120%, #ff5a14 0%, #8a1c08 28%, rgba(21, 11, 14, 0) 62%); opacity: 0; animation: ug-glow 2.2s .5s ease-out forwards; }
+.ug-crack { position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: linear-gradient(#ffd27a, #ff6a1a 40%, #c8300a); box-shadow: 0 0 18px 4px rgba(255, 106, 26, .75); transform: scaleY(0); transform-origin: top; animation: ug-crack 1s .15s cubic-bezier(.6, .1, .3, 1) forwards, ug-fade .6s 1.2s ease-out forwards; }
+.ug-body { position: relative; padding: 28px 26px 26px; width: 100%; color: #f4e6dc; text-align: center; }
+.ug-title { margin: 0 0 14px; font: 800 22px/1.3 var(--serif); letter-spacing: .18em; color: #ffb066; text-shadow: 0 0 14px rgba(255, 106, 26, .7); }
+.ug-lines { display: grid; gap: 8px; min-height: 140px; align-content: start; }
+.ug-line { margin: 0; font: 500 16px/1.8 var(--serif); opacity: 0; transform: translateY(6px); transition: opacity .9s ease, transform .9s ease; }
+.ug-line.on { opacity: 1; transform: none; }
+.ug-offer { margin-top: 10px; animation: ug-rise .7s ease-out both; }
+.ug-price { margin: 4px 0 6px; display: grid; gap: 0; } .ug-price small { color: #c99a84; } .ug-price b { font-size: 26px; color: #ffd27a; }
+.ug-note { margin: 6px auto; max-width: 42em; color: #d8bfae; font-size: 13.5px; line-height: 1.7; }
+.ug-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+.ug-btn { padding: 9px 22px; border-radius: 4px; border: 1.5px solid #7a4a38; background: transparent; color: #f4e6dc; font: 700 15px var(--sans); cursor: pointer; }
+.ug-btn:hover { background: rgba(255, 140, 70, .12); }
+.ug-btn.hot { background: linear-gradient(#ff7a2a, #c8300a); border-color: #ff9a5a; color: #fff; box-shadow: 0 0 18px rgba(255, 106, 26, .45); }
+.ug-btn.hot:hover { filter: brightness(1.1); }
+.ug-btn:disabled { opacity: .5; cursor: not-allowed; }
+.ug-btn:focus-visible, .ug-skip:focus-visible { outline: 3px solid #ffd27a; outline-offset: 2px; }
+.ug-skip { position: absolute; right: 10px; bottom: 8px; background: none; border: 0; color: #a98a78; font: 500 12px var(--sans); cursor: pointer; text-decoration: underline; }
+.ug-have b { color: #d9541a; }
+@keyframes ug-dim { from { background: rgba(10, 5, 8, 0); } }
+@keyframes ug-crack { to { transform: scaleY(1); } }
+@keyframes ug-fade { to { opacity: 0; } }
+@keyframes ug-glow { to { opacity: .55; } }
+@keyframes ug-rise { from { opacity: 0; transform: translateY(8px); } }
+.ug-stage.still::before { animation: none; opacity: .45; } .ug-stage.still .ug-crack { animation: none; opacity: 0; } .ug-stage.still .ug-line { transition: none; } .ug-stage.still .ug-offer { animation: none; }
+@media (prefers-reduced-motion: reduce) { .ug-veil, .ug-stage::before, .ug-crack, .ug-offer { animation: none; } .ug-stage::before { opacity: .45; } .ug-crack { display: none; } .ug-line { transition: none; } }
+
+/* ---- キャリーオーバー付きの大型レース: 暗い赤と金の特別な札。この大一番だけ、一覧で見た目を変える */
+.race-row.jackpot, .result-card.jackpot { background: linear-gradient(135deg, #2B0F16 0%, #3A1620 55%, #2B0F16 100%); color: #F7ECCB; border: 1px solid #C9A24B; border-left: 6px solid #E6C25A; box-shadow: 0 0 0 1px #5a3a14 inset, 0 6px 22px rgba(201, 162, 75, .28); }
+.race-row.jackpot h3, .result-card.jackpot h3 { color: #FFE9A8; font-family: var(--serif); font-size: 1.25em; letter-spacing: .04em; }
+.race-row.jackpot .rr-meta, .race-row.jackpot .note, .race-row.jackpot .rr-head, .race-row.jackpot .state, .race-row.jackpot .count, .result-card.jackpot .rr-meta { color: #E9D9A8; }
+.race-row.jackpot .btn.primary { background: #E6C25A; color: #2B0F16; border-color: #E6C25A; }
+.jp-banner { margin: 8px 0 6px; padding: 10px 14px 9px; border-radius: 4px; background: linear-gradient(100deg, #7A5A12, #E6C25A 38%, #FFF1B8 52%, #E6C25A 66%, #7A5A12); background-size: 220% 100%; color: #2B0F16; animation: jp-shine 7s linear infinite; }
+.jp-banner .jp-lead { font: 700 12px/1.5 var(--sans); letter-spacing: .06em; }
+.jp-banner .jp-mark { color: #8A1F2D; }
+.jp-banner .jp-pot { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.jp-banner .jp-pot small { font: 600 12px var(--sans); }
+.jp-banner .jp-pot b { font: 800 clamp(26px, 5vw, 40px)/1.15 var(--serif); letter-spacing: .02em; text-shadow: 0 1px 0 rgba(255, 255, 255, .45); }
+.jp-banner .jp-sub { display: flex; gap: 6px 16px; flex-wrap: wrap; font: 600 12px var(--sans); }
+.jp-banner .jp-chain { background: #8A1F2D; color: #FFE9A8; padding: 0 8px; border-radius: 10px; }
+.jp-banner.big { padding: 14px 18px 12px; margin: 12px 0; } .jp-banner.big .jp-pot b { font-size: clamp(32px, 7vw, 56px); }
+@keyframes jp-shine { from { background-position: 0 0; } to { background-position: -220% 0; } }
+@media (prefers-reduced-motion: reduce) { .jp-banner { animation: none; } }
+
+/* ---- クエスト */
+.qst-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
+.qst { padding: 10px 14px; background: var(--card); border: 1px solid var(--rail); border-left: 5px solid var(--rail); border-radius: 4px; }
+.qst.t1 { border-left-color: var(--turf); } .qst.t2 { border-left-color: #2E6FDB; } .qst.t3 { border-left-color: #7A4FB5; } .qst.t4 { border-left-color: var(--gold); }
+.qst-head { display: flex; gap: 10px; align-items: baseline; } .qst-tier { font: 700 11px var(--sans); color: var(--mute); border: 1px solid var(--rail); border-radius: 10px; padding: 0 8px; }
+.qst-bar { height: 7px; border-radius: 4px; background: var(--rail); overflow: hidden; margin: 8px 0 4px; } .qst-bar i { display: block; height: 100%; background: var(--turf); transition: width .4s; }
+.qst-foot { display: flex; justify-content: space-between; font-size: 13px; color: var(--mute); } .qst-reward b { color: var(--gold); }
+.qst.done { background: var(--turf-soft); } .qst.done .qst-bar i { background: var(--gold); }
+
+/* 地下競馬のイベント */
+.ugev { display: flex; gap: 14px; align-items: center; padding: 12px 14px; margin: 0 0 14px; border-radius: 8px; color: #F1E9DC; background: #1B1620; border: 1px solid #3A2F40; border-left: 5px solid #B5532B; }
+.ugev .ugi { font-size: 30px; line-height: 1; }
+.ugev .ugt { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ugev .ugt b { font-size: 15px; } .ugev .ugt b small { font-weight: 400; opacity: .75; margin-left: 8px; }
+.ugev .ugd { opacity: .8; font-size: 12px; }
+.ugev .ugtip { margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: #2C2434; color: #F3D98B; font-size: 13px; }
+.ugev .ugr { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.ugev.raid { border-left-color: #D33B3B; animation: ugsiren 1.2s steps(2) infinite; }
+.ugev.tax { border-left-color: #D8B040; } .ugev.gang { border-left-color: #8E1B1B; background: #1D1214; }
+.ugev.inf { border-left-color: #7A7A7A; } .ugev.tyc { border-left-color: #E0B83A; background: linear-gradient(90deg, #2A2210, #1B1620 60%); }
+.ugev.brk { border-left-color: #9A5BD0; background: linear-gradient(90deg, #2A1A3D, #1B1620 60%); }
+@keyframes ugsiren { 0% { box-shadow: inset 6px 0 0 -2px #D33B3B; } 50% { box-shadow: inset 6px 0 0 -2px #3B6BD3; } }
+@media (prefers-reduced-motion: reduce) { .ugev.raid { animation: none; } }
+@media (max-width: 640px) { .ugev { flex-wrap: wrap; } .ugev .ugr { flex-direction: row; align-items: center; } }

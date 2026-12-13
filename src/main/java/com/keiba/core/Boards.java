@@ -63,7 +63,7 @@ public final class Boards {
 
     // ------------------------------------------------------------------ 日・週の番号
 
-    static long dayOf(long now) { return Math.floorDiv(now + (long) (TradeSettings.get("board.tzHours") * 3_600_000.0), 86_400_000L); }
+    static long dayOf(long now) { if (Ops.active()) return Ops.dayIndex(now); return Math.floorDiv(now + (long) (TradeSettings.get("board.tzHours") * 3_600_000.0), 86_400_000L); }
     static long weekOf(long dayIdx) { return Math.floorDiv(dayIdx + 3, 7L); }     // 月曜はじまり(1970-01-01 は木曜)
     static String dayLabel(long idx) { LocalDate d = LocalDate.ofEpochDay(idx); return d.getMonthValue() + "/" + d.getDayOfMonth() + "(" + "月火水木金土日".charAt(d.getDayOfWeek().getValue() - 1) + ")"; }
     static String weekLabel(long idx) { LocalDate d = LocalDate.ofEpochDay(idx * 7 - 3); return d.getMonthValue() + "/" + d.getDayOfMonth() + "の週"; }
@@ -113,7 +113,7 @@ public final class Boards {
         load(now); tick(now);
         if (p == null || p.result == null || p.result.order == null || horses == null) return;
         int n = p.field.size();
-        boolean g1 = p.def.grade == Enums.Grade.G1;
+        boolean g1 = p.def.officialGrade() == Enums.Grade.G1;
         bump("races", 1);
         if (g1) bump("g1", 1);
         for (int k = 0; k < n; k++) {
@@ -132,7 +132,7 @@ public final class Boards {
                     add(per, "sire|" + (h.sex == Enums.Sex.FILLY ? "filly" : "colt") + "|" + h.sireId, h.sireName, "", h.id, prize, win, g1 && win, 0);
             }
             if (win && g1) note("g1w", p.def.name + ":" + e.name);
-            else if (win && p.def.grade.rank <= Enums.Grade.G3.rank) note("grw", p.def.name + ":" + e.name);
+            else if (win && p.def.officialGrade().rank <= Enums.Grade.G3.rank) note("grw", p.def.name + ":" + e.name);
         }
         dirty = true;
     }

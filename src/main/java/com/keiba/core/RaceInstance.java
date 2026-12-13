@@ -64,6 +64,14 @@ public final class RaceInstance {
     public String slotId = "";
     /** 作られた順(同じ競馬場の受付キューの並び)。 */
     public long seq;
+    /** 賞金に掛ける倍率(世界イベントの間。受付終了のときに決まる。通常は 1)。 */
+    public double prizeMult = 1.0;
+    /** 世界イベントの侵略で、このレースに出る侵略馬の頭数(受付終了のときに決まる)。 */
+    public int invaders;
+    /** 世界イベントの名前(賞金倍率などの理由。なければ空)。 */
+    public String eventLabel = "";
+    /** 定員を超えたとき、開催者(カスタムレース)が先に選んだ馬のID(優先して出走させる)。 */
+    public List<String> picks = new ArrayList<>();
 
     public RaceInstance() {}
 
@@ -88,7 +96,7 @@ public final class RaceInstance {
         for (double x : finishTimes) ft.add(x);
         return Json.map("id", id, "raceId", raceId, "venueId", venueId, "state", state.name(), "stateStart", stateStartMs,
                 "open", openMs, "seed", seed, "chaos", chaos, "weather", weather.name(), "ground", ground.name(), "entries", es, "entrants", en,
-                "finishNumbers", fn, "finishTimes", ft, "payouts", payouts, "settled", settled, "closeMs", closeMs, "slotId", slotId, "seq", seq);
+                "finishNumbers", fn, "finishTimes", ft, "payouts", payouts, "settled", settled, "closeMs", closeMs, "slotId", slotId, "seq", seq, "picks", new ArrayList<Object>(picks), "prizeMult", prizeMult, "invaders", invaders, "eventLabel", eventLabel);
     }
 
     @SuppressWarnings("unchecked")
@@ -120,6 +128,16 @@ public final class RaceInstance {
         r.closeMs = Json.l(m, "closeMs", 0);
         r.slotId = Json.str(m, "slotId", "");
         r.seq = Json.l(m, "seq", 0);
+        r.prizeMult = Json.d(m, "prizeMult", 1.0); if (r.prizeMult < 1.0) r.prizeMult = 1.0;
+        r.invaders = (int) Json.l(m, "invaders", 0); r.eventLabel = Json.str(m, "eventLabel", "");
+        for (Object o : Json.list(m, "picks")) r.picks.add(String.valueOf(o));
         return r;
+    }
+
+    /** 馬券の対象になる頭数(侵略馬を除く)。 */
+    public int betFieldSize() {
+        int n = 0;
+        for (Entrant e : entrants) if (!e.invader) n++;
+        return entrants.isEmpty() ? 0 : n;
     }
 }

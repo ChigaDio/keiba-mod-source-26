@@ -24,19 +24,22 @@ final class PaperApi {
     }
 
     /** GET /paper?limit=&kind=&horse=&before=  /  GET /paper/<id> */
-    static Object paper(GameData data, String[] seg, String query) {
+    static Object paper(GameData data, String[] seg, String query) { return paper(data, seg, query, true); }
+
+    /** ugOk=false なら、地下競馬の記事は一覧にも出さず、直接開こうとしても「ありません」にする。 */
+    static Object paper(GameData data, String[] seg, String query, boolean ugOk) {
         if (seg.length >= 2) {
             long id;
             try { id = Long.parseLong(seg[1]); } catch (NumberFormatException e) { throw new WebAdmin.HttpError(404, "その記事はありません"); }
             Map<String, Object> m = data.articles.get(id);
-            if (m == null) throw new WebAdmin.HttpError(404, "その記事は古くなって残っていません");
+            if (m == null || (!ugOk && Json.b(m, "ug", false))) throw new WebAdmin.HttpError(404, "その記事は古くなって残っていません");
             return m;
         }
         String kind = q(query, "kind");
         if (!Arrays.asList("preview", "result", "rival", "sale", "market", "news", "pickup").contains(kind)) kind = "";
         int limit = qi(query, "limit", 20, 1, 60);
         long before = qi(query, "before", 0, 0, Integer.MAX_VALUE);
-        return Json.map("items", data.articles.list(limit, kind, q(query, "horse"), before), "last", data.articles.lastId(), "count", data.articles.count());
+        return Json.map("items", data.articles.list(limit, kind, q(query, "horse"), before, ugOk), "last", data.articles.lastId(), "count", data.articles.count());
     }
 
     /** GET /ranks?type=owner|farm|horse|sire|foal&period=daily|weekly&offset=&age=&sex=colt|filly */

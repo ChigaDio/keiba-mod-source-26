@@ -34,10 +34,10 @@ public final class Lifecycle {
      */
     public static LifeEvent checkLife(Horse h, long nowMs, long yearMs) {
         if (h.deceased) return LifeEvent.NONE;
-        double age = (nowMs - h.birthMs) / (double) yearMs;
+        double age = Ops.elapsed(h.birthMs, nowMs) / (double) yearMs;
         if (age >= h.lifespanYears()) {
             h.deceased = true;
-            h.diedMs = h.birthMs + Math.round(h.lifespanYears() * yearMs);
+            h.diedMs = Ops.after(h.birthMs, Math.round(h.lifespanYears() * yearMs));
             if (!h.retired) retire(h);
             h.studAvailable = false; h.registeredRaceId = ""; h.location = Enums.Location.FARM;
             h.pregnantUntilMs = 0; h.pregnantSireData = ""; h.pregnantSireId = ""; h.pregnantSireName = "";
@@ -60,7 +60,7 @@ public final class Lifecycle {
         RaceOutcome o = new RaceOutcome();
         h.runs++;
         HorseFx.afterRace(h, System.currentTimeMillis());   // 出走回数で切れる闇市の効果を1つ減らす
-        if (rank == 1) { h.wins++; h.winStreak++; if (!h.wonRaces.contains(r.id)) h.wonRaces.add(r.id); if (r.grade == Grade.G1) h.g1Wins++; }
+        if (rank == 1) { h.wins++; h.winStreak++; if (!h.wonRaces.contains(r.id)) h.wonRaces.add(r.id); if (r.officialGrade() == Grade.G1) h.g1Wins++; }
         else h.winStreak = 0;
         if (rank == 2) h.seconds++;
         if (rank == 3) h.thirds++;
@@ -143,7 +143,7 @@ public final class Lifecycle {
     public static String debut(Horse h, long now, long yearMs) {
         String why = debutBlock(h, now, yearMs);
         if (why != null) return why;
-        h.birthMs = now - Math.round(2.0 * yearMs);
+        h.birthMs = Ops.rewind(now, Math.round(2.0 * yearMs));
         Training.mature(h, now);
         return null;
     }

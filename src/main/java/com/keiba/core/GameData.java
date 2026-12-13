@@ -23,6 +23,7 @@ public final class GameData {
     public final Map<String, EventSlot> slots = new ConcurrentHashMap<>();
     /** ニュース・記録・一口馬主・事務所 */
     public final NewsFeed news;
+    public final CustomRaces custom;
     /** ライバル(2頭の関係)とスポーツ紙の記事 */
     public final Rivals rivals;
     public final Articles articles;
@@ -32,6 +33,23 @@ public final class GameData {
     public final Records records;
     public final Club club;
     public final Badges badges;
+    /** キャリーオーバー付きの大型レースの積み立て */
+    public final Jackpot jackpot;
+    /** シンジケート(種牡馬の共同保有) */
+    public final Syndicates syndicates;
+    /** 日替わり・週替わりクエスト */
+    public final Quests quests;
+    /** ファンレター・請求書・左下ログ・Minecraftの持ち物への橋渡し(mc側が入れる。単体サーバーでは null) */
+    public final FanLetters letters;
+    public final Invoices invoices;
+    public final GameLog log = new GameLog();
+    public volatile McBridge mc;
+    /** 闇市の裏パスポートを持っているか(請求書・手紙で闇市のアイテムを扱えるか)。 */
+    public boolean passportHolder(String uuid) { return Underground.has(store, uuid); }
+    /** 地下競馬のイベント(警察の手入れ・査察・ギャング・情報屋・大富豪・闇商人) */
+    public final UgEvents ugEvents;
+    /** 世界イベント(地下の悪魔の侵略・賞金大感謝祭・種付け強化週間・餌とアイテムの大特価) */
+    public final WorldEvents world;
     /** 株(TradeHub が作ると入る)。賞金の配当のためにスケジューラーから使う */
     public volatile Stocks stocks;
     public final Teams teams;
@@ -40,7 +58,9 @@ public final class GameData {
 
     public GameData(Store store) {
         this.store = store; this.kpi = new Kpi(store);
-        this.news = new NewsFeed(store); this.rivals = new Rivals(store); Breeding.rivalHook = (a, b) -> RivalBonus.strength(this.rivals, a, b); this.articles = new Articles(store); this.boards = new Boards(this); this.desk = new Desk(this); this.records = new Records(this); this.club = new Club(this); this.badges = new Badges(this); this.teams = new Teams(this); this.tipsters = new Tipsters(this);
+        this.news = new NewsFeed(store); this.custom = new CustomRaces(this); this.rivals = new Rivals(store); Breeding.rivalHook = (a, b) -> RivalBonus.strength(this.rivals, a, b); this.articles = new Articles(store); this.boards = new Boards(this); this.desk = new Desk(this); this.records = new Records(this); this.club = new Club(this); this.badges = new Badges(this); this.jackpot = new Jackpot(this); this.syndicates = new Syndicates(this); this.quests = new Quests(this); this.ugEvents = new UgEvents(this); this.world = new WorldEvents(this);
+        Breeding.eventHook = now -> this.world.breedBonus(now);
+        Ranch.discountHook = () -> this.world.discountPct(System.currentTimeMillis()); this.letters = new FanLetters(this); this.invoices = new Invoices(this); this.teams = new Teams(this); this.tipsters = new Tipsters(this);
     }
 
     @SuppressWarnings("unchecked")
@@ -108,6 +128,47 @@ public final class GameData {
         // レースの作り直し(中央は重賞だけ・地方に新馬〜条件戦・自動レースは新馬と未勝利だけ・実在のレース名をやめる)。既存のワールドにも1度だけ適用
         RaceRebuild.applyOnce(this);
         RaceRebuild.applyMinorOnce(this);   // 自動レースのマイナーローカル(既存のワールドにも1度だけ足す)
+        // 中央=G1だけ・地方=G2/G3/ローカルだけ・自動=新馬/未勝利/マイナーローカル、に整える(既存のワールドにも1度だけ)
+        if (store.getMap(Store.NS_META, "ladderRule3") == null) {
+            for (RaceDef r : new ArrayList<>(races.values())) {
+                if (r.venueType == RaceDef.VenueType.CENTRAL && r.grade != Enums.Grade.G1 && r.customId.isEmpty() && !r.auto) {
+                    r.venueType = RaceDef.VenueType.LOCAL;
+                    r.name = r.name.replace("中央記念", "湾岸記念").replace("中央マイルカップ", "湾岸マイルカップ").replace("中央ダート杯", "湾岸ダート杯");
+                    saveRace(r);
+                }
+            }
+            for (Venue v : new ArrayList<>(venues.values())) {
+                if (v.rotation.isEmpty() || (v.type != RaceDef.VenueType.CENTRAL && v.type != RaceDef.VenueType.LOCAL)) continue;
+                List<String> nr = new ArrayList<>(DefaultRaces.defaultRotation(v, racesList()));
+                if (v.type == RaceDef.VenueType.CENTRAL && v.rotation.contains(Jackpot.RACE_ID) && !nr.contains(Jackpot.RACE_ID)) nr.add(Math.max(0, nr.size() / 2), Jackpot.RACE_ID);
+                if (!nr.isEmpty()) { v.rotation = nr; saveVenue(v); }
+            }
+            store.putMap(Store.NS_META, "ladderRule3", Json.map("done", true));
+        }
+        // 異名・三冠も新しい決まりに(中央のG2・G3の異名を地方の重賞の異名にまとめる。マイナーローカル制覇は自動レース5つに)。手を入れていないものだけ
+        if (store.getMap(Store.NS_META, "ladderTitles4") == null) {
+            Titles.TitleDef c3 = titles.get("cent_g3_win"), c2 = titles.get("cent_g2_win");
+            if (c3 != null && "中央の門番".equals(c3.name)) deleteTitle("cent_g3_win");
+            if (c2 != null && "中央の実力者".equals(c2.name)) deleteTitle("cent_g2_win");
+            Titles.TitleDef l3 = titles.get("local_g3_win"), l2 = titles.get("local_g2_win");
+            if (l3 != null && "地方重賞の初陣".equals(l3.name)) { l3.name = "重賞の初陣"; l3.description = "G3(地方の重賞)を勝った"; for (String id : DefaultRaces.LOCAL_G3_IDS) if (!l3.targets.contains(id)) l3.targets.add(id); saveTitle(l3); }
+            if (l2 != null && "地方の実力者".equals(l2.name)) { l2.description = "G2(地方の上の重賞)を勝った"; for (String id : DefaultRaces.LOCAL_G2_IDS) if (!l2.targets.contains(id)) l2.targets.add(id); saveTitle(l2); }
+            Titles.CrownDef mf = crowns.get("minor_four");
+            if (mf != null && "マイナーの四天王".equals(mf.titleName)) {
+                mf.raceIds.clear(); mf.raceIds.addAll(DefaultRaces.MINOR_AUTO_IDS); mf.titleName = "マイナーの五天王"; mf.description = "自動レースのマイナーローカル5つの特別をすべて勝った馬。"; saveCrown(mf);
+            }
+            store.putMap(Store.NS_META, "ladderTitles4", Json.map("done", true));
+        }
+        kpi.listener = a -> {   // 行動ログ → オーナーのバッジとクエスト
+            String type = (String) a[0], uuid = (String) a[1]; long amount = (Long) a[2], now = (Long) a[3];
+            if (uuid == null || uuid.isEmpty() || CpuOwner.isCpu(uuid)) return;
+            badges.onKpi(type, uuid, amount, now);
+            quests.onKpi(type, uuid, amount, (String) a[4], now);
+        };
+        Jackpot.applyOnce(this);            // キャリーオーバー付きの大型レース(東京競馬場のローテーションにも1度だけ足す)
+        Underground.applyOnce(this);        // 地下競馬(レース・異名・ダミー馬50頭)。既存のワールドにも1度だけ足す
+        Underground.applyMobs(this);        // マイクラの敵モデルの見た目のダミー馬50頭を、既存のワールドにも1度だけ足す
+        Underground.applyLooks(this);       // 既存のダミー馬を、見た目に合った名前と異名に1度だけ置き換える
     }
 
     public synchronized void saveRace(RaceDef r) {
@@ -248,6 +309,20 @@ public final class GameData {
         }
         return null;
     }
+    /** 全馬を、Horse を作らずに走査する(項目を読むだけ)。条件に合う馬だけ horse(id) で読み込むこと。Mapは書き換えない。 */
+    public void eachRaw(java.util.function.BiConsumer<String, Map<String, Object>> f) {
+        for (String id : store.ids(Store.NS_HORSES)) {
+            Parsed p = parsed(id);
+            if (p != null) f.accept(id, p.map);
+        }
+    }
+
+    /** 馬を削除する(控えも消す)。 */
+    public void deleteHorse(String id) {
+        store.delete(Store.NS_HORSES, id);
+        synchronized (horseCache) { horseCache.remove(id); }
+    }
+
     public List<Horse> allHorses() {
         List<Horse> l = new ArrayList<>();
         for (String id : store.ids(Store.NS_HORSES)) { Horse h = horse(id); if (h != null) l.add(h); }

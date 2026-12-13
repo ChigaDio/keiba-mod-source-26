@@ -77,6 +77,11 @@ public final class KeibaCommands {
                             }
                             return 1;
                         })))
+                // 地下競馬のイベント: 手を回す・情報を買う(イベントの人のそばでしか効かない)
+                .then(Commands.literal("ugev")
+                        .then(Commands.literal("bribe").executes(c -> ugev(c, "bribe")))
+                        .then(Commands.literal("tip").executes(c -> ugev(c, "tip")))
+                        .then(Commands.literal("host").executes(c -> ugev(c, "host"))))
                 .then(Commands.literal("binoculars").executes(KeibaCommands::binoculars))
                 .then(Commands.literal("help")
                         .executes(c -> helpToggle(c, "toggle"))
@@ -110,8 +115,8 @@ public final class KeibaCommands {
                                 .then(Commands.argument("player", EntityArgument.player())
                                         .executes(KeibaCommands::ranchDemolish))))
                 .then(Commands.literal("watch")
-                        .executes(c -> watch(c, 1, 0))
-                        .then(Commands.argument("mode", IntegerArgument.integer(-1, 7))
+                        .executes(c -> watch(c, 8, 0))
+                        .then(Commands.argument("mode", IntegerArgument.integer(-1, 8))
                                 .executes(c -> watch(c, IntegerArgument.getInteger(c, "mode"), 0))
                                 .then(Commands.argument("number", IntegerArgument.integer(0, 30))
                                         .executes(c -> watch(c, IntegerArgument.getInteger(c, "mode"),
@@ -158,6 +163,22 @@ public final class KeibaCommands {
                         .then(Commands.literal("remove")
                                 .then(Commands.argument("id", StringArgument.word()).suggests(VENUES)
                                         .executes(KeibaCommands::remove))))
+                .then(Commands.literal("underground")
+                        .requires(net.minecraft.commands.Commands
+                                .hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(
+                                        net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
+                        .then(Commands.literal("build")
+                                .executes(c -> ugBuild(c, 0))
+                                .then(Commands.argument("rotation", IntegerArgument.integer(0, 3))
+                                        .executes(c -> ugBuild(c, IntegerArgument.getInteger(c, "rotation"))))))
+                .then(Commands.literal("custom")
+                        .requires(net.minecraft.commands.Commands
+                                .hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(
+                                        net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
+                        .then(Commands.literal("build")
+                                .executes(c -> customBuild(c, 0))
+                                .then(Commands.argument("rotation", IntegerArgument.integer(0, 3))
+                                        .executes(c -> customBuild(c, IntegerArgument.getInteger(c, "rotation"))))))
                 .then(Commands.literal("race")
                         .requires(net.minecraft.commands.Commands
                                 .hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(
@@ -325,6 +346,19 @@ public final class KeibaCommands {
         try {
             ServerPlayer p = c.getSource().getPlayerOrException();
             p.sendSystemMessage(Component.literal(k.black().buyPassport(p, StringArgument.getString(c, "venue"))));
+            return 1;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static int ugev(CommandContext<CommandSourceStack> c, String what) {
+        KeibaServer k = need(c);
+        if (k == null)
+            return 0;
+        try {
+            ServerPlayer p = c.getSource().getPlayerOrException();
+            p.sendSystemMessage(Component.literal(k.ugEvents().act(p, what)));
             return 1;
         } catch (Exception e) {
             return 0;
@@ -538,6 +572,36 @@ public final class KeibaCommands {
         v.rotation = DefaultRaces.defaultRotation(v.type, k.data().racesList());
         k.data().saveVenue(v);
         say(c, "§a競馬場 " + v.name + " を作成しました。/keiba venue generate " + id + " で今いる場所に建設できます");
+        return 1;
+    }
+
+    /** /keiba underground build [向き]: 今いる場所の X・Z で、ワールドの最下層に地下競馬場を建てる(高さはプレイヤーの高さに関係なく最下層)。 */
+    private static int ugBuild(CommandContext<CommandSourceStack> c, int rot) {
+        KeibaServer k = need(c);
+        if (k == null)
+            return 0;
+        BlockPos pos = BlockPos.containing(c.getSource().getPosition()).below();
+        String err = k.buildUnderground(c.getSource().getLevel(), pos, rot,
+                s -> c.getSource().sendSystemMessage(Component.literal(s)));
+        if (err != null) {
+            c.getSource().sendFailure(Component.literal(err));
+            return 0;
+        }
+        return 1;
+    }
+
+    /** /keiba custom build [向き]: 今いる場所にカスタム競馬場(内馬場が湖)を建てる。 */
+    private static int customBuild(CommandContext<CommandSourceStack> c, int rot) {
+        KeibaServer k = need(c);
+        if (k == null)
+            return 0;
+        BlockPos pos = BlockPos.containing(c.getSource().getPosition()).below();
+        String err = k.buildCustom(c.getSource().getLevel(), pos, rot,
+                s -> c.getSource().sendSystemMessage(Component.literal(s)));
+        if (err != null) {
+            c.getSource().sendFailure(Component.literal(err));
+            return 0;
+        }
         return 1;
     }
 

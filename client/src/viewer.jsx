@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { p, v } from './api.js';
-import { Bib, Countdown, Empty, Err, Grade, TimeStrip, fmtDate, fmtDur, fmtG, fmtTime, gateColors, rankClass, useAction, usePoll, useToast } from './ui.jsx';
+import { Bib, Countdown, Empty, Err, Grade, JackpotBanner, TimeStrip, fmtDate, fmtDur, fmtG, fmtTime, gateColors, rankClass, useAction, usePoll, useToast } from './ui.jsx';
 import { LoginPanel, NeedLogin, useAuth } from './auth.jsx';
+import { UndergroundOffer } from './underground.jsx';
 
 export const go = path => { location.hash = '#' + path; };
 const Link = ({ to, children, className }) => <a href={'#' + to} className={className}>{children}</a>;
@@ -38,7 +39,7 @@ function RaceRow({ r, at }) {
   const tone = STATE_TONE[r.stateKey] || 'reg';
   const watch = ['RACING', 'RESULT', 'RETURN', 'GATE'].includes(r.stateKey);
   return (
-    <article className={'race-row tone-' + tone}>
+    <article className={'race-row tone-' + tone + (r.jp && r.jp.on ? ' jackpot' : '')}>
       <div className="rr-main">
         <div className="rr-title">
           <Grade g={r.grade} label={r.gradeLabel} />
@@ -46,6 +47,7 @@ function RaceRow({ r, at }) {
           {r.slot && <span className="tag event">{r.slot}</span>}
           {r.invite && <span className="tag">招待制</span>}
         </div>
+        <JackpotBanner jp={r.jp} />
         <div className="rr-meta">{r.venue}　{r.surface}{r.distance}m　{r.stateKey === 'REGISTRATION' ? '' : r.field + '頭立て　'}{r.sponsor ? `　提供: ${r.sponsor}` : ''}{r.bonus ? `　スポンサー賞 ${fmtG(r.bonus)}` : ''}</div>
         <TimeStrip t={r.times} stateKey={r.stateKey} />
         {r.headline && <p className="rr-head">{r.headline}</p>}
@@ -130,6 +132,7 @@ export function Race({ id, mode }) {
       <header className="race-head">
         {player && <Link to="/my" className="back">← オーナーのページ</Link>}
         <div className="rr-title"><Grade g={d.grade} label={d.gradeLabel} /><h1>{d.race}</h1>{d.slot && <span className="tag event">{d.slot}</span>}</div>
+        <JackpotBanner jp={d.jp} big />
         <div className="rr-meta">{d.venue}　{d.surface}{d.distance}m　{d.conditions}　<span className="state-pill">{d.state}</span> <Countdown ms={d.remainingMs} at={at} /></div>
         <TimeStrip t={d.times} stateKey={d.stateKey} />
         {d.open ? <p className="bet-clock">馬券の締切まで <b className="mono"><Countdown ms={d.betRemainingMs} at={at} /></b></p>
@@ -414,7 +417,7 @@ export function Results() {
     <div className="stack"><h2 className="sec">レース結果</h2><Err e={err} />
       {data && items.length === 0 && <Empty>まだ結果がありません。</Empty>}
       <div className="cards">{items.filter(r => !r.auto).map(r => (
-        <Link key={r.instance} to={'/result/' + r.instance} className="result-card">
+        <Link key={r.instance} to={'/result/' + r.instance} className={'result-card' + (r.jackpot ? ' jackpot' : '')}>
           <div className="rr-title"><Grade g={r.grade} label={r.gradeLabel} /><h3>{r.name}</h3>{r.slot && <span className="tag event">競馬の日</span>}</div>
           <div className="rr-meta">{r.venue}　{r.surface}{r.distance}m　{fmtDate(r.ms)}</div>
           <div className="podium">{r.order.slice(0, 3).map(o => <span key={o.rank}><i className={rankClass(o.rank)}>{o.rank}</i><Bib n={o.number} gate={o.gate} size="s" />{o.name}</span>)}</div>
@@ -579,16 +582,23 @@ export function Me() {
   const [nw, setNw] = useState('');
   const [run, busy] = useAction();
   const toast = useToast();
+  const [ugOpen, setUgOpen] = useState(false);   // 裏パスポートの場面。出たら、閉じるまで出したままにする(買ったあとの一言も見せる)
+  const ugOffer = !!me?.ug?.offer;
+  useEffect(() => { if (ugOffer) setUgOpen(true); }, [ugOffer]);
   if (!auth.ready) return <Empty>読み込み中…</Empty>;
   if (!me) return <div className="stack"><h2 className="sec">はじめる</h2><LoginPanel /></div>;
   const st = me.pred?.all || {};
+  const ug = me.ug || {};
   return (
     <div className="stack">
+      {ugOpen && <UndergroundOffer ug={ug} onClose={() => { setUgOpen(false); auth.refresh(); }} />}
       <header className="race-head"><h1>{me.name}</h1>
         <div className="wallet"><div><small>残高</small><b className="mono">{fmtG(me.balance)}</b></div>
           <div><small>次の収入</small><b className="mono"><Countdown ms={me.nextIncomeMs - Date.now()} at={Date.now()} /> / +{fmtG(me.incomeG)}</b></div>
           <div><small>通算成績</small><b className="mono">{st.hits || 0}的中 / {st.n || 0}枚</b></div>
-          <div><small>今日の応援</small><b className="mono">あと{me.cheersLeft}回</b></div></div></header>
+          <div><small>今日の応援</small><b className="mono">あと{me.cheersLeft}回</b></div>
+          {ug.has && <div className="ug-have"><small>裏パスポート</small><b>所持</b></div>}</div>
+</header>
       <div className="two">
         <section><h2 className="sec">馬券の履歴</h2>
           {t && t.items.length === 0 && <Empty>まだ馬券を買っていません。</Empty>}

@@ -53,7 +53,7 @@ final class MyPage {
             if (la.busy) { WebAdmin.sendJson(ex, 503, Json.map("ok", false, "error", la.error, "retryAfterMs", la.retry)); return; }
             if (la.error != null) admin.guard().loginFailed(ip, now); else admin.guard().loginOk(ip);
             if (la.error != null) data.kpi.log("login_fail", "", "", null, 0, Json.str(in, "name", "").trim().replaceAll("[\\p{Cntrl}]", ""), "web", now);
-            else data.kpi.log("login", la.uuid, accounts().nameOf(la.uuid), null, 0, "", "web", now);
+            else { data.kpi.log("login", la.uuid, accounts().nameOf(la.uuid), null, 0, "", "web", now); try { data.badges.onLogin(la.uuid, now, eco.balance(la.uuid)); } catch (RuntimeException ignored) { /* バッジの失敗でログインを止めない */ } }
             if (la.error != null) { WebAdmin.sendJson(ex, 401, Json.map("ok", false, "error", la.error, "retryAfterMs", la.retry)); return; }
             ex.getResponseHeaders().add("Set-Cookie", "keiba_my=" + la.token + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + (accounts().sessionTtlMs / 1000));
             WebAdmin.sendJson(ex, 200, Json.map("ok", true, "name", accounts().nameOf(la.uuid), "token", la.token));
@@ -107,10 +107,34 @@ final class MyPage {
         String head = seg[0];
         boolean post = method.equals("POST");
         switch (head) {
-            case "me": return me(uuid, now);
+            case "me": { try { data.badges.onBalance(uuid, eco.balance(uuid), now); } catch (RuntimeException ignored) { } return me(uuid, now); }
+            case "badges": return data.badges.mine(uuid, now);
+            case "quests": return data.quests.mine(uuid, now);
+            case "letters": {
+                if (seg.length == 1 || !post) return PostalApi.letters(data, uuid, accounts().nameOf(uuid), now);
+                return PostalApi.letterAction(data, uuid, accounts().nameOf(uuid), seg[1], in, now);
+            }
+            case "invoices": {
+                if (seg.length == 1 || !post) return PostalApi.invoices(data, eco, uuid, now);
+                return PostalApi.invoiceAction(data, eco, uuid, accounts().nameOf(uuid), seg[1], in, now);
+            }
+            case "psearch": return PostalApi.search(data, uuid, queryParam(query, "kind"), queryParam(query, "q"), now);
+            case "logs": { long after = 0; try { after = Long.parseLong(queryParam(query, "since")); } catch (RuntimeException ignored) { } return Json.map("items", data.log.sinceMaps(uuid, after, now), "last", data.log.lastId()); }
+            case "ugevent": return SyndicateApi.ugEvent(data, admin.scheduler(), eco, method, seg, uuid, now);
+            case "world": return WorldApi.player(data, eco, accounts().nameOf(uuid), method, seg, uuid, now);
+            case "profile": {
+                if (!post) return data.badges.mine(uuid, now);
+                String err = data.badges.setProfile(uuid, accounts().nameOf(uuid), in.containsKey("bio") ? Json.str(in, "bio", "") : null, in.containsKey("pub") ? Json.b(in, "pub", false) : null,
+                        in.containsKey("pin") ? Json.list(in, "pin") : null, now);
+                return err == null ? data.badges.mine(uuid, now) : Json.map("ok", false, "error", err);
+            }
+            case "share": { if (!post) break; data.badges.onShare(uuid, now); return Json.map("ok", true); }
             case "tipsters": return TipstersApi.view(data, sch(), eco, method, seg, in, query, uuid, accounts().nameOf(uuid), now, "my");
-            case "sales": case "market": case "advice": case "farms": case "exchange": case "stocks": case "black":
-                return admin.tradeApi.my(method, seg, in, query, uuid, accounts().nameOf(uuid), now);
+            case "sales": case "market": case "advice": case "farms": case "exchange": case "stocks": case "black": {
+                Object tr = admin.tradeApi.my(method, seg, in, query, uuid, accounts().nameOf(uuid), now);
+                if (post && seg[0].equals("stocks") && seg.length == 3 && tr instanceof Map<?, ?> tm && Boolean.TRUE.equals(tm.get("ok"))) { try { data.badges.onStock(uuid, seg[1], now); } catch (RuntimeException ignored) { } }
+                return tr;
+            }
             case "horses": {
                 if (seg.length == 1) return Json.map("items", horseList(uuid, now), "now", now);
                 String id = seg[1];
@@ -153,13 +177,17 @@ final class MyPage {
                 Ranch.Res r;
                 switch (seg[1]) {
                     case "build": r = rs.requestBuild(uuid, name, Json.str(in, "dim", RANCH_DIM), null, null, Json.i(in, "rot", 0), now); break;
-                    case "upgrade": r = rs.requestUpgrade(uuid, now); break;
+                    case "upgrade": r = rs.requestUpgrade(uuid, now, Json.b(in, "expand", false)); break;
                     case "move": r = rs.requestMove(uuid, Json.str(in, "dim", RANCH_DIM), null, null, Json.i(in, "rot", 0), now); break;
                     default: throw new WebAdmin.HttpError(404, "そんな操作はありません");
                 }
                 return result(r, Json.map("balance", eco.balance(uuid), "screen", ranchSite(uuid, now)));
             }
             case "schedule": return schedule(uuid, now);
+            case "custom": {   // カスタムレース: 開催予定・予約・取り消し・出走馬の選抜(出走登録/取り消しは race/enter・race/cancel と同じ)
+                if (!post || seg.length < 2) return CustomApi.screen(data, sch(), eco, uuid, now);
+                synchronized (ranch) { return CustomApi.act(data, sch(), eco, seg[1], in, uuid, accounts().nameOf(uuid), now); }
+            }
             case "race": {
                 if (!post || seg.length < 2) break;
                 if (seg[1].equals("enter")) return raceEnter(uuid, in, now);
@@ -167,7 +195,7 @@ final class MyPage {
                 break;
             }
             case "betting": {
-                if (seg.length == 1) return bettingList(now);
+                if (seg.length == 1) return bettingList(uuid, now);
                 return bettingDetail(uuid, seg[1], now);
             }
             case "bet": {
@@ -180,9 +208,17 @@ final class MyPage {
             }
             case "watch": {   // レース中のリアルタイム観戦(順位・実況)。視聴者ページと同じデータ
                 if (seg.length < 2) break;
-                return admin.raceInfo.replay(seg[1], now);
+                if (admin.raceInfo.ugHidden(sch().instance(seg[1]), uuid)) throw new WebAdmin.HttpError(404, "そのレースはありません");
+                Map<String, Object> rp = admin.raceInfo.replay(seg[1], now);
+                try { data.badges.onWatch(uuid, seg[1], "RACING".equals(rp.get("state")), now); } catch (RuntimeException ignored) { }
+                return rp;
             }
             case "club": return club(method, seg, in, uuid, now);
+            case "syndicate": {
+                if (seg.length == 1) return SyndicateApi.overview(data, eco, uuid, true, now);
+                if (!method.equals("POST")) throw new WebAdmin.HttpError(405, "未対応の操作です");
+                return SyndicateApi.action(data, eco, seg[1], in, uuid, accounts().nameOf(uuid), true, now);
+            }
             case "team": return team(method, seg, in, uuid, now);
             case "tickets": return players.ticketSummary(uuid, 100, true);
             case "results": return results(uuid, queryParam(query, "scope"), now);
@@ -219,7 +255,7 @@ final class MyPage {
         RanchSite site = ranch.sites.get(uuid);
         int lv = site == null ? 1 : site.level;
         double hour = RanchSites.hourNow(now);
-        int day = (int) (now / 86_400_000L);
+        int day = (int) (Ops.active() ? Ops.dayIndex(now) : now / 86_400_000L);
         List<Object> hs = new ArrayList<>();
         List<Horse> resident = new ArrayList<>();
         for (Horse h : data.horsesOf(uuid)) if (!h.deceased && h.location == Location.FARM) resident.add(h);
@@ -254,10 +290,16 @@ final class MyPage {
         int alive = 0, racing = 0, studs = 0;
         for (Horse h : hs) { if (!h.deceased) alive++; if (!h.retired && !h.deceased) racing++; if (h.retired && !h.deceased) studs++; }
         Map<String, Object> pm = data.store.getMap(Store.NS_PLAYERS, uuid);
-        return Json.map("uuid", uuid, "name", accounts().nameOf(uuid), "balance", eco.balance(uuid), "horseCount", alive, "racing", racing, "retired", studs,
+        Map<String, Object> ugv = null;
+        try { ugv = data.ugEvents.view(admin.scheduler(), uuid, now); } catch (RuntimeException ignored) { }
+        Map<String, Object> out = Json.map("uuid", uuid, "name", accounts().nameOf(uuid), "balance", eco.balance(uuid), "horseCount", alive, "racing", racing, "retired", studs,
                 "maxHorses", Ranch.maxHorses, "lastSeen", pm == null ? 0 : Json.l(pm, "lastSeen", 0), "now", now,
                 "yearMs", Training.CFG.yearMs, "blackEver", blackEver(uuid), "unreadNotices", Notices.list(data.store, uuid, Notices.max()).size(),
                 "announce", admin.broadcasts().active(now).stream().limit(5).toList());
+        if (ugv != null && ugv.get("active") != null) out.put("ugev", ugv.get("active"));
+        try { out.put("world", WorldApi.view(data, uuid, now)); } catch (RuntimeException ignored) { }
+        try { out.put("lettersUnread", data.letters.unread(uuid)); out.put("invoicesPending", data.invoices.pendingFor(uuid, now)); out.put("logLast", data.log.lastId()); } catch (RuntimeException ignored) { }
+        return out;
     }
 
     /** 裏パスポートを一度でも手に入れたか(マイページに「闇市」を出す)。 */
@@ -358,6 +400,10 @@ final class MyPage {
         m.put("skillPointsNote", "");
         m.put("canDebut", Lifecycle.debutBlock(h, now, Training.CFG.yearMs) == null);
         m.put("debutBlock", Lifecycle.debutBlock(h, now, Training.CFG.yearMs) == null ? "" : Lifecycle.debutBlock(h, now, Training.CFG.yearMs));
+        List<Object> rec = new ArrayList<>();   // この馬に合う、登録受付中のレース(適性の高い順)
+        for (RaceRecommend.Rec r : RaceRecommend.pick(data, sch(), auto() == null ? null : auto().openInstances(), h, h.ownerUuid, now, 4)) rec.add(RaceRecommend.toMap(r, now));
+        m.put("recommend", rec);
+        m.put("bestStyle", h.style == null ? "SENKO" : h.style.name());
         m.put("canRetire", !h.retired && !h.deceased && h.registeredRaceId.isEmpty());
         m.put("renameFee", Ranch.renameFee());
         m.put("renameFree", h.runs == 0 && !h.renamed || "無名の仔馬".equals(h.name) || "名無し".equals(h.name));
@@ -433,21 +479,32 @@ final class MyPage {
             if (h.deceased) continue;
             boolean entered = isAuto ? h.registeredRaceId.equals(inst.id) : inst.entryOf(h.id) != null;
             RaceInstance.Entry my = isAuto ? null : inst.entryOf(h.id);
+            String ugBlk = Underground.isRace(d) && !entered ? Underground.entryBlock(data.store, h.ownerUuid) : null;
             String why = entered ? "登録済み"
+                    : ugBlk != null ? ugBlk
                     : isAuto ? (!h.registeredRaceId.isEmpty() ? "他のレースに登録済み" : h.location != Location.FARM ? "牧場にいません" : Eligibility.check(h, d, now, Training.CFG.yearMs))
                     : h.registeredRaceId.startsWith("auto-") ? "自動開催のレースに登録済み"
                     : h.location != Location.FARM && sch().livePhase(h.id) == null ? "牧場にいません" : Eligibility.check(h, d, now, Training.CFG.yearMs);
+            if (why == null && !isAuto) {
+                if (!d.customId.isEmpty() && mineIn(inst, h.ownerUuid)) why = "カスタムレースには、1人1頭までしか出せません";
+                else if (!d.customId.isEmpty() && !d.cpuOk && CpuOwner.isCpu(h.ownerUuid)) why = "このレースはCPUの馬は出走できません";
+                else why = sch().timeConflict(h.id, inst, now);
+            }
             List<Object> styles = new ArrayList<>();
             for (Style s : Style.values()) styles.add(Json.map("style", s.name(), "label", s.label, "apt", h.apt.style(s).name()));
             hs.add(Json.map("id", h.id, "name", h.name, "ok", why == null, "reason", why == null ? "" : why, "entered", entered, "enteredStyle", my == null ? "" : my.style.name(),
                     "surfaceApt", h.apt.surface(d.surface).name(), "distApt", h.apt.distance(DistanceType.of(d.distance)).name(),
                     "best", h.style == null ? "SENKO" : h.style.name(), "styles", styles));
         }
-        return Json.map("instance", inst.id, "auto", isAuto, "raceId", d.id, "race", d.name, "grade", d.grade.name(), "gradeLabel", d.grade.label, "venue", venueName,
+        return Json.map("instance", inst.id, "auto", isAuto, "raceId", d.id, "race", d.name, "jp", data.jackpot.infoOr(d), "grade", d.grade.name(), "gradeLabel", d.grade.label, "venue", venueName,
                 "surface", d.surface.label, "distance", d.distance, "age", d.ageRule.label, "prize", d.prize, "fee", d.entryFee, "remainingMs", Math.max(0, remaining),
                 "entries", inst.playerEntryCount(), "max", d.maxField, "desc", d.description, "glory", d.gloryTitle, "state", inst.state.name(), "horses", hs,
                 "intervalMin", d.auto ? d.autoIntervalMin : 0, "debutOnly", d.debutOnly, "times", isAuto ? Json.map() : admin.raceInfo.times(inst, now),
-                "slot", slotName(inst), "overflow", inst.entries.size() > d.maxField);
+                "slot", slotName(inst), "overflow", inst.entries.size() > d.maxField, "ug", Underground.isRace(d), "entrantList", RaceInfo.entrantsOf(data, inst, mineUuid(mine)));
+    }
+
+    private static String mineUuid(List<Horse> mine) {
+        return mine.isEmpty() ? null : mine.get(0).ownerUuid;
     }
 
     private String slotName(RaceInstance inst) {
@@ -459,12 +516,15 @@ final class MyPage {
         List<Horse> mine = data.horsesOf(uuid);
         List<Object> reg = new ArrayList<>(), autoL = new ArrayList<>(), live = new ArrayList<>(), next = new ArrayList<>();
         Scheduler sc = sch();
+        boolean ugOk = admin.raceInfo.ugOk(uuid);
         for (Venue v : data.venues.values()) {
+            if (!ugOk && Underground.isVenue(v)) continue;   // 裏パスポートが無い人には、地下競馬場もレースも見せない
             for (RaceInstance i : sc.activeOf(v.id)) {
                 RaceDef d = data.races.get(i.raceId);
                 if (d == null) continue;
+                if (!ugOk && Underground.isRace(d)) continue;
                 if (i.state == RaceInstance.State.REGISTRATION) reg.add(raceCard(i, d, v.name, false, mine, now, sc.remaining(i, now)));
-                else live.add(Json.map("instance", i.id, "race", d.name, "grade", d.grade.name(), "gradeLabel", d.grade.label, "venue", v.name, "state", i.state.label, "stateKey", i.state.name(),
+                else live.add(Json.map("instance", i.id, "race", d.name, "jp", data.jackpot.infoOr(d), "prize", d.prize, "grade", d.grade.name(), "gradeLabel", d.grade.label, "venue", v.name, "state", i.state.label, "stateKey", i.state.name(),
                         "remainingMs", sc.remaining(i, now), "bet", sc.bettingOpen(i, now), "mine", mineIn(i, uuid),
                         "watch", i.state.ordinal() >= RaceInstance.State.GATE.ordinal() && i.state.ordinal() <= RaceInstance.State.RESULT.ordinal()));
             }
@@ -473,7 +533,7 @@ final class MyPage {
                 int c = sc.cursorOf(v.id);
                 for (int k = 0; k < Math.min(4, v.rotation.size()); k++) {
                     RaceDef d = data.races.get(v.rotation.get((c + k) % v.rotation.size()));
-                    if (d != null) names.add(Json.map("race", d.name, "grade", d.grade.name()));
+                    if (d != null) names.add(Json.map("race", d.name, "grade", d.grade.name(), "jp", data.jackpot.infoOr(d)));
                 }
                 next.add(Json.map("venue", v.name, "type", v.type.name(), "next", names));
             }
@@ -519,13 +579,15 @@ final class MyPage {
 
     // ------------------------------------------------------------------ 馬券・パドック
 
-    private Map<String, Object> bettingList(long now) {
+    private Map<String, Object> bettingList(String uuid, long now) {
         List<Object> out = new ArrayList<>();
         Scheduler sc = sch();
+        boolean ugOk = admin.raceInfo.ugOk(uuid);
         for (RaceInstance i : sc.all()) {
             if (!sc.bettingOpen(i, now) || sc.prepared(i.id) == null) continue;
+            if (!ugOk && Underground.isRace(sc.prepared(i.id).def)) continue;
             RaceFactory.Prepared p = sc.prepared(i.id);
-            out.add(Json.map("instance", i.id, "race", p.def.name, "grade", p.def.grade.name(), "gradeLabel", p.def.grade.label, "venue", p.venue.name,
+            out.add(Json.map("instance", i.id, "race", p.def.name, "jp", data.jackpot.infoOr(p.def), "prize", p.def.prize, "grade", p.def.grade.name(), "gradeLabel", p.def.grade.label, "venue", p.venue.name,
                     "conditions", p.paper.conditions, "state", i.state.label, "stateKey", i.state.name(), "remainingMs", sc.remaining(i, now), "field", p.field.size(),
                     "headline", p.paper.headline));
         }

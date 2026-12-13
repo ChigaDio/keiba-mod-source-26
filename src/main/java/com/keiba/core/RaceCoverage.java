@@ -25,7 +25,7 @@ public final class RaceCoverage {
     static Horse archetype(Collection<RaceDef> races, int age, int wins, Sex sex, boolean senior, long nowMs, long yearMs) {
         Horse h = new Horse();
         h.id = "cov"; h.sex = sex; h.senior = senior;
-        h.birthMs = nowMs - Math.round((age + 0.5) * yearMs);
+        h.birthMs = Ops.rewind(nowMs, Math.round((age + 0.5) * yearMs));
         h.wins = wins; h.runs = Math.max(wins, 1) + wins; h.earnings = wins * 3000L * Money.K;
         if (wins > 0) for (RaceDef r : races) if (r.grade == Grade.MAIDEN) h.wonRaces.add(r.id);
         return h;

@@ -15,7 +15,7 @@ public final class Desk {
     /** セール会場の情報(TradeHub が結ぶ)。 */
     public volatile Sales sales;
     private boolean loaded;
-    private long lastPickupMs, dailyDone = -1, weeklyDone = -1;
+    private long lastPickupMs, dailyDone = -1, weeklyDone = -1, digestSlot = Long.MIN_VALUE;
     private int rot;
     private final Map<String, Integer> hammerCount = new HashMap<>();
     private final Map<String, List<String>> recent = new HashMap<>();
@@ -29,7 +29,7 @@ public final class Desk {
         loaded = true;
         Map<String, Object> m = data.store.getMap(Store.NS_META, "deskState");
         if (m == null) return;
-        lastPickupMs = Json.l(m, "lastPickupMs", 0); dailyDone = Json.l(m, "dailyDone", -1); weeklyDone = Json.l(m, "weeklyDone", -1); rot = Json.i(m, "rot", 0);
+        lastPickupMs = Json.l(m, "lastPickupMs", 0); dailyDone = Json.l(m, "dailyDone", -1); weeklyDone = Json.l(m, "weeklyDone", -1); digestSlot = Json.l(m, "digestSlot", Long.MIN_VALUE); rot = Json.i(m, "rot", 0);
         for (String k : new String[]{"h", "o", "f"}) { List<String> l = new ArrayList<>(); for (Object o : Json.list(m, "recent" + k)) l.add(String.valueOf(o)); recent.put(k, l); }
         Map<String, Object> hc = Json.obj(m, "hammer");
         for (Map.Entry<String, Object> e : hc.entrySet()) hammerCount.put(e.getKey(), ((Number) e.getValue()).intValue());
@@ -39,7 +39,7 @@ public final class Desk {
         Map<String, Object> hc = new LinkedHashMap<>();
         List<Map.Entry<String, Integer>> es = new ArrayList<>(hammerCount.entrySet());
         for (int i = Math.max(0, es.size() - 40); i < es.size(); i++) hc.put(es.get(i).getKey(), es.get(i).getValue());
-        Map<String, Object> m = Json.map("lastPickupMs", lastPickupMs, "dailyDone", dailyDone, "weeklyDone", weeklyDone, "rot", rot, "hammer", hc);
+        Map<String, Object> m = Json.map("lastPickupMs", lastPickupMs, "dailyDone", dailyDone, "weeklyDone", weeklyDone, "digestSlot", digestSlot, "rot", rot, "hammer", hc);
         for (String k : new String[]{"h", "o", "f"}) m.put("recent" + k, new ArrayList<Object>(recent.getOrDefault(k, List.of())));
         data.store.putMap(Store.NS_META, "deskState", m);
     }
@@ -224,16 +224,18 @@ public final class Desk {
         load();
         boolean changed = false;
         long di = Boards.dayIndex(now);
-        int hour = Boards.hourOf(now), dh = TradeSettings.i("news.dailyHour");
-        if (hour >= dh && dailyDone != di) {
-            dailyDone = di; changed = true;
+        // 日替わりの特集は「〇〇分ごと」(営業時間の中だけ数える)。次の周期に入ったら1回出す
+        long slot = Ops.everyIndex(now, Math.max(1L, TradeSettings.l("news.dailyEveryMin")) * 60_000L,
+                Math.max(0L, TradeSettings.l("news.dailyOffsetMin")) * 60_000L, Math.round(TradeSettings.get("board.tzHours") * 3_600_000.0));
+        if (slot != digestSlot) {
+            digestSlot = slot; dailyDone = di; changed = true;
             publish(digest(false, now));
             if (Boards.weekdayOf(now) == TradeSettings.i("news.weeklyDay") && weeklyDone != di) { weeklyDone = di; publish(digest(true, now)); }
         }
-        int ph = TradeSettings.i("news.pickupHours");
-        if (ph > 0) {
+        long pm = TradeSettings.l("news.pickupMin");
+        if (pm > 0) {
             if (lastPickupMs == 0) { lastPickupMs = now; changed = true; }
-            else if (now - lastPickupMs >= ph * 3_600_000L) {
+            else if (Ops.elapsed(lastPickupMs, now) >= pm * 60_000L) {
                 lastPickupMs = now; changed = true;
                 Articles.Article a = null;
                 for (int t = 0; t < 3 && a == null; t++) { int k = rot++ % 3; a = k == 0 ? pickupHorse(now) : k == 1 ? pickupOwner(now) : pickupFarm(now); }

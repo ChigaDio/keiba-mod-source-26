@@ -84,7 +84,7 @@ public final class ModItems {
                     if (k.director().isWatching(sp.getUUID()))
                         k.director().watch(sp, "", -1, 0);
                     else
-                        k.director().watch(sp, "", 7, 0);
+                        k.director().watch(sp, "", 8, 0);
                 }
             }
             return InteractionResult.SUCCESS_SERVER;

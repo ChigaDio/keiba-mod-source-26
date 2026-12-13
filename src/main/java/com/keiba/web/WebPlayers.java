@@ -72,7 +72,7 @@ final class WebPlayers {
         Horse h = data.horse(id);
         if (h == null) throw new WebAdmin.HttpError(404, "馬が見つかりません: " + id);
         if (!h.registeredRaceId.isEmpty()) throw new WebAdmin.HttpError(409, "レースに登録中のため削除できません");
-        data.store.delete(Store.NS_HORSES, id);
+        data.deleteHorse(id);
     }
 
     // ------------------------------------------------------------------ プレイヤー

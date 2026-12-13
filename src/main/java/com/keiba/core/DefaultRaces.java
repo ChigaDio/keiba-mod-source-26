@@ -9,15 +9,15 @@ import java.util.List;
 /**
  * 初期レース・三冠・異名のセット(すべてオリジナル名。実在のレース名は使わない。管理画面で自由に変更可能)。
  * 競馬場のタイプで、走るレースの格が決まる:
- * 中央(東京など)=G1〜G3の重賞だけ(G1級の舞台)。地方(大井など)=G3・G2・ローカル・マイナーローカル・オープン・条件戦・未勝利・新馬。
- * 海外=海外G1。「結果だけ自動処理」のレース(自動レース)は新馬戦と未勝利戦だけ。
+ * 中央(東京など)=G1だけ。地方(大井など)=G2・G3・ローカル(この3つだけが、競馬場で走る通常の開催順に入る)。
+ * 海外=海外G1。「結果だけ自動処理」のレース(自動レース)は新馬戦・未勝利戦・マイナーローカル。
  */
 public final class DefaultRaces {
     private DefaultRaces() {}
 
     private static RaceDef r(String id, String name, Grade g, VenueType vt, Surface s, int dist, AgeRule age, long prize) {
         RaceDef d = new RaceDef();
-        d.id = id; d.name = name; d.grade = g; d.venueType = vt; d.surface = s; d.distance = dist; d.ageRule = age; d.prize = Money.racePrize(g, prize);
+        d.id = id; d.name = name; d.grade = g; d.venueType = (vt == VenueType.CENTRAL && g != Grade.G1) ? VenueType.LOCAL : vt; /* 中央(東京など)はG1だけ。G2・G3・ローカルは地方 */ d.surface = s; d.distance = dist; d.ageRule = age; d.prize = Money.racePrize(g, prize);
         d.setsSenior = age == AgeRule.FOUR_UP;
         return d;
     }
@@ -45,9 +45,9 @@ public final class DefaultRaces {
         grand.gloryTitle = "年度代表馬"; grand.description = "1年の総決算。"; l.add(grand);
         l.add(r("shunko_trial", "春光賞トライアル", Grade.G2, VenueType.CENTRAL, Surface.TURF, 1800, AgeRule.THREE_ONLY, 12000));
         l.add(r("derby_trial", "暁星トライアル", Grade.G2, VenueType.CENTRAL, Surface.TURF, 2200, AgeRule.THREE_ONLY, 12000));
-        l.add(r("cent_g2_mid", "中央記念", Grade.G2, VenueType.CENTRAL, Surface.TURF, 2000, AgeRule.THREE_UP, 14000));
-        l.add(r("cent_g3_mile", "中央マイルカップ", Grade.G3, VenueType.CENTRAL, Surface.TURF, 1600, AgeRule.THREE_UP, 8000));
-        l.add(r("cent_g3_dirt", "中央ダート杯", Grade.G3, VenueType.CENTRAL, Surface.DIRT, 1700, AgeRule.THREE_UP, 8000));
+        l.add(r("cent_g2_mid", "湾岸記念", Grade.G2, VenueType.CENTRAL, Surface.TURF, 2000, AgeRule.THREE_UP, 14000));
+        l.add(r("cent_g3_mile", "湾岸マイルカップ", Grade.G3, VenueType.CENTRAL, Surface.TURF, 1600, AgeRule.THREE_UP, 8000));
+        l.add(r("cent_g3_dirt", "湾岸ダート杯", Grade.G3, VenueType.CENTRAL, Surface.DIRT, 1700, AgeRule.THREE_UP, 8000));
         l.add(r("cent_open_sprint", "春霞ステークス", Grade.OPEN, VenueType.LOCAL, Surface.TURF, 1400, AgeRule.THREE_UP, 5000));
         RaceDef overseas = r("overseas_arc", "星海大賞", Grade.G1, VenueType.OVERSEAS, Surface.TURF, 2400, AgeRule.THREE_UP, 80000);
         overseas.minWins = 3; overseas.gloryTitle = "世界の頂点"; overseas.onceInLifetime = true; overseas.description = "海外の大一番。馬生で一度きり。"; l.add(overseas);
@@ -74,6 +74,7 @@ public final class DefaultRaces {
         l.add(r("local_open_b", "宵の明星オープン", Grade.OPEN, VenueType.LOCAL, Surface.DIRT, 1200, AgeRule.THREE_UP, 3500));
         l.addAll(ladderGapFillers());
         l.addAll(worldPack());
+        l.add(Jackpot.defaultRace());
         return l;
     }
 
@@ -285,7 +286,7 @@ public final class DefaultRaces {
         l.add(crown("royal_road", "古馬王道", "王道の覇者", List.of("tenku_sho", "tenba_sho", "year_grand"), 70000, 220, "蒼穹賞・天馬賞・暮れの大賞を制した古馬の王。"));
         l.add(crown("dirt_double", "ダート二冠", "砂の二冠馬", List.of("dirt_derby", "dirt_champ"), 50000, 160, "砂塵大賞と黒曜杯を制したダートの王者。"));
         l.add(crown("local_triple", "地方三冠", "地方三冠馬", List.of("local_crown_1", "local_crown_2", "local_crown_3"), 40000, 150, "若桜賞・紫電賞・金冠杯をすべて制した、地方の英雄。"));
-        l.add(crown("minor_four", "マイナーローカル制覇", "マイナーの四天王", List.of("minor_a", "minor_b", "minor_c", "minor_d"), 12000, 60, "マイナーローカルの4つの特別をすべて勝った馬。"));
+        l.add(crown("minor_four", "マイナーローカル制覇", "マイナーの五天王", MINOR_AUTO_IDS, 12000, 60, "自動レースのマイナーローカル5つの特別をすべて勝った馬。"));
         l.add(crown("local_four", "ローカル四神", "四神獣", List.of("local_a", "local_b", "local_c", "local_d"), 25000, 100, "ローカルの4つの特別をすべて勝った地方の実力馬。"));
         l.add(crown("world_double", "世界二冠", "世界二冠馬", List.of("overseas_arc", "overseas_dubai"), 90000, 280, "星海大賞と砂海カップ、海外の2つの大舞台を制した世界の王者。"));
         return l;
@@ -317,6 +318,10 @@ public final class DefaultRaces {
         return l;
     }
 
+    /** 地方のG3・G2(もとは中央にあったものを含む)。重賞の異名の対象。 */
+    public static final List<String> LOCAL_G3_IDS = List.of("local_g3_a", "local_g3_b", "local_g3_c", "local_crown_1", "cent_g3_mile", "cent_g3_dirt", "cent_g3_sprint", "cent_g3_long", "cent_g3_new", "cent_2yo_g3", "cent_g3_turf2", "cent_g3_fil");
+    public static final List<String> LOCAL_G2_IDS = List.of("local_g2_a", "local_g2_b", "local_crown_2", "local_crown_3", "local_g1_final", "shunko_trial", "derby_trial", "cent_g2_mid", "kiku_trial", "cent_g2_dirt", "cent_g2_sprint", "cent_g2_fil", "cent_g2_long");
+
     /** 「作り直し」で新しく足した異名(称号)。新馬・未勝利の突破から、地方重賞・中央重賞・G1・海外まで、段階ごとに用意してある。 */
     public static List<Titles.TitleDef> rebuildTitles() {
         List<Titles.TitleDef> l = new ArrayList<>();
@@ -324,14 +329,10 @@ public final class DefaultRaces {
         t = t("minor_first", "里山の勇者", "マイナーローカルを初めて勝った", Titles.TitleDef.Kind.GRADE_WINS, 1, 1500, 0xA5D6A7); t.targets.add("MINOR_LOCAL"); l.add(t);
         t = t("maiden_break", "未勝利突破", "未勝利戦を勝ち上がった", Titles.TitleDef.Kind.RACE_WIN, 1, 800, 0xB3E5FC);
         t.targets.addAll(List.of("maiden_3yo", "maiden_2yo", "maiden_2yo_dirt", "maiden_open", "maiden_dirt", "cent_maiden_2yo", "cent_maiden_2yo_dirt", "auto_maiden_turf", "auto_maiden_dirt")); l.add(t);
-        t = t("local_g3_win", "地方重賞の初陣", "地方のG3を勝った", Titles.TitleDef.Kind.RACE_WIN, 1, 4000, 0xC5E1A5);
-        t.targets.addAll(List.of("local_g3_a", "local_g3_b", "local_g3_c", "local_crown_1")); l.add(t);
-        t = t("local_g2_win", "地方の実力者", "地方のG2を勝った", Titles.TitleDef.Kind.RACE_WIN, 1, 7000, 0xFFE082);
-        t.targets.addAll(List.of("local_g2_a", "local_g2_b", "local_crown_2", "local_crown_3", "local_g1_final")); l.add(t);
-        t = t("cent_g3_win", "中央の門番", "中央のG3を勝った", Titles.TitleDef.Kind.RACE_WIN, 1, 9000, 0x80DEEA);
-        t.targets.addAll(List.of("cent_g3_mile", "cent_g3_dirt", "cent_g3_sprint", "cent_g3_long", "cent_g3_new", "cent_2yo_g3", "cent_g3_turf2", "cent_g3_fil")); l.add(t);
-        t = t("cent_g2_win", "中央の実力者", "中央のG2を勝った", Titles.TitleDef.Kind.RACE_WIN, 1, 14000, 0xB39DDB);
-        t.targets.addAll(List.of("shunko_trial", "derby_trial", "cent_g2_mid", "kiku_trial", "cent_g2_dirt", "cent_g2_sprint", "cent_g2_fil", "cent_g2_long")); l.add(t);
+        t = t("local_g3_win", "重賞の初陣", "G3(地方の重賞)を勝った", Titles.TitleDef.Kind.RACE_WIN, 1, 4000, 0xC5E1A5);
+        t.targets.addAll(LOCAL_G3_IDS); l.add(t);
+        t = t("local_g2_win", "地方の実力者", "G2(地方の上の重賞)を勝った", Titles.TitleDef.Kind.RACE_WIN, 1, 9000, 0xFFE082);
+        t.targets.addAll(LOCAL_G2_IDS); l.add(t);
         t = t("g1_first", "G1ウィナー", "G1を初めて勝った", Titles.TitleDef.Kind.GRADE_WINS, 1, 25000, 0xFFAB40); t.targets.add("G1"); l.add(t);
         t = t("classic_win", "クラシックホース", "3歳クラシック(春光賞・暁星大賞・錦秋の宴)のどれかを勝った", Titles.TitleDef.Kind.RACE_WIN, 1, 20000, 0xF48FB1);
         t.targets.addAll(List.of("shunko_sho", "eikan_derby", "kiku_utage")); l.add(t);
@@ -383,19 +384,67 @@ public final class DefaultRaces {
      * 馬の大半は下のクラスなので、未勝利・条件戦・ローカルは1周のうちに2回出し、重賞(G1〜G3)の合間に挟む。
      * こうすると、どのクラスの馬も「次に出られるレース」までの待ちが短くなる。
      */
+    /** 競馬場ごとの既定の順番。特定の競馬場(venueId)を指定したレースは、その競馬場(IDかテンプレートが一致)だけに入る。 */
+    public static List<String> defaultRotation(Venue v, List<RaceDef> all) {
+        List<RaceDef> use = new ArrayList<>();
+        for (RaceDef r : all) {
+            if (!r.venueId.isEmpty() && r.venueType != VenueType.CUSTOM && !(r.venueId.equals(v.id) || r.venueId.equals(v.templateId))) continue;
+            use.add(r);
+        }
+        return defaultRotation(v.type, use);
+    }
+
+    /**
+     * 重賞だけの競馬場(中央など)の順番。G3→G2→G1とかたまって並ぶと「G1ばかり」になるので、
+     * 格ごとの出番の数(ローカル=5回・G3=3回・G2=2回・G1=1回)を、1周の中で等間隔に散らす。G1は特別な日だけ、G2・G3が日常。
+     */
+    public static List<String> spreadGraded(List<RaceDef> high) {
+        List<Object[]> slots = new ArrayList<>();
+        int order = 0;
+        List<RaceDef> sorted = new ArrayList<>(high);
+        sorted.sort(java.util.Comparator.comparingInt((RaceDef r) -> -r.grade.rank).thenComparing(r -> r.id));
+        for (RaceDef r : sorted) {
+            int n = r.grade == Grade.G1 ? 1 : r.grade == Grade.G2 ? 2 : r.grade == Grade.G3 ? 3 : 5;
+            // 同じ格のレースが同じ位置に重ならないよう、レースごとに少しずらす
+            double shift = (order * 0.618034) % 1.0;
+            for (int k = 0; k < n; k++) slots.add(new Object[]{(k + shift) / n, order, r.id});
+            order++;
+        }
+        slots.sort((x, y) -> { int c = Double.compare((Double) x[0], (Double) y[0]); return c != 0 ? c : Integer.compare((Integer) x[1], (Integer) y[1]); });
+        List<String> out = new ArrayList<>();
+        for (Object[] sl : slots) out.add((String) sl[2]);
+        return out;
+    }
+
+    /** 競馬場の通常の開催順に入る格か(中央=G1、地方=G2・G3・ローカル)。 */
+    public static boolean inRotation(VenueType type, Grade g) {
+        if (type == VenueType.CENTRAL) return g == Grade.G1;
+        if (type == VenueType.LOCAL) return g == Grade.G2 || g == Grade.G3 || g == Grade.LOCAL;
+        return true;
+    }
+
     public static List<String> defaultRotation(VenueType type, List<RaceDef> all) {
+        if (type == VenueType.CENTRAL || type == VenueType.LOCAL) {
+            // 中央=G1だけ。地方=G2・G3・ローカルだけ(新馬・未勝利・マイナーローカルは自動処理のレースが受け持つ)
+            List<RaceDef> use = new ArrayList<>();
+            for (RaceDef r : all) {
+                if (r.venueType != type || r.auto || !r.customId.isEmpty()) continue;
+                if (inRotation(type, r.grade)) use.add(r);
+            }
+            return spreadGraded(use);
+        }
         List<RaceDef> low = new ArrayList<>(), high = new ArrayList<>();
         for (RaceDef r : all) {
-            if (r.venueType != type || r.auto) continue;
+            if (r.venueType != type || r.auto || !r.customId.isEmpty() || type == VenueType.CUSTOM) continue;   // カスタムレースは、順番(ローテーション)には入れない
             if (r.grade.rank <= Grade.G3.rank) high.add(r); else low.add(r);
         }
         java.util.Comparator<RaceDef> byClass = java.util.Comparator.comparingInt((RaceDef r) -> r.grade.rank).reversed().thenComparing(r -> r.id);
         low.sort(byClass); high.sort(java.util.Comparator.comparingInt((RaceDef r) -> -r.grade.rank).thenComparing(r -> r.id));
         List<String> out = new ArrayList<>();
-        if (high.isEmpty() || low.isEmpty()) {
-            for (RaceDef r : high) out.add(r.id);
-            for (RaceDef r : low) { out.add(r.id); }
-            for (RaceDef r : low) { out.add(r.id); }
+        if (low.isEmpty() && !high.isEmpty()) return spreadGraded(high);
+        if (high.isEmpty()) {
+            for (RaceDef r : low) out.add(r.id);
+            for (RaceDef r : low) out.add(r.id);
             return out;
         }
         // 下のクラスを2周ぶん並べ、重賞を等間隔に差し込む

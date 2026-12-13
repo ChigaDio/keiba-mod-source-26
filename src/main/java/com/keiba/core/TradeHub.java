@@ -9,6 +9,7 @@ public final class TradeHub {
     public final Market market;
     public final ProducerFarms farms;
     public final Exchange exchange;
+    public final Babel babel;
     public final Stocks stocks;
     /** 闇市(裏パスポート・特殊アイテム) */
     public final BlackMarket black;
@@ -16,13 +17,16 @@ public final class TradeHub {
     public TradeHub(GameData data, Economy eco, Scheduler scheduler, AutoRaces autos) {
         this.data = data;
         trade = new Trade(data, eco);
+        trade.scheduler = scheduler; trade.autos = autos;
         cpus = new CpuOwners(data, eco, trade);
         sales = new Sales(data, eco, trade);
         market = new Market(data, eco, trade);
         farms = new ProducerFarms(data, eco, trade, cpus);
         exchange = new Exchange(data.store, eco, data.kpi);
+        babel = new Babel(data.store, eco, data.kpi);
         stocks = new Stocks(data.store, eco);
         black = new BlackMarket(data, eco, scheduler);
+        data.letters.black = black; data.letters.eco = eco; data.invoices.black = black;
         data.tipsters.rankOf = black::rank;
         if (scheduler != null) { java.util.function.Consumer<RaceInstance> prev = scheduler.onResultStage; scheduler.onResultStage = i -> { if (prev != null) prev.accept(i); black.onRaceEnd(i.venueId); }; }
         data.stocks = stocks;
@@ -40,7 +44,7 @@ public final class TradeHub {
         return new long[]{Math.max(0, Math.round(Math.min(v, 9e15))), horses, earn, wins, g1};
     }
 
-    public void setAutoRaces(AutoRaces a) { cpus.autoRaces = a; }
+    public void setAutoRaces(AutoRaces a) { cpus.autoRaces = a; trade.autos = a; }
 
     public void load(long now) {
         TradeSettings.load(data.store);
@@ -68,16 +72,17 @@ public final class TradeHub {
         data.store.putMap(Store.NS_META, "tradeseeded", Json.map("done", true));
         if (cpus.list().isEmpty()) DefaultOwners.seed(cpus, true, false, now);
         if (sales.venues().isEmpty()) {
+            // 営業時間の中で「〇〇分ごと」に開く(指定時刻ではなく間隔。{id, 名前, 説明, 区分, 間隔(分), 最初の開始(分)})
             Object[][] v = {
-                    {"foal", "ブルームーン幼駒セール", "将来のスターを探す、幼駒のセール。", new CpuOwner.Cat[]{CpuOwner.Cat.FOAL}, new Integer[]{12 * 60, 21 * 60}},
-                    {"mare", "ロイヤル繁殖牝馬セール", "血統自慢の繁殖牝馬が集まるセール。", new CpuOwner.Cat[]{CpuOwner.Cat.MARE}, new Integer[]{20 * 60}},
-                    {"stud", "グランド種牡馬セール", "実績のある牡馬(種牡馬)のセール。", new CpuOwner.Cat[]{CpuOwner.Cat.STALLION}, new Integer[]{18 * 60}},
-                    {"racer", "サンライズ競走馬セール", "現役の競走馬が並ぶセール。", new CpuOwner.Cat[]{CpuOwner.Cat.RACER}, new Integer[]{15 * 60 + 30}}};
+                    {"foal", "ブルームーン幼駒セール", "将来のスターを探す、幼駒のセール。", new CpuOwner.Cat[]{CpuOwner.Cat.FOAL}, 180, 30},
+                    {"mare", "ロイヤル繁殖牝馬セール", "血統自慢の繁殖牝馬が集まるセール。", new CpuOwner.Cat[]{CpuOwner.Cat.MARE}, 240, 90},
+                    {"stud", "グランド種牡馬セール", "実績のある牡馬(種牡馬)のセール。", new CpuOwner.Cat[]{CpuOwner.Cat.STALLION}, 300, 150},
+                    {"racer", "サンライズ競走馬セール", "現役の競走馬が並ぶセール。", new CpuOwner.Cat[]{CpuOwner.Cat.RACER}, 150, 0}};
             for (Object[] x : v) {
                 SaleVenue sv = new SaleVenue();
                 sv.id = (String) x[0]; sv.name = (String) x[1]; sv.description = (String) x[2];
                 for (CpuOwner.Cat c : (CpuOwner.Cat[]) x[3]) sv.cats.add(c);
-                sv.startMinutes = new java.util.ArrayList<>(java.util.Arrays.asList((Integer[]) x[4]));
+                sv.intervalMin = (Integer) x[4]; sv.offsetMin = (Integer) x[5]; sv.listingMin = 60;
                 sales.saveVenue(sv);
             }
         }
@@ -88,6 +93,10 @@ public final class TradeHub {
     /** 毎秒呼ぶ。 */
     public void tick(long now) {
         try { data.club.tick(now); } catch (RuntimeException e) { e.printStackTrace(); }
+        try { data.letters.tick(now); } catch (RuntimeException e) { e.printStackTrace(); }
+        try { data.world.tick(now); } catch (RuntimeException e) { e.printStackTrace(); }
+        try { data.ugEvents.tick(trade.scheduler, now); } catch (RuntimeException e) { e.printStackTrace(); }
+        try { data.syndicates.tick(now); } catch (RuntimeException e) { e.printStackTrace(); }
         try { cpus.tick(now); } catch (RuntimeException e) { e.printStackTrace(); }
         try { sales.tick(now); } catch (RuntimeException e) { e.printStackTrace(); }
         try { market.tick(now); } catch (RuntimeException e) { e.printStackTrace(); }

@@ -669,6 +669,16 @@ public final class SaleHallBuilder {
                 put(-29, 20, h, Blocks.BOOKSHELF.defaultBlockState(), false);
             for (int h = hF + 1; h <= hF + 2; h++)
                 put(-28, 19, h, Blocks.BOOKSHELF.defaultBlockState(), false);
+            // 地下競馬場へ続く特別な扉: 黒曜石の枠と、泣く黒曜石の扉(東の壁ぎわ)。ランク3以上の裏パスポートを持って右クリック
+            for (int h = hF + 1; h <= hF + 3; h++) {
+                put(u1, 17, h, Blocks.OBSIDIAN.defaultBlockState(), false);
+                put(u1, 19, h, Blocks.OBSIDIAN.defaultBlockState(), false);
+            }
+            put(u1, 18, hF + 3, Blocks.OBSIDIAN.defaultBlockState(), false);
+            put(u1, 18, hF + 1, Blocks.CRYING_OBSIDIAN.defaultBlockState(), false);
+            put(u1, 18, hF + 2, Blocks.CRYING_OBSIDIAN.defaultBlockState(), false);
+            put(u1 - 1, 16, hF + 1, Blocks.SHROOMLIGHT.defaultBlockState(), false);
+            put(u1 - 1, 20, hF + 1, Blocks.SHROOMLIGHT.defaultBlockState(), false);
         }
 
         /** 吊り下げ照明: 天井の梁からチェーンで下げ、床に光が届く高さ(WH-len-1)にランタンを置く。 */

@@ -202,7 +202,14 @@ public final class SaleStage {
         if (!lv.isLoaded(BlockPos.containing(at.x, at.y, at.z)))
             return null;
         KeibaNpcEntity n = findNpc(lv, at, key);
-        return n != null ? n : spawnNpc(lv, at, key, role, name, silks, yaw, temporary);
+        if (n != null) {
+            // 床の高さがずれて埋まっている(古い建物のときに置いたNPC等)なら、持ち場へ戻す
+            double dx = n.getX() - at.x, dz = n.getZ() - at.z;
+            if (Math.abs(n.getY() - at.y) > 0.3 && dx * dx + dz * dz < 9 && !n.isIdleWander())
+                n.teleportTo(at.x, at.y, at.z);
+            return n;
+        }
+        return spawnNpc(lv, at, key, role, name, silks, yaw, temporary);
     }
 
     private static String g(long v) {

@@ -72,9 +72,10 @@ public final class HtmlScreens {
 
     static String title(String s) {
         switch (s) {
+            case "event": return "世界イベント"; case "help": return "ヘルプ(はじめての人へ)"; case "ranchbuild": return "牧場づくり";
             case "livery": return "勝負服・メンコ"; case "horse": return "馬の情報"; case "horsecard": return "馬カード"; case "stable": return "厩舎"; case "training": return "調教"; case "breeding": return "配合";
             case "studmarket": return "種付け依頼"; case "race_entry": return "出走登録"; case "betting": return "馬券"; case "ticket": return "馬券(券面)"; case "paddock": return "パドック";
-            case "newspaper": case "paper": return "競馬新聞"; case "wallet": return "ウォレット"; case "terminal": return "ターミナル"; case "tablet": return "タブレット"; case "admin": return "管理者タブレット"; case "farm": return "牧場施設"; case "ranking": case "leaderboard": return "殿堂・ランキング"; case "tipster": return "勝負師"; case "teleport": return "テレポート"; case "sales": return "セール"; case "sale": return "セール会場"; case "market": return "売買サイト"; case "pfarms": return "生産牧場"; case "pfarm": return "生産牧場の馬"; case "black": return "闇市"; case "blackshop": return "闇の商店"; default: return "競馬";
+            case "newspaper": case "paper": return "競馬新聞"; case "wallet": return "ウォレット"; case "terminal": return "ターミナル"; case "tablet": return "タブレット"; case "admin": return "管理者タブレット"; case "farm": return "牧場施設"; case "ranking": case "leaderboard": return "殿堂・ランキング"; case "tipster": return "勝負師"; case "teleport": return "テレポート"; case "babel": return "競馬協会"; case "casino": return "カジノ"; case "sales": return "セール"; case "sale": return "セール会場"; case "market": return "売買サイト"; case "pfarms": return "生産牧場"; case "pfarm": return "生産牧場の馬"; case "custom": return "カスタムレース"; case "black": return "闇市"; case "blackshop": return "闇の商店"; default: return "競馬";
         }
     }
 

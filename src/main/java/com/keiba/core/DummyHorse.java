@@ -14,13 +14,14 @@ import java.util.Map;
 public final class DummyHorse {
     /** ダミー馬のクラス。レースのグレード・新馬戦かどうかから決まる。 */
     public enum Cls {
-        DEBUT("新馬", 320), MAIDEN("未勝利", 330), MINOR("マイナー", 450), LOCAL("ローカル", 580), G3("G3", 720), G2("G2", 800), G1("G1", 900);
+        DEBUT("新馬", 320), MAIDEN("未勝利", 330), MINOR("マイナー", 450), LOCAL("ローカル", 580), G3("G3", 720), G2("G2", 800), G1("G1", 900), UNDERGROUND("地下", 1050);
         public final String label;
         /** そのクラスのCOM馬の標準の強さ(能力平均の目安)。レースのcomLevelの標準値に合わせてある。 */
         public final int baseLevel;
         Cls(String label, int baseLevel) { this.label = label; this.baseLevel = baseLevel; }
 
         public static Cls of(RaceDef d) {
+            if (d.venueType == RaceDef.VenueType.UNDERGROUND) return UNDERGROUND;
             switch (d.grade) {
                 case G1: return G1;
                 case G2: return G2;
@@ -34,6 +35,10 @@ public final class DummyHorse {
     }
 
     public String id, name, note = "";
+    /** 異名(地下競馬のダミー馬は、それぞれ専用の異名を持つ)。 */
+    public String nickname = "";
+    /** 見た目(地下のダミー馬。"dragon#2" など。空ならふつうの馬)。 {@link DummyLook} */
+    public String look = "";
     public Cls cls = Cls.MAIDEN;
     public Stats stats = new Stats(400, 400, 400, 400, 400);
     public Aptitudes apt = new Aptitudes();
@@ -45,7 +50,7 @@ public final class DummyHorse {
 
     public Map<String, Object> toMap() {
         return Json.map("id", id, "name", name, "cls", cls.name(), "stats", stats.toMap(), "apt", apt.toMap(), "style", style.name(),
-                "skills", new ArrayList<Object>(skills), "silks", silks, "jockeyName", jockeyName, "temper", temper.name(), "note", note);
+                "skills", new ArrayList<Object>(skills), "silks", silks, "jockeyName", jockeyName, "temper", temper.name(), "note", note, "nickname", nickname, "look", look == null ? "" : look);
     }
 
     public static DummyHorse fromMap(Map<String, Object> m) {
@@ -55,19 +60,19 @@ public final class DummyHorse {
         d.style = Json.en(m, "style", Style.class, Style.SENKO);
         for (Object o : Json.list(m, "skills")) d.skills.add(o.toString());
         d.silks = Json.i(m, "silks", 0xCC3333); d.jockeyName = Json.str(m, "jockeyName", "");
-        d.temper = Json.en(m, "temper", Temper.class, Temper.NORMAL); d.note = Json.str(m, "note", "");
+        d.temper = Json.en(m, "temper", Temper.class, Temper.NORMAL); d.note = Json.str(m, "note", ""); d.nickname = Json.str(m, "nickname", ""); d.look = Json.str(m, "look", "");
         return d;
     }
 
     /** 一覧用の短い形。 */
     public Map<String, Object> summary() {
-        return Json.map("id", id, "name", name, "cls", cls.name(), "total", stats.total(), "stats", stats.toMap(), "style", style.name(), "skills", skills.size(), "temper", temper.name());
+        return Json.map("id", id, "name", name, "cls", cls.name(), "total", stats.total(), "nickname", nickname, "stats", stats.toMap(), "style", style.name(), "skills", skills.size(), "temper", temper.name());
     }
 
     /** レースに出すときの姿。strength はレースごとの強さ設定(race.comScale など)の倍率で、能力にだけ掛ける。 */
     public Entrant toEntrant(double strength, Rng rng, double jockeyLevel) {
         Entrant e = new Entrant();
-        e.id = "dmy:" + id; e.name = name; e.stats = stats.copy(); e.apt = apt.copy(); e.style = style; e.temper = temper;
+        e.id = "dmy:" + id; e.look = look == null ? "" : look; e.name = name; e.nick = nickname == null ? "" : nickname; e.stats = stats.copy(); e.apt = apt.copy(); e.style = style; e.temper = temper;
         if (Math.abs(strength - 1.0) > 1e-9) for (int i = 0; i < 5; i++) e.stats.set(i, (int) Math.round(e.stats.get(i) * strength));
         e.skills = new ArrayList<>(skills); e.player = false; e.silks = silks;
         e.jockeyName = jockeyName.isEmpty() ? ComHorses.noJockeyName(rng) : jockeyName;

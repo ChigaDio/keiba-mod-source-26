@@ -28,23 +28,41 @@ public final class RaceInfo {
         return Json.map("tEntryClose", t[0], "tBetOpen", t[5], "tBetClose", t[1], "tStart", t[2], "tEnd", t[3], "tResultEnd", t[4], "queuePos", qp, "approx", !exact);
     }
 
-    public Map<String, Object> board(long now) {
+    /**
+     * 受付中のレースに、いま登録されている馬の一覧(馬名・馬主・脚質。騎手の名前は出さない。能力も出さない)。
+     * マイページ・管理タブレット・視聴者ページが同じ並びで使う。viewer が登録した本人の馬は mine=true。
+     */
+    public static List<Object> entrantsOf(GameData data, RaceInstance i, String uuid) {
+        List<Object> out = new ArrayList<>();
+        for (RaceInstance.Entry e : i.entries) {
+            Map<String, Object> raw = data.raw(e.horseId);
+            String nm = raw == null ? (e.com ? "COM馬" : e.horseId) : Json.str(raw, "name", e.horseId);
+            out.add(Json.map("horseId", e.horseId, "name", nm, "owner", e.ownerName, "style", e.style.label, "com", e.com,
+                    "mine", uuid != null && !e.com && uuid.equals(e.ownerUuid)));
+        }
+        return out;
+    }
+
+    /** この人が、地下競馬のレース・記事・ニュースを見られるか(裏パスポートがあるか)。 */
+    public boolean ugOk(String uuid) { return Underground.canSee(data.store, uuid); }
+
+    /** 地下のレースで、この人には見せてはいけない(裏パスポートが無い)なら true。 */
+    public boolean ugHidden(RaceInstance i, String uuid) { return i != null && Underground.isInstance(data, i) && !ugOk(uuid); }
+
+    public Map<String, Object> board(long now) { return board(now, true); }
+
+    public Map<String, Object> board(long now, boolean ugOk) {
         List<Object> out = new ArrayList<>();
         for (RaceInstance i : sch.all()) {
             if (i.state == RaceInstance.State.DONE) continue;
             RaceDef d = data.races.get(i.raceId);
+            if (!ugOk && Underground.isRace(d)) continue;
             Venue v = data.venues.get(i.venueId);
             if (d == null) continue;
             RaceFactory.Prepared p = sch.prepared(i.id);
             EventSlot slot = sch.slotOf(i);
-            List<Object> entries = new ArrayList<>();
-            if (i.state == RaceInstance.State.REGISTRATION) {
-                for (RaceInstance.Entry e : i.entries) {
-                    Map<String, Object> raw = data.raw(e.horseId);
-                    entries.add(Json.map("horseId", e.horseId, "name", raw == null ? e.horseId : Json.str(raw, "name", e.horseId), "owner", e.ownerName, "style", e.style.label));
-                }
-            }
-            out.add(Json.map("instance", i.id, "race", d.name, "grade", d.grade.name(), "gradeLabel", d.grade.label, "venue", v == null ? "" : v.name,
+            List<Object> entries = i.state == RaceInstance.State.REGISTRATION ? entrantsOf(data, i, null) : new ArrayList<>();
+            out.add(Json.map("instance", i.id, "race", d.name, "jp", data.jackpot.infoOr(d), "prize", d.prize, "grade", d.grade.name(), "gradeLabel", d.grade.label, "venue", v == null ? "" : v.name,
                     "surface", d.surface.label, "distance", d.distance, "state", i.state.label, "stateKey", stateKey(i), "remainingMs", sch.remaining(i, now),
                     "betting", sch.bettingOpen(i, now) && p != null, "field", p != null ? p.field.size() : i.entries.size(), "maxField", d.maxField,
                     "slot", slot == null ? "" : slot.name, "sponsor", slot == null ? "" : slot.sponsor, "bonus", slot == null ? 0 : slot.bonusPrize,
@@ -57,10 +75,13 @@ public final class RaceInfo {
     }
 
     /** これから開催される枠(競馬の日など)。 */
-    public List<Object> slots(long now) {
+    public List<Object> slots(long now) { return slots(now, true); }
+
+    public List<Object> slots(long now, boolean ugOk) {
         List<Object> out = new ArrayList<>();
         for (EventSlot s : data.slots.values()) {
             if (!s.enabled) continue;
+            if (!ugOk && Underground.isRace(data.races.get(s.raceId))) continue;
             long t = s.nextStart(now);
             if (t < 0) continue;
             RaceDef d = data.races.get(s.raceId);
@@ -139,7 +160,7 @@ public final class RaceInfo {
     public Map<String, Object> raceDetail(String uuid, String instId, long now) {
         RaceInstance inst = sch.instance(instId);
         RaceFactory.Prepared pr = sch.prepared(instId);
-        if (inst == null || pr == null) throw new WebAdmin.HttpError(404, "そのレースは発売していません");
+        if (inst == null || pr == null || ugHidden(inst, uuid)) throw new WebAdmin.HttpError(404, "そのレースは発売していません");
         int level = Appraisal.levelOf(data, uuid);
         double[] win = pr.pool.winOdds(), plc = pr.pool.placeOddsLow();
         Map<Integer, Newspaper.Entry> paper = new HashMap<>();
@@ -152,7 +173,7 @@ public final class RaceInfo {
                     : (h.mood >= 2 ? "絶好調!毛艶が輝いている" : h.mood == 1 ? "気合が乗っている" : h.mood == 0 ? "落ち着いている" : h.mood == -1 ? "少し元気がない" : "気配が悪い")
                     + (h.fatigue > 60 ? "・疲れが見える" : "");
             Map<String, Object> row = Json.map("number", e.number, "gate", e.gate, "horseId", e.id, "name", e.name, "jockey", e.jockeyName, "style", e.style.label, "silks", e.silks, "silkCode", e.silkCode(), "menko", e.menkoCode(), "cloth", Livery.SaddleCloth.color(e.gate),
-                    "winOdds", win[e.number - 1], "placeOdds", plc[e.number - 1], "mark", pe == null ? "" : pe.mark, "comment", pe == null ? "" : pe.comment,
+                    "nick", e.nick, "invader", e.invader, "winOdds", win[e.number - 1], "placeOdds", plc[e.number - 1], "mark", pe == null ? "" : pe.mark, "comment", pe == null ? "" : pe.comment,
                     "pop", pe == null ? 0 : pe.popularity, "winProb", pe == null ? 0 : pe.winProb, "owner", e.ownerName, "player", e.player,
                     "sexAge", pe == null ? "" : pe.sexAge, "look", look, "condition", e.condition, "coat", h == null || h.coat == null ? "" : h.coat.japaneseName(),
                     "temper", e.temper.label);
@@ -182,7 +203,7 @@ public final class RaceInfo {
         long maxBet = sch.maxBetPerTicket;
         if (uuid != null && Viewers.isViewer(uuid)) maxBet = Math.min(maxBet, TradeSettings.l("viewer.maxBet"));
         long[] te = sch.estimate(inst, now);
-        return Json.map("times", times(inst, now), "betRemainingMs", Math.max(0, te[1] - now), "betOpensInMs", Math.max(0, te[5] - now), "open", sch.bettingOpen(inst, now), "instance", inst.id, "race", d.name, "grade", d.grade.name(), "gradeLabel", d.grade.label, "venue", pr.venue.name,
+        return Json.map("times", times(inst, now), "betRemainingMs", Math.max(0, te[1] - now), "betOpensInMs", Math.max(0, te[5] - now), "open", sch.bettingOpen(inst, now), "instance", inst.id, "race", d.name, "jp", data.jackpot.infoOr(d), "grade", d.grade.name(), "gradeLabel", d.grade.label, "venue", pr.venue.name,
                 "conditions", pr.paper.conditions, "state", inst.state.label, "stateKey", inst.state.name(), "remainingMs", sch.remaining(inst, now),
                 "headline", pr.paper.headline, "pace", pr.paper.paceForecast, "trackNote", pr.paper.trackNote, "entrants", es, "betTypes", types, "tickets", mineT,
                 "unit", Betting.unit(), "takeout", Betting.TAKEOUT, "balance", uuid == null ? 0 : eco.balance(uuid), "maxBet", maxBet, "appraisalLevel", level,
@@ -310,10 +331,13 @@ public final class RaceInfo {
 
     /** OBS・大画面向けの「いま見せるレース」1件。優先: 走行中 > 発走前 > 発売中 > 受付中。 */
     @SuppressWarnings("unchecked")
-    public Map<String, Object> live(String venueId, long now) {
+    public Map<String, Object> live(String venueId, long now) { return live(venueId, now, true); }
+
+    public Map<String, Object> live(String venueId, long now, boolean ugOk) {
         RaceInstance best = null; int bestScore = -1;
         for (RaceInstance i : sch.all()) {
             if (!venueId.isEmpty() && !i.venueId.equals(venueId)) continue;
+            if (!ugOk && Underground.isInstance(data, i)) continue;
             int sc;
             switch (i.state) {
                 case RACING: sc = 9; break; case GATE: sc = 8; break; case RESULT: sc = 7; break; case PADDOCK: sc = 6; break; case STABLE: sc = 5; break;
@@ -322,7 +346,7 @@ public final class RaceInfo {
             if (!i.slotId.isEmpty() && sc >= 1) sc += 1;   // 開催枠のレースは少し優先
             if (sc > bestScore) { best = i; bestScore = sc; }
         }
-        Map<String, Object> out = Json.map("now", now, "news", data.news.list(6), "casts", viewers == null ? new ArrayList<Object>() : viewers.castFeed("", 0, 5));
+        Map<String, Object> out = Json.map("now", now, "news", data.news.list(6, ugOk), "casts", viewers == null ? new ArrayList<Object>() : viewers.castFeed("", 0, 5));
         if (best == null) { out.put("instance", ""); return out; }
         out.put("instance", best.id); out.put("state", best.state.name()); out.put("stateLabel", best.state.label);
         RaceFactory.Prepared pr = sch.prepared(best.id);

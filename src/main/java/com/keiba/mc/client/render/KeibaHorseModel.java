@@ -46,6 +46,9 @@ public class KeibaHorseModel extends EntityModel<KeibaHorseModel.RaceHorseRender
     private final ModelPart neck, head, earL, earR, mark, forelock, blanket;
     private final ModelPart[] mane = new ModelPart[3];
     private final ModelPart tail1, tail2, tail3;
+    // 見た目つきダミー馬の追加パーツ(ふつうの馬では非表示)
+    private final ModelPart hornC, hornL, hornR, wingL, wingR, wingTipL, wingTipR;
+    private final ModelPart[] spike = new ModelPart[4];
     // 脚 [FL, FR, HL, HR]
     private final ModelPart[] upper = new ModelPart[4];
     private final ModelPart[] lower = new ModelPart[4];
@@ -63,6 +66,8 @@ public class KeibaHorseModel extends EntityModel<KeibaHorseModel.RaceHorseRender
         public com.keiba.core.Coat coat;
         public int silks;
         public int raceNumber;
+        /** 地下のダミー馬の見た目("dragon#2" など。空 = ふつう) */
+        public String look = "";
     }
 
     public KeibaHorseModel(ModelPart root) {
@@ -76,6 +81,15 @@ public class KeibaHorseModel extends EntityModel<KeibaHorseModel.RaceHorseRender
         this.forelock = head.getChild("forelock");
         for (int i = 0; i < 3; i++)
             mane[i] = neck.getChild("mane" + i);
+        this.hornC = head.getChild("horn_c");
+        this.hornL = head.getChild("horn_l");
+        this.hornR = head.getChild("horn_r");
+        this.wingL = root.getChild("wing_l");
+        this.wingR = root.getChild("wing_r");
+        this.wingTipL = wingL.getChild("arm").getChild("tip");
+        this.wingTipR = wingR.getChild("arm").getChild("tip");
+        for (int i = 0; i < 4; i++)
+            spike[i] = root.getChild("spike" + i);
         this.blanket = root.getChild("blanket");
         this.tail1 = root.getChild("tail1");
         this.tail2 = tail1.getChild("tail2");
@@ -137,6 +151,22 @@ public class KeibaHorseModel extends EntityModel<KeibaHorseModel.RaceHorseRender
                 PartPose.offsetAndRotation(-1.7F, -2.3F, -0.5F, 0.15F, 0F, -0.15F));
         head.addOrReplaceChild("ear_l", box("ear", -1F, -4F, -0.5F),
                 PartPose.offsetAndRotation(1.7F, -2.3F, -0.5F, 0.15F, 0F, 0.15F));
+
+        // --- 追加パーツ: 角(正面・左右)・翼・背中のとげ ---
+        head.addOrReplaceChild("horn_c", box("horn", -1F, -7F, -1F), PartPose.offsetAndRotation(0F, -2.3F, -3.6F, 0.9F, 0F, 0F));
+        head.addOrReplaceChild("horn_l", box("horn", -1F, -7F, -1F), PartPose.offsetAndRotation(1.7F, -2.3F, -2.2F, 0.45F, 0F, -0.35F));
+        head.addOrReplaceChild("horn_r", box("horn", -1F, -7F, -1F), PartPose.offsetAndRotation(-1.7F, -2.3F, -2.2F, 0.45F, 0F, 0.35F));
+        for (int sgn = 0; sgn < 2; sgn++) {
+            boolean left = sgn == 0;
+            float dir = left ? 1F : -1F;
+            PartDefinition w = root.addOrReplaceChild(left ? "wing_l" : "wing_r", CubeListBuilder.create(), PartPose.offset(dir * 3.5F, -0.5F, -5F));
+            PartDefinition arm = w.addOrReplaceChild("arm", box("wing_arm", left ? 0F : -10F, -1F, -1F), PartPose.ZERO);
+            arm.addOrReplaceChild("mem", box("wing_mem", left ? 0F : -12F, 0F, -2F), PartPose.ZERO);
+            PartDefinition tip = arm.addOrReplaceChild("tip", CubeListBuilder.create(), PartPose.offset(dir * 10F, 0F, 0F));
+            tip.addOrReplaceChild("tipmem", box("wing_tip", left ? 0F : -9F, 0F, -1F), PartPose.ZERO);
+        }
+        for (int i = 0; i < 4; i++)
+            root.addOrReplaceChild("spike" + i, box("spike", -1F, -5F, -1F), PartPose.offsetAndRotation(0F, -0.6F, -9F + 5.5F * i, i * 0.08F - 0.1F, 0F, 0F));
 
         // --- 尾(3節) ---
         PartDefinition t1 = root.addOrReplaceChild("tail1", box("tail1", -1.5F, -0.5F, -1.5F),
@@ -260,6 +290,32 @@ public class KeibaHorseModel extends EntityModel<KeibaHorseModel.RaceHorseRender
         tail1.zRot = Mth.sin(ageInTicks * 0.05F) * 0.10F * (1F - g01) + Mth.sin(ageInTicks * 0.6F) * 0.05F * g01;
         tail2.xRot = Mth.lerp(g01, -0.55F, 0.0F) + Mth.sin(ageInTicks * 0.5F + 1F) * 0.10F * (0.3F + g01);
         tail3.xRot = Mth.lerp(g01, -0.3F, -0.1F) + Mth.sin(ageInTicks * 0.5F + 2F) * 0.12F * (0.3F + g01);
+
+        // ---- 見た目つきダミー馬: 翼・角・とげ ----
+        com.keiba.core.DummyLook lk = com.keiba.core.DummyLook.of(state.look);
+        boolean hasWing = lk.wings > 0;
+        wingL.visible = hasWing;
+        wingR.visible = hasWing;
+        hornC.visible = lk.horns == 1;
+        hornL.visible = lk.horns == 2;
+        hornR.visible = lk.horns == 2;
+        for (ModelPart sp : spike)
+            sp.visible = lk.spikes;
+        if (hasWing) {
+            float spread = Math.clamp(0.30F + 0.70F * g01 + 0.35F * stand, 0F, 1F);
+            float rate = ageInTicks * (0.22F + 0.35F * g01);
+            float flap = Mth.sin(rate) * (0.10F + 0.40F * spread);
+            float zl = Mth.lerp(spread, 1.15F, -0.55F) + flap;   // 左: 正で下へ垂れる
+            wingL.zRot = zl;
+            wingR.zRot = -zl;
+            wingL.yRot = 0.35F - 0.25F * spread;
+            wingR.yRot = -(0.35F - 0.25F * spread);
+            float tz = Mth.sin(rate - 0.8F) * 0.35F * spread + 0.2F * (1F - spread);
+            wingTipL.zRot = tz;
+            wingTipR.zRot = -tz;
+        }
+        for (int k = 0; k < spike.length; k++)
+            spike[k].xRot = k * 0.08F - 0.1F + 0.1F * g01 + Mth.sin(ageInTicks * 0.3F + k) * 0.02F;
 
         // ---- 表示切り替え ----
         blanket.visible = state.silks != 0;

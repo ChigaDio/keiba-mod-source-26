@@ -40,6 +40,7 @@ public final class Dummies {
         List<DummyHorse> out = new ArrayList<>();
         Set<String> used = new HashSet<>();
         for (Cls c : Cls.values()) {
+            if (c == Cls.UNDERGROUND) continue;   // 地下のダミー馬は Underground が別に用意する(50頭・それぞれ異名つき)
             Rng rng = new Rng(0xD0117L * 31 + c.ordinal() * 7919L);
             for (int i = 1; i <= perClass; i++) out.add(generate(c, rng, lib, used, "d_" + c.name().toLowerCase() + "_" + String.format("%03d", i)));
         }

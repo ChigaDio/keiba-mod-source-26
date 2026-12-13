@@ -88,6 +88,7 @@ public final class SpecialItems {
     public static boolean enabled() { return on("black.enabled") >= 0.5; }
     /** マイページ・タブレットの「使う」ボタンを有効にするか(いまは既定で無効) */
     public static boolean useViaUi() { return on("black.useViaUi") >= 0.5; }
+    public static final String SAB_DIRECT = "妨害(デバフ)アイテムは、実物を手に持って、相手の馬を直接右クリックして使います(マイページ・タブレットからは使えません)";
     public static final String UI_OFF = "いまは、マイページやタブレットからは使えません。馬を右クリックして出る画面か、実物を手に持って馬を右クリックして使ってください";
     public static boolean sabotageEnabled() { return on("black.sabotageEnabled") >= 0.5; }
     private static double boost() { return on("black.boostScale"); }
@@ -551,7 +552,7 @@ public final class SpecialItems {
             }
             case AGE: {
                 double before = h.ageYears(now, yearMs);
-                h.birthMs -= Math.round(it.ageDelta * (double) yearMs);   // 若返り(ageDelta<0)=生まれた日を新しく(後ろに)する
+                h.birthMs = Ops.unclock(Ops.clock(h.birthMs) - Math.round(it.ageDelta * (double) yearMs));   // 若返り(ageDelta<0)=生まれた日を新しく(後ろに)する
                 h.birthMs = Math.min(h.birthMs, now);
                 return h.name + "の年齢が " + String.format("%.1f", before) + "歳 → " + String.format("%.1f", h.ageYears(now, yearMs)) + "歳になりました";
             }

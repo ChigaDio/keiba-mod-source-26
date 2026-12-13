@@ -26,7 +26,9 @@ public final class HorseParts {
     public static final int TEX_W = 128;
     public static final int TEX_H = 128;
 
-    public enum Kind { BODY, NECK, HEAD, MUZZLE, LIP, EAR, MARK, MANE, FORELOCK, TAIL, BLANKET, LEG_UPPER, LEG_LOWER, HOOF }
+    public enum Kind { BODY, NECK, HEAD, MUZZLE, LIP, EAR, MARK, MANE, FORELOCK, TAIL, BLANKET, LEG_UPPER, LEG_LOWER, HOOF,
+        /** 見た目つきダミー馬の追加パーツ(角・翼・背中のとげ)。毛色の塗りでは描かず、LookPainter が塗る */
+        HORN, WING_ARM, WING_MEM, SPIKE }
 
     /** 脚のインデックス */
     public static final int FL = 0, FR = 1, HL = 2, HR = 3;
@@ -49,7 +51,15 @@ public final class HorseParts {
     }
 
     private static final Map<String, Box> MAP = new LinkedHashMap<>();
+    private static final Map<String, Box> EXTRA = new LinkedHashMap<>();
     private static int curX = 0, curY = 0, rowH = 0;
+
+    private static Box addExtra(String name, int w, int h, int d, Kind kind) {
+        Box b = add(name, w, h, d, kind, -1, 0, 0, 0);
+        MAP.remove(name);
+        EXTRA.put(name, b);
+        return b;
+    }
 
     private static Box add(String name, int w, int h, int d, Kind kind, int leg, float gx, float gy, float gz) {
         int rw = 2 * d + 2 * w, rh = d + h;
@@ -99,8 +109,22 @@ public final class HorseParts {
         }
     }
 
+    static {
+        // --- 見た目つきダミー馬の追加パーツ(同じアトラスの空き場所に置く) ---
+        addExtra("horn", 2, 7, 2, Kind.HORN);
+        addExtra("spike", 2, 5, 2, Kind.SPIKE);
+        addExtra("wing_arm", 10, 2, 2, Kind.WING_ARM);
+        addExtra("wing_mem", 12, 1, 14, Kind.WING_MEM);
+        addExtra("wing_tip", 9, 1, 10, Kind.WING_MEM);
+    }
+
+    public static Collection<Box> extras() {
+        return Collections.unmodifiableCollection(EXTRA.values());
+    }
+
     public static Box get(String name) {
         Box b = MAP.get(name);
+        if (b == null) b = EXTRA.get(name);
         if (b == null) throw new IllegalArgumentException("no such horse part: " + name);
         return b;
     }

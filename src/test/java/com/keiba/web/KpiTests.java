@@ -33,6 +33,7 @@ public class KpiTests {
         System.exit(fail == 0 ? 0 : 1);
     }
 
+    @SuppressWarnings("unchecked")
     static void run() throws Exception {
         Store store = new JsonFileStore(Files.createTempDirectory("keiba-kpi"));
         GameData data = new GameData(store); data.load();
@@ -152,6 +153,52 @@ public class KpiTests {
         Map<String, Object> st = Json.parseObject(req("POST", "/api/kpi/settings", "{\"retentionDays\":7,\"raceLogMax\":50}", TOKEN).body());
         check(Json.l(st, "retentionDays", 0) == 7 && Kpi.retentionDays == 7 && Kpi.raceLogMax == 50, "API: 設定変更");
         Kpi.retentionDays = 30; Kpi.raceLogMax = 500; k.saveSettings();
+        // ---- 営業・定着・経済・レース分析
+        k.sampleOnline(now + 10_000, 3, 1); k.sampleOnline(now + 20_000, 9, 0);   // 30秒より短い間隔は間引く
+        k.sampleOnline(now + 50_000, 5, 2); k.flush(now + 60_000);
+        Map<String, Object> dayOn = Json.obj(store.getMap(Store.NS_KPI_DAYS, Kpi.dayOf(now)), "on");
+        check(dayOn != null && Json.l(dayOn, "n", 0) >= 1 && Json.l(dayOn, "peak", 0) >= 3, "同時接続の記録(30秒おき)");
+        Map<String, Object> ops = get("/api/kpi/ops?days=7");
+        check(ops.get("rows") instanceof List && Json.list(ops, "hours").size() == 24 && ops.get("avg") instanceof Map && Json.obj(ops, "ops").containsKey("active"), "API: ops の形(24時間・平均・営業の状態)");
+        Map<String, Object> ret = get("/api/kpi/retention");
+        check(ret.get("rows") instanceof List && ret.containsKey("total") || ret.containsKey("users") || ret.size() > 2, "API: retention");
+        Map<String, Object> ecoR = get("/api/kpi/economy?days=7");
+        check(ecoR.size() > 1 && Json.str(ecoR, "error", "").isEmpty(), "API: economy");
+        Map<String, Object> rs = get("/api/kpi/raceStats?days=7");
+        check(rs.size() > 1 && Json.str(rs, "error", "").isEmpty(), "API: raceStats");
+        check(req("GET", "/api/kpi/ops", null, null).statusCode() == 401 && req("GET", "/api/kpi/economy", null, "bad").statusCode() == 401, "API: 新しい集計も認証が必要");
+        check(Json.list(get("/api/ops"), "warnings") != null && Json.obj(get("/api/ops"), "status").containsKey("active") && Json.list(get("/api/ops"), "items").size() >= 10, "API: 営業時間の画面");
+        check(req("POST", "/api/ops/fit", "{}", TOKEN).statusCode() == 400, "営業時間を使っていないときは寄せられない");
+        check(req("GET", "/api/ops", null, null).statusCode() == 401 && req("POST", "/api/ops/save", "{}", "bad").statusCode() == 401, "API: 営業時間は認証が必要");
+        // 保存・自動計算・プレビュー(営業時間は管理Webだけで変える)
+        Ops.epoch = 0;
+        Map<String, Object> sv = Json.parseObject(req("POST", "/api/ops/save", "{\"ops.openHour\":20,\"ops.closeHour\":4,\"world.host.dailyLimit\":5}", TOKEN).body());
+        check(Json.b(sv, "ok", false) && TradeSettings.i("ops.openHour") == 20 && TradeSettings.i("world.host.dailyLimit") == 5 && !TradeSettings.isSet("horse.yearHours"), "API: 営業時間を保存(レベルデザインの数値は自動では変わらない)");
+        check(Json.str(Json.obj(sv, "status"), "text", "").equals("20:00〜4:00"), "状態に営業時間の表示");
+        check(req("POST", "/api/ops/preview", "{}", TOKEN).statusCode() == 404, "自動計算の窓口はない");
+        Map<String, Object> al = Json.parseObject(req("POST", "/api/ops/allow", "{\"names\":[\"Admin1\",\"admin2\"]}", TOKEN).body());
+        check(Json.list(al, "allow").size() == 2 && Ops.isAllowed("ADMIN1"), "API: 営業時間外も入れる人");
+        Map<String, Object> ps = Json.parseObject(req("POST", "/api/ops/preset-save", "{\"name\":\"夜営業\",\"note\":\"テスト\"}", TOKEN).body());
+        check(Json.list(ps, "presets").size() == 1 && Json.str(ps, "saved", "").equals("夜営業"), "API: プリセットを保存");
+        req("POST", "/api/ops/save", "{\"ops.openHour\":18,\"ops.closeHour\":23}", TOKEN);
+        check(TradeSettings.i("ops.openHour") == 18, "別の営業時間にした");
+        Map<String, Object> pl = Json.parseObject(req("POST", "/api/ops/preset-load", "{\"name\":\"夜営業\"}", TOKEN).body());
+        check(Json.b(pl, "ok", false) && TradeSettings.i("ops.openHour") == 20 && TradeSettings.i("ops.closeHour") == 4, "API: プリセットを読み込むと営業時間がもどる");
+        check(req("POST", "/api/ops/preset-load", "{\"name\":\"ない\"}", TOKEN).statusCode() == 400 && req("POST", "/api/ops/preset-save", "{\"name\":\"\"}", TOKEN).statusCode() == 400, "API: ないもの・名前なしは400");
+        check(Json.list(get("/api/trade-settings"), "items").size() > 100 || get("/api/trade-settings").containsKey("items"), "取引の設定の一覧も出る");
+        check(Json.list(Json.parseObject(req("POST", "/api/ops/preset-delete", "{\"name\":\"夜営業\"}", TOKEN).body()), "presets").stream().noneMatch(o -> "夜営業".equals(Json.str((Map<String, Object>) o, "name", ""))), "API: プリセットを削除");
+        // 営業時間の外は、プレイヤー向けのゲーム操作を受け付けない(ログインなどはできる)
+        int hr = java.time.LocalTime.now(java.time.ZoneOffset.ofHours(9)).getHour();
+        TradeSettings.set("ops.openHour", (hr + 6) % 24); TradeSettings.set("ops.closeHour", (hr + 9) % 24); TradeSettings.set("ops.freeze", 1);
+        check(Ops.frozen(System.currentTimeMillis()), "(準備)いまは営業時間外");
+        HttpResponse<String> closed = req("POST", "/my/api/rename", "{}", null);
+        check(closed.statusCode() == 503 && closed.body().contains("営業時間外") && Json.b(Json.parseObject(closed.body()), "closed", false), "営業時間外は、マイページの操作を受け付けない(503)");
+        check(req("POST", "/v/api/bet", "{}", null).statusCode() == 503, "営業時間外は、視聴者の操作も受け付けない");
+        check(req("POST", "/my/api/login", "{\"name\":\"x\",\"password\":\"y\"}", null).statusCode() != 503, "ログインは営業時間外でもできる");
+        check(req("GET", "/my/api/me", null, null).statusCode() != 503, "見るだけ(GET)は営業時間外でもできる");
+        TradeSettings.set("ops.freeze", 0);
+        check(req("POST", "/my/api/rename", "{}", null).statusCode() != 503, "「止める」を切ると、操作を受け付ける");
+        Ops.reset(); TradeSettings.reset();
         check(req("POST", "/api/kpi/clear", "{}", TOKEN).statusCode() == 400, "API: 全削除は確認が必要");
         check(Json.b(Json.parseObject(req("POST", "/api/kpi/clear", "{\"confirm\":\"DELETE\"}", TOKEN).body()), "ok", false) && store.ids(Store.NS_KPI_USERS).isEmpty() && k.raceIndex().isEmpty(), "API: 全削除");
         System.out.println("passed " + pass + ", failed " + fail);

@@ -44,6 +44,8 @@ public final class VenueStaff {
             new Slot("npc_tipster7", Role.TIPSTER, false), new Slot("npc_tipster8", Role.TIPSTER, false),
             // 裏パスポートを売る、見た目の少し違う観客(券売機のそば)と、地下の怪しい部屋の住人(名札は出さない)
             new Slot("npc_odd", Role.SPECTATOR, false),
+            // カスタム競馬場の、レース開催の受付(右クリックでカスタムレースの画面)
+            new Slot("npc_host", Role.RECEPTION, false),
             new Slot("ug_shop", Role.EXCHANGER, false),
             new Slot("ug_tip1", Role.TIPSTER, false), new Slot("ug_tip2", Role.TIPSTER, false), new Slot("ug_tip3", Role.TIPSTER, false),
     };
@@ -147,6 +149,10 @@ public final class VenueStaff {
             styleSpecial(n, s);
             if (n.distanceToSqr(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5) > 24 * 24)
                 n.teleportTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5); // 迷子
+            else if (!s.wander && Math.abs(n.getY() - pos.getY()) > 0.3
+                    && (n.getX() - pos.getX() - 0.5) * (n.getX() - pos.getX() - 0.5)
+                            + (n.getZ() - pos.getZ() - 0.5) * (n.getZ() - pos.getZ() - 0.5) < 9)
+                n.teleportTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5); // 床の高さがずれている(古い建物で置いたNPCが埋まる等)
         }
     }
 
@@ -162,6 +168,11 @@ public final class VenueStaff {
             }
         } else if (s.spot.equals("npc_odd") && n.getSilks() != 0x23232E) {
             n.setSilks(0x23232E);
+        } else if (s.spot.equals("npc_host")) {
+            if (n.getSilks() != 0x7A3B5E)
+                n.setSilks(0x7A3B5E);   // 桜色の濃い服
+            if (n.getCustomName() == null || !"レース開催受付".equals(n.getCustomName().getString()))
+                n.setDisplayName("レース開催受付");
         }
     }
 
@@ -198,9 +209,22 @@ public final class VenueStaff {
         }
     }
 
+    /** 足もとのブロックが(絨毯より高い)固いブロックで埋まっていたら、空いている高さまで上げる(最大2ブロック)。 */
+    static double standY(ServerLevel lv, BlockPos p) {
+        int y = p.getY();
+        for (int i = 0; i < 2; i++) {
+            BlockPos q = new BlockPos(p.getX(), y, p.getZ());
+            net.minecraft.world.phys.shapes.VoxelShape sh = lv.getBlockState(q).getCollisionShape(lv, q);
+            if (sh.isEmpty() || sh.max(net.minecraft.core.Direction.Axis.Y) <= 0.5)
+                break;
+            y++;
+        }
+        return y;
+    }
+
     private static KeibaNpcEntity spawn(ServerLevel lv, BlockPos p, Slot s) {
         KeibaNpcEntity n = ModEntities.NPC.get().create(lv, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-        n.setPos(p.getX() + 0.5, p.getY(), p.getZ() + 0.5);
+        n.setPos(p.getX() + 0.5, standY(lv, p), p.getZ() + 0.5);
         n.setYRot(0f);
         n.setXRot(0f);
         n.setRole(s.role);

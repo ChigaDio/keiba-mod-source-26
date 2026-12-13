@@ -45,6 +45,7 @@ public final class TradeApi {
             case "market": return adminMarket(h, method, seg, now);
             case "trade-settings": return settings(h, method, seg, in);
             case "exchange": return adminExchange(h, method, seg, in, now);
+            case "babel": return BabelApi.admin(h, method, seg, in, now);
             case "stocks": return adminStocks(h, method, seg, in, now);
             case "seed-defaults": {   // 標準の馬主・牧場を(名前が無いものだけ)追加
                 if (!method.equals("POST")) throw new WebAdmin.HttpError(405, "未対応の操作です");
@@ -474,7 +475,8 @@ public final class TradeApi {
         Ranch.Res r;
         switch (seg[1]) {
             case "use": if (!SpecialItems.useViaUi()) { r = Ranch.Res.fail(SpecialItems.UI_OFF); break; } r = bm.use(uuid, Json.str(in, "horse", ""), Json.str(in, "item", ""), now, true); break;
-            case "sabotage": if (!SpecialItems.useViaUi()) { r = Ranch.Res.fail(SpecialItems.UI_OFF); break; } r = bm.sabotage(uuid, Json.str(in, "target", ""), Json.str(in, "item", ""), now, true); break;
+            case "sabotage": r = Ranch.Res.fail(SpecialItems.SAB_DIRECT); break;   // 妨害は、相手の馬を直接(実物で右クリック)
+
             case "rank": r = bm.rankUp(uuid, now); break;
             default: throw new WebAdmin.HttpError(404, "そんな操作はありません");
         }
@@ -579,7 +581,8 @@ public final class TradeApi {
             for (Horse x : data.horsesOf(uuid)) {
                 if (x.deceased || !x.saleRef.isEmpty() || CpuOwner.catOf(x, now, Training.CFG.yearMs) == null) continue;
                 Cat c = CpuOwner.catOf(x, now, Training.CFG.yearMs);
-                myHorses.add(Json.map("horseId", x.id, "name", x.name, "catLabel", c.label, "fair", Valuation.horseFair(data, x, c, now), "busy", !x.registeredRaceId.isEmpty() || x.location != Location.FARM));
+                myHorses.add(Json.map("horseId", x.id, "name", x.name, "catLabel", c.label, "fair", Valuation.horseFair(data, x, c, now), "busy", x.location != Location.FARM || m.trade.raceBusy(x, now) != null,
+                        "entered", !x.registeredRaceId.isEmpty()));
             }
             return Json.map("open", open, "mine", mine, "history", sold, "stats", m.stats(), "myHorses", myHorses, "balance", eco.balance(uuid),
                     "level", Appraisal.levelOf(data, uuid), "commissionPct", TradeSettings.get("market.commissionPct"), "now", now);

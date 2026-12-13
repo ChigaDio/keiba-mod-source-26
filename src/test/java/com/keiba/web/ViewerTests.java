@@ -61,6 +61,7 @@ public class ViewerTests {
         TradeSettings.reset();
         Store store = new JsonFileStore(Files.createTempDirectory("keiba-viewer"));
         GameData data = new GameData(store); data.load();
+        TradeSettings.set("quest.enabled", 0);   // クエストの報酬で残高が変わらないように
         Economy eco = new Economy(store);
         Scheduler sch = new Scheduler(data, eco);
         sch.runWithoutPlayers = true; sch.forecastSims = 80;
@@ -233,6 +234,7 @@ public class ViewerTests {
         check(items(cls).size() == 1 && Json.str(items(cls).get(0), "id", "").equals(cid), "視聴者から募集が見える");
         Resp cd = vget("club/" + cid, tok);
         check(cd.code == 200 && cd.j.containsKey("horse") && !cd.raw.contains("\"ownStats\""), "募集の詳細に馬の情報(能力なし)");
+        TradeSettings.set("quest.enabled", 0);   // クエストの報酬で残高が変わらないように
         eco.setBalance("viewer:viewer1", 300_000);
         check(Json.b(vpost("club/buy", Map.of("offer", cid, "n", 2), tok).j, "ok", false) && eco.balance("viewer:viewer1") == 300_000 - 40_000 && eco.balance("u-steve") >= 30000L * Money.K - 200L * Money.K + 40_000 - 0, "視聴者が2口(4万G)出資、馬主に入金");
         check(!Json.b(vpost("club/buy", Map.of("offer", cid, "n", 9), tok).j, "ok", true), "持ち口の上限(40%)を超えられない");
@@ -300,7 +302,7 @@ public class ViewerTests {
         // ---- 開催枠(競馬の日)
         long T = clock + 2 * 3600_000L;
         String raceId = v.rotation.get(0);
-        for (String rid : v.rotation) { RaceDef rd = data.races.get(rid); if (rd != null && rd.ageRule == Enums.AgeRule.THREE_ONLY) { raceId = rid; break; } }   // 3歳馬が出られる重賞(開催順の先頭は2歳戦のことがある)
+        for (String rid : v.rotation) { RaceDef rd = data.races.get(rid); if (rd != null && rd.ageRule == Enums.AgeRule.THREE_ONLY && rd.sexRule == RaceDef.SexRule.ALL && rd.minWins <= 0 && rd.requiredTitles.isEmpty() && rd.requiredWins.isEmpty()) { raceId = rid; break; } }   // 3歳馬が出られる重賞(開催順の先頭は2歳戦のことがある)
         Map<String, Object> slot = new LinkedHashMap<>(Json.map("id", "derby1", "name", "配信者ダービー", "venueId", "tokyo", "raceId", raceId, "sponsor", "テスト商会", "note", "招待戦",
                 "enabled", true, "dayMask", 0, "minuteOfDay", 0, "onceMs", T, "leadMin", 60, "bonusPrize", 5000, "invite", List.of("Steve")));
         check(Json.b(apost("slots", slot).j, "ok", false), "開催枠を管理APIで作る");

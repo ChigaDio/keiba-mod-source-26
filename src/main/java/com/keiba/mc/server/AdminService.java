@@ -54,6 +54,8 @@ public final class AdminService
             { "venue.create", "競馬場", "競馬場を登録", "venue create", "テンプレ ID 名前(例: tokyo my_tokyo 東京)" },
             { "venue.generate", "競馬場", "競馬場を建てる", "venue generate", "ID [向き0-3](例: my_tokyo 0)" },
             { "venue.remove", "競馬場", "競馬場を外す", "venue remove", "ID" },
+            { "underground.build", "競馬場", "地下競馬場を建てる", "underground build", "[向き0-3](横の位置はいまの場所。高さは世界の最下層)" },
+            { "custom.build", "競馬場", "カスタム競馬場を建てる", "custom build", "[向き0-3](内馬場が湖の、東京型のコース。レース開催受付のNPCもここに立ちます)" },
             { "race.list", "レース", "レースの一覧", "race list", "" },
             { "race.info", "レース", "レースの詳細", "race info", "インスタンスID" },
             { "race.skip", "レース", "いまの段階を飛ばす", "race skip", "インスタンスID" },
@@ -79,6 +81,14 @@ public final class AdminService
             { "exchange.list", "換金所", "換金所の一覧", "exchange list", "" },
             { "exchange.place", "換金所", "ここに換金所を置く", "exchange place", "" },
             { "exchange.remove", "換金所", "換金所を外す", "exchange remove", "換金所ID" },
+            { "babel.status", "バベルの塔", "塔の状態", "babel status", "" },
+            { "babel.place", "バベルの塔", "ここを塔の中心に決める", "babel place", "" },
+            { "babel.build", "バベルの塔", "塔を建てる", "babel build", "" },
+            { "babel.remove", "バベルの塔", "塔の登録を消す", "babel remove", "" },
+            { "babel.floor", "バベルの塔", "その階へ行く", "babel floor", "階(1〜21)" },
+            { "babel.release", "バベルの塔", "部屋を空ける", "babel release", "部屋番号" },
+            { "babel.resetroom", "バベルの塔", "部屋の中を初期化", "babel resetroom", "部屋番号" },
+            { "babel.chips", "バベルの塔", "チップを増減", "babel chips", "プレイヤー名 枚数" },
             { "cpu.list", "CPU馬主", "CPU馬主の一覧", "cpu list", "" },
             { "cpu.run", "CPU馬主", "いま運営を回す", "cpu run", "" },
             { "ranch.list", "牧場", "牧場の一覧", "ranch list", "" },
@@ -96,6 +106,8 @@ public final class AdminService
             { "venue.create", "template", "", "" },
             { "venue.generate", "venue", "=0,1,2,3" },
             { "venue.remove", "venue" },
+            { "underground.build", "=0,1,2,3" },
+            { "custom.build", "=0,1,2,3" },
             { "race.info", "instance" },
             { "race.skip", "instance" },
             { "sale.place", "hall" },
@@ -112,6 +124,8 @@ public final class AdminService
             { "farm.run", "farm" },
             { "farm.friend", "farm", "player", "=10,50,100" },
             { "exchange.remove", "shop" },
+            { "babel.floor", "=1,2,3,4,5,6,7,13,21" },
+            { "babel.chips", "player", "=1000,10000,-1000" },
             { "ranch.demolish", "player" },
     };
 
@@ -178,6 +192,7 @@ public final class AdminService
         tabs.add(Json.map("key", "cmd", "label", "コマンド"));
         tabs.add(Json.map("key", "player", "label", "補填・補助"));
         tabs.add(Json.map("key", "info", "label", "状態・掃除"));
+        tabs.add(Json.map("key", "event", "label", "世界イベント"));
         vm.put("tabs", tabs);
         vm.put("target", target);
         switch (tab)
@@ -187,6 +202,9 @@ public final class AdminService
             break;
         case "info":
             infoTab(vm);
+            break;
+        case "event":
+            vm.put("world", ks.data().world.adminView(ks.now()));
             break;
         default:
             commandTab(vm);
@@ -428,6 +446,25 @@ public final class AdminService
                 com.keiba.core.Ranch.Res r = ks.trade().sales.cancelEvent(Json.str(a, "event", ""), ks.now());
                 return new String[] { r.message, r.ok ? "1" : "0", r.ok ? "info" : "" };
             }
+            case "admin.world.start":
+            {
+                com.keiba.core.WorldEvents.Res r = ks.data().world.start(
+                        com.keiba.core.WorldEvents.Kind.parse(Json.str(a, "kind", ""), com.keiba.core.WorldEvents.Kind.INVASION), "", p.getGameProfile().name(),
+                        "admin", (int) Json.l(a, "minutes", 0), ks.now());
+                return new String[] { r.message, r.ok ? "1" : "0", "" };
+            }
+            case "admin.world.stop":
+                return new String[] { ks.data().world.stop(ks.now()) ? "開催中のイベントを終わらせました" : "開催中のイベントはありません", "1", "" };
+            case "admin.world.reserve":
+            {
+                long inMin = Math.max(1, Json.l(a, "inMin", 30));
+                com.keiba.core.WorldEvents.Res r = ks.data().world.reserve(
+                        com.keiba.core.WorldEvents.Kind.parse(Json.str(a, "kind", ""), com.keiba.core.WorldEvents.Kind.INVASION),
+                        ks.now() + inMin * 60_000L, (int) Json.l(a, "minutes", 0), p.getGameProfile().name(), ks.now());
+                return new String[] { r.message, r.ok ? "1" : "0", "" };
+            }
+            case "admin.world.cancel":
+                return new String[] { ks.data().world.cancel(Json.str(a, "id", "")) ? "予約を取り消しました" : "その予約はありません", "1", "" };
             case "admin.sweep":
                 ks.director().sweepNow();
                 return new String[] { "進行に属さない馬・厩務員・騎手・リードを掃除しました", "1", "" };

@@ -116,7 +116,7 @@ async function renderSaleVenues() {
 
 function venueEditor(d, id) {
   const isNew = id === '__new';
-  const v = isNew ? { id: '', name: '', description: '', enabled: true, cats: ['FOAL'], minAge: 0, maxAge: 0, minWins: 0, maxWins: -1, minG1: 0, sexRule: '', minReserve: 100, maxLots: 24, lineage: '', startMinutes: [1200], dayMask: 127, listingMin: 120, zoneOffsetMin: '', note: '' } : d.items.find(x => x.id === id);
+  const v = isNew ? { id: '', name: '', description: '', enabled: true, cats: ['FOAL'], minAge: 0, maxAge: 0, minWins: 0, maxWins: -1, minG1: 0, sexRule: '', minReserve: 100, maxLots: 24, lineage: '', startMinutes: [1200], intervalMin: 180, offsetMin: 0, dayMask: 127, listingMin: 60, zoneOffsetMin: '', note: '' } : d.items.find(x => x.id === id);
   if (!v) return h('p', { class: 'err' }, '会場が見つかりません');
   const f = {};
   f.name = h('input', { value: v.name }); f.description = h('input', { value: v.description, placeholder: '会場の説明(マイページに出ます)' }); f.enabled = h('input', { type: 'checkbox', checked: v.enabled });
@@ -127,12 +127,13 @@ function venueEditor(d, id) {
   f.days = chipSet(DAYS.map((_, i) => String(i)), Object.fromEntries(DAYS.map((x, i) => [String(i), x])), DAYS.map((_, i) => i).filter(i => v.dayMask & (1 << i)).map(String));
   const nums = { minAge: ['年齢の下限(0=なし)'], maxAge: ['年齢の上限(0=なし)'], minWins: ['最低勝利数'], maxWins: ['最大勝利数(-1=なし)'], minG1: ['G1勝利の最低数'], minReserve: ['最低価格の下限(G)'], maxLots: ['最大出品頭数'], listingMin: ['受付時間(開始の何分前から受け付ける)'] };
   for (const k of Object.keys(nums)) f[k] = tnum(v[k], k === 'maxWins' ? -1 : 0, 100000000);
+  f.intervalMin = tnum(v.intervalMin || 0, 0, 10080); f.offsetMin = tnum(v.offsetMin || 0, 0, 10080);
   f.zone = tnum(v.zoneOffsetMin, -720, 840); f.zone.placeholder = '空=サーバーの時間';
   f.note = h('input', { value: v.note });
   const save = async () => {
     const mins = []; for (const t of f.times.value.split(',')) { const m = t.trim().match(/^(\d{1,2}):(\d{2})$/); if (m) mins.push(+m[1] * 60 + +m[2]); }
     let mask = 0; for (const i of f.days.value()) mask |= 1 << +i;
-    const body = { id: v.id, name: f.name.value, description: f.description.value, enabled: f.enabled.checked, cats: f.cats.value(), sexRule: f.sexRule.value, lineage: f.lineage.value, startMinutes: mins, dayMask: mask, note: f.note.value };
+    const body = { id: v.id, name: f.name.value, description: f.description.value, enabled: f.enabled.checked, cats: f.cats.value(), sexRule: f.sexRule.value, lineage: f.lineage.value, startMinutes: mins, intervalMin: +f.intervalMin.value, offsetMin: +f.offsetMin.value, dayMask: mask, note: f.note.value };
     for (const k of Object.keys(nums)) body[k] = +f[k].value;
     if (f.zone.value !== '') body.zoneOffsetMin = +f.zone.value;
     if (!body.cats.length) return toast('出せる馬の種類を1つ以上選んでください', true);
@@ -143,7 +144,9 @@ function venueEditor(d, id) {
     h('div', { class: 'row' }, tfield('会場の名前', f.name), tfield('説明', f.description), tfield('開催する', f.enabled)),
     h('h3', {}, 'どんな馬のセールか'), tfield('出せる馬の種類', f.cats),
     h('div', { class: 'row' }, tfield('年齢の下限', f.minAge), tfield('年齢の上限', f.maxAge), tfield('最低勝利数', f.minWins), tfield('最大勝利数', f.maxWins), tfield('G1勝利の最低数', f.minG1), tfield('性別', f.sexRule), tfield('系統', f.lineage)),
-    h('h3', {}, '開催の予定'), tfield('開催する曜日', f.days), tfield('開始時刻(カンマ区切りで複数可)', f.times),
+    h('h3', {}, '開催の予定'),
+    h('div', { class: 'row' }, tfield('間隔(分)', f.intervalMin, '営業時間のなかで、この分ごとに開きます(例: 180=3時間ごと)。止まっているあいだは数えません。0なら、下の「曜日・開始時刻」で開きます'), tfield('最初の開始(分)', f.offsetMin, '営業時間の数え始めから何分後に最初を開くか(会場ごとにずらすと、重なりません)')),
+    h('p', { class: 'hint' }, '▼ 間隔が0のときだけ使います(指定した時刻に開く)'), tfield('開催する曜日', f.days), tfield('開始時刻(カンマ区切りで複数可)', f.times),
     h('div', { class: 'row' }, tfield('受付時間(分)', f.listingMin, '開始のこの分数前から出品を受け付ける'), tfield('最大出品頭数', f.maxLots, '多すぎる分は最低価格の低い順に残す'), tfield('最低価格の下限(G)', f.minReserve), tfield('時刻の基準(UTCからの分、空=サーバー)', f.zone, '日本時間は 540')),
     tfield('メモ', f.note),
     h('div', { class: 'bar' }, h('button', { class: 'primary', onclick: save }, '保存'),
@@ -191,6 +194,7 @@ async function renderTradeSet() {
   const groups = {}; for (const it of d.items) (groups[it.group] = groups[it.group] || []).push(it);
   const inputs = {};
   const wrap = h('div', {});
+  try { const od = await api('GET', 'ops'); wrap.append(presetsCard(od.presets, () => go('tradeset'))); } catch (e) { /* プリセットが出せなくても設定は変えられる */ }
   wrap.append(h('div', { class: 'card' }, h('h2', {}, '取引の設定'), h('p', { class: 'hint' }, 'CPU馬主・セール・売買サイト・値付けの細かい数値です。保存するとすぐ反映されます。薄い文字は初期値です。'),
     h('div', { class: 'bar', style: 'margin:0' }, h('button', { class: 'primary', onclick: async () => {
       const values = {}; for (const [k, i] of Object.entries(inputs)) if (i.value !== '' && +i.value !== +i.dataset.cur) values[k] = +i.value;
@@ -465,24 +469,25 @@ async function renderDummies() {
   const editor = async id => {
     const e = id ? await api('GET', 'dummies/' + encodeURIComponent(id)) : { cls: dmCls, name: '', style: 'SENKO', temper: 'NORMAL', stats: { speed: 400, stamina: 400, power: 400, wit: 400, flex: 400 }, apt: {}, skills: [] };
     const nm = h('input', { type: 'text', value: e.name, maxlength: 30 });
+    const nk = h('input', { type: 'text', value: e.nickname || '', maxlength: 20, placeholder: '(地下のダミー馬は専用の異名)' });
     const st = h('select', {}, ...Object.entries(DM_STYLE).map(([k, v]) => h('option', { value: k, selected: k === e.style }, v)));
     const tp = h('select', {}, ...Object.entries(DM_TEMPER).map(([k, v]) => h('option', { value: k, selected: k === e.temper }, v)));
     const nums = {}; const names = { speed: 'スピード', stamina: 'スタミナ', power: 'パワー', wit: '賢さ', flex: '柔軟' };
     for (const k of Object.keys(names)) nums[k] = tnum(e.stats[k], 1, 1200, 1);
     form.replaceChildren(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, id ? `編集: ${e.name}` : `${d.classes[dmCls].label}クラスのダミー馬を1頭つくる`),
-      h('div', { class: 'row' }, tfield('名前', nm), tfield('脚質', st), tfield('気性', tp), ...Object.keys(names).map(k => tfield(names[k], nums[k]))),
+      h('div', { class: 'row' }, tfield('名前', nm), tfield('異名', nk), tfield('脚質', st), tfield('気性', tp), ...Object.keys(names).map(k => tfield(names[k], nums[k]))),
       h('div', { class: 'hint' }, '適性・スキルは、いまの値のまま残ります(新しく作る場合は標準的な値)。'),
       h('div', { class: 'bar' }, h('button', { class: 'primary', onclick: async () => {
         const stats = {}; for (const k of Object.keys(names)) stats[k] = +nums[k].value;
-        const horse = Object.assign({}, e, { name: nm.value.trim(), style: st.value, temper: tp.value, stats, cls: e.cls || dmCls });
+        const horse = Object.assign({}, e, { name: nm.value.trim(), nickname: nk.value.trim(), style: st.value, temper: tp.value, stats, cls: e.cls || dmCls });
         if (!id) delete horse.id;
         const r = await call(() => api('POST', 'dummies/save', { horse }), null); if (r) { toast('保存しました'); go('dummies'); } } }, '保存'),
         h('button', { onclick: () => form.replaceChildren() }, '閉じる'))));
     form.scrollIntoView({ behavior: 'smooth' });
   };
   wrap.append(h('div', { class: 'card' }, h('div', { class: 'bar' }, h('h3', { style: 'margin:0' }, `${d.classes[dmCls].label}クラスのダミー馬(${d.items.length}体)`), h('button', { onclick: () => editor(null) }, '1頭つくる')),
-    d.items.length ? h('table', {}, h('tr', {}, ['名前', '能力平均', 'スピ', 'スタ', 'パワ', '賢さ', '柔軟', '脚質', '気性', 'スキル', ''].map(x => h('th', {}, x))),
-      ...d.items.map(m => h('tr', {}, h('td', {}, m.name), h('td', {}, Math.round(m.total / 5)), h('td', {}, m.stats.speed), h('td', {}, m.stats.stamina), h('td', {}, m.stats.power), h('td', {}, m.stats.wit), h('td', {}, m.stats.flex),
+    d.items.length ? h('table', {}, h('tr', {}, ['名前', '異名', '能力平均', 'スピ', 'スタ', 'パワ', '賢さ', '柔軟', '脚質', '気性', 'スキル', ''].map(x => h('th', {}, x))),
+      ...d.items.map(m => h('tr', {}, h('td', {}, m.name), h('td', {}, m.nickname || ''), h('td', {}, Math.round(m.total / 5)), h('td', {}, m.stats.speed), h('td', {}, m.stats.stamina), h('td', {}, m.stats.power), h('td', {}, m.stats.wit), h('td', {}, m.stats.flex),
         h('td', {}, DM_STYLE[m.style] || m.style), h('td', {}, DM_TEMPER[m.temper] || m.temper), h('td', {}, m.skills),
         h('td', {}, h('button', { onclick: () => editor(m.id) }, '編集'),
           h('button', { class: 'danger', onclick: async () => { if (await call(() => api('POST', 'dummies/delete', { id: m.id }), '消しました')) go('dummies'); } }, '消す')))))

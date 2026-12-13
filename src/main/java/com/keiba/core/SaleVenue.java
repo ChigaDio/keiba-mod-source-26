@@ -28,6 +28,9 @@ public final class SaleVenue {
 
     // ---- スケジュール
     public List<Integer> startMinutes = new ArrayList<>(List.of(21 * 60));  // 開始時刻(その日の何分目か)
+    /** 0=「開始時刻」(startMinutes と曜日)で開く。1以上=営業時間の中で、この分数ごとに開く(offsetMin を起点)。止まっているあいだは数えない */
+    public int intervalMin = 0;
+    public int offsetMin = 0;                           // 間隔で開くとき、最初の開始(世界時計の0分からの分)
     public int dayMask = 0x7F;                          // bit0=月 … bit6=日
     public int listingMin = 120;                        // 受付期間(開始の何分前から出品を受けるか)
     public int zoneOffsetMin = Integer.MIN_VALUE;       // 時刻の基準(MIN_VALUE=全体設定 cpu.zoneOffsetMin)
@@ -61,8 +64,7 @@ public final class SaleVenue {
         if (!lineage.isEmpty() && !(h.lineage != null && h.lineage.contains(lineage)) && !h.sireName.contains(lineage)) return "「" + lineage + "」系統の馬が対象です";
         if (!h.saleRef.isEmpty()) return "ほかのセール・売買サイトに出品中です";
         if (h.location != Location.FARM) return "牧場にいません";
-        if (!h.registeredRaceId.isEmpty()) return "レースに登録中です";
-        return null;
+        return null;   // レースの登録は、出品するとき(受付中なら)自動で取り消す。出走が決まっている馬は Sales.list が断る
     }
 
     public String catsLabel() {
@@ -91,6 +93,7 @@ public final class SaleVenue {
 
     /** now 以降で最初の開始時刻(ミリ秒)。開催が無い設定なら -1。 */
     public long nextStart(long nowMs) {
+        if (intervalMin > 0) return Ops.nextEvery(nowMs, intervalMin * 60_000L, offsetMin * 60_000L, zone() * 60_000L);
         if (startMinutes.isEmpty() || dayMask == 0) return -1;
         ZonedDateTime n = local(nowMs);
         LocalDate d0 = n.toLocalDate();
@@ -109,6 +112,7 @@ public final class SaleVenue {
     }
 
     public String scheduleText() {
+        if (intervalMin > 0) return "営業中 " + (intervalMin % 60 == 0 ? (intervalMin / 60) + "時間" : intervalMin + "分") + "ごと(受付は開始の" + listingMin + "分前から)";
         String[] dn = {"月", "火", "水", "木", "金", "土", "日"};
         StringBuilder d = new StringBuilder();
         if (dayMask == 0x7F) d.append("毎日"); else for (int i = 0; i < 7; i++) if ((dayMask & (1 << i)) != 0) d.append(dn[i]);
@@ -126,7 +130,7 @@ public final class SaleVenue {
         return Json.map("id", id, "name", name, "description", description, "enabled", enabled, "cats", cl,
                 "minAge", minAge, "maxAge", maxAge, "minWins", minWins, "maxWins", maxWins, "minG1", minG1, "sexRule", sexRule,
                 "minReserve", minReserve, "maxLots", maxLots, "lineage", lineage,
-                "startMinutes", sm, "dayMask", dayMask, "listingMin", listingMin, "zoneOffsetMin", zoneOffsetMin == Integer.MIN_VALUE ? "" : (Object) zoneOffsetMin,
+                "startMinutes", sm, "intervalMin", intervalMin, "offsetMin", offsetMin, "dayMask", dayMask, "listingMin", listingMin, "zoneOffsetMin", zoneOffsetMin == Integer.MIN_VALUE ? "" : (Object) zoneOffsetMin,
                 "dim", dim, "x", x, "y", y, "z", z, "facing", facing, "built", built, "note", note);
     }
 
@@ -141,6 +145,7 @@ public final class SaleVenue {
         List<Integer> sm = new ArrayList<>();
         for (Object o : Json.list(m, "startMinutes")) if (o instanceof Number n) { int k = n.intValue(); if (k >= 0 && k < 1440) sm.add(k); }
         if (m.containsKey("startMinutes")) v.startMinutes = sm;
+        v.intervalMin = Math.max(0, Math.min(10080, Json.i(m, "intervalMin", 0))); v.offsetMin = Math.max(0, Math.min(10080, Json.i(m, "offsetMin", 0)));
         v.dayMask = Json.i(m, "dayMask", 0x7F) & 0x7F; v.listingMin = Math.max(1, Json.i(m, "listingMin", 120));
         Object z = m.get("zoneOffsetMin");
         v.zoneOffsetMin = z instanceof Number n ? n.intValue() : Integer.MIN_VALUE;

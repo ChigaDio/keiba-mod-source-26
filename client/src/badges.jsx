@@ -107,9 +107,13 @@ export function Profile({ name }) {
     <div className="stack badges">
       <header className="race-head"><h1>{data.name}</h1><p className="note">{data.bio || '競馬を楽しんでいます'}</p>
         <div className="wallet"><div><small>獲得バッジ</small><b className="mono">{data.earned} / {data.total}</b></div>
-          <div><small>馬券</small><b className="mono">{data.stats.bets}枚</b></div>
-          <div><small>的中率</small><b className="mono">{data.stats.hitRate}%</b></div>
-          <div><small>観戦</small><b className="mono">{data.stats.watch}レース</b></div></div></header>
+          {data.kind === 'owner' ? <>
+            <div><small>出走</small><b className="mono">{data.stats.entries}回</b></div>
+            <div><small>調教</small><b className="mono">{data.stats.trains}回</b></div>
+            <div><small>クエスト</small><b className="mono">{data.stats.questDone}個</b></div></> : <>
+            <div><small>馬券</small><b className="mono">{data.stats.bets}枚</b></div>
+            <div><small>的中率</small><b className="mono">{data.stats.hitRate}%</b></div>
+            <div><small>観戦</small><b className="mono">{data.stats.watch}レース</b></div></>}</div></header>
       <h2 className="sec">いちおしバッジ</h2>
       <ul className="bd-grid">{data.pins.map(b => <Tile key={b.id} b={b} />)}</ul>
       <img className="card-img" src={cardUrl(data.name)} alt={data.name + 'のプロフィールカード'} width="600" height="315" />

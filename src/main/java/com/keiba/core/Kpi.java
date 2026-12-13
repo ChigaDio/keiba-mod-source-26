@@ -42,6 +42,32 @@ public final class Kpi {
             {"ranch_build", "牧場の建設"}, {"ranch_upgrade", "牧場のレベルアップ"}, {"ranch_move", "牧場の引っ越し"}, {"admin", "管理操作"}, {"sale_list", "セールに出品"}, {"sale_bid", "セール入札"}, {"sale_sold", "セール落札"}, {"market_list", "売買サイトに出品"}, {"market_sold", "売買サイトで成立"}, {"cpu_breed", "CPU馬主の種付け"}
         };
         for (String[] x : t) TYPES.put(x[0], x[1]);
+        String[][] more = {
+            {"viewer_income", "視聴者の定期収入"}, {"viewer_register", "視聴者の新規登録"}, {"quest", "クエスト達成"}, {"letter_claim", "ファンレターの受け取り"},
+            {"invoice_send", "請求書を送る"}, {"invoice_paid", "請求書の支払い"}, {"world_event", "世界イベント開催"}, {"world_host", "闇開催人で侵略を開催"},
+            {"ug_event", "地下のイベント"}, {"ug_bribe", "地下: 手を回す"}, {"ug_tip", "地下: 情報を買う"}, {"ug_fine", "地下: 罰金"},
+            {"black_passport", "裏パスポート"}, {"black_rank", "闇市のランク"}, {"black_buy", "闇市で購入"}, {"black_use", "闇市のアイテム使用"}, {"black_sabotage", "妨害アイテム"},
+            {"syn_open", "シンジケート募集"}, {"syn_buy", "シンジケート出資"}, {"syn_trade", "シンジケート売買"}, {"farm_nego", "牧場主との交渉"}, {"tip", "勝負師の予想を買う"},
+            {"custom_create", "カスタムレース作成"}, {"debut", "競走馬デビュー"}, {"silks", "勝負服の変更"}, {"admin_setting", "管理: 設定変更"}, {"admin_skip", "管理: レース進行"},
+            {"admin_open", "管理: 画面を開く"}, {"admin_money", "管理: お金の操作"},
+            {"babel_right", "バベル: 住人の権利書"}, {"babel_room", "バベル: 部屋を借りる"}, {"babel_release", "バベル: 部屋を手放す"}, {"casino_chip_buy", "カジノ: チップを買う"}, {"casino_chip_sell", "カジノ: チップを戻す"},
+            {"casino_big", "カジノ: 大当たり"}, {"casino_prize", "カジノ: 景品交換"}, {"casino_passport", "カジノ: パスポート"}
+        };
+        for (String[] x : more) TYPES.putIfAbsent(x[0], x[1]);
+    }
+
+    /**
+     * お金の流れの分類(おおよそ)。IN=ゲームの外から入るお金(賞金・報酬・両替など)、OUT=ゲームの外へ出るお金(エサ・施設・手数料など)、
+     * MOVE=人と人のあいだで動くお金(売買・種付け料・請求書)、REF=金額ではない数や、重ねて数えてしまう参考値。
+     * 馬券は「購入(OUT)」と「払戻(IN)」を別々に数えます(差が、馬券で動いたお金の純増減)。
+     */
+    public static final Map<String, String> MONEY_KIND = new LinkedHashMap<>();
+    static {
+        for (String k : new String[]{"payout", "quest", "exchange", "viewer_income", "babel_release", "casino_chip_sell"}) MONEY_KIND.put(k, "IN");
+        for (String k : new String[]{"bet", "race_enter", "buy_feed", "upgrade", "ranch_upgrade", "ranch_move", "rename", "ug_bribe", "ug_tip", "ug_fine", "black_passport", "black_rank",
+                "black_buy", "tip", "custom_create", "world_host", "babel_right", "babel_room", "casino_chip_buy"}) MONEY_KIND.put(k, "OUT");
+        for (String k : new String[]{"sale_sold", "market_sold", "cpu_breed", "invoice_paid", "syn_open", "syn_buy", "syn_trade", "farm_nego", "sale_bid", "sale_list", "market_list", "breed", "stud_set"})
+            MONEY_KIND.put(k, "MOVE");
     }
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyyMMdd");
@@ -56,15 +82,21 @@ public final class Kpi {
     private String segKey = null; // 書き込み中のセグメント
     private List<Object> segEvents = new ArrayList<>();
     private int errors = 0;
+    private long lastSample = 0;
 
     public Kpi(Store store) { this.store = store; }
 
     // ------------------------------------------------------------------ 記録
 
-    public static String dayOf(long ms) { return LocalDate.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault()).format(DAY); }
+    public static String dayOf(long ms) { return Ops.active() ? Ops.dayDate(ms).format(DAY) : LocalDate.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault()).format(DAY); }   // 営業時間を使っているときは「営業日」
 
     /** 行動を記録する。amount は金額(G)や秒数など、無ければ 0。detail は短い説明。source は web / mc / sys。 */
+    /** 行動を記録するたびに呼ばれる(バッジ・クエストの数え上げ用)。KPIの記録が止まっていても呼ぶ。 */
+    public java.util.function.Consumer<Object[]> listener;
+
     public void log(String type, String uuid, String name, String horseId, long amount, String detail, String source, long now) {
+        java.util.function.Consumer<Object[]> ls = listener;
+        if (ls != null) { try { ls.accept(new Object[]{type, uuid, amount, now, detail}); } catch (RuntimeException ex) { /* 数え上げの失敗で本体を止めない */ } }
         if (!enabled) return;
         try {
             synchronized (this) {
@@ -108,6 +140,39 @@ public final class Kpi {
         return d;
     }
 
+    /** map[key] を、長さ n の数のリスト(無ければ0で作る)として返す。 */
+    @SuppressWarnings("unchecked")
+    static List<Object> longs(Map<String, Object> m, String key, int n) {
+        Object o = m.get(key);
+        List<Object> l = o instanceof List ? (List<Object>) o : new ArrayList<>();
+        while (l.size() < n) l.add(0L);
+        m.put(key, l);
+        return l;
+    }
+    private static void addAt(List<Object> l, int i, long by) { l.set(i, ((Number) l.get(i)).longValue() + by); }
+
+    /**
+     * いまの同時接続数を記録する(30秒に1回まで)。ピーク・平均・時間帯ごとの平均を出すため。
+     * players=ゲームに入っている人数、viewers=Webに来ている人数(分かれば。無ければ0)。
+     */
+    @SuppressWarnings("unchecked")
+    public synchronized void sampleOnline(long now, int players, int viewers) {
+        if (!enabled || now - lastSample < 30_000L) return;
+        lastSample = now;
+        try {
+            String day = dayOf(now);
+            Map<String, Object> d = dayDoc(day);
+            dirtyDayKeys.add(day);
+            Map<String, Object> on = (Map<String, Object>) d.get("on");
+            if (on == null) { on = Json.map("n", 0L, "sum", 0L, "peak", 0L, "peakAt", 0L, "vsum", 0L, "vpeak", 0L); d.put("on", on); }
+            on.put("n", Json.l(on, "n", 0) + 1); on.put("sum", Json.l(on, "sum", 0) + players); on.put("vsum", Json.l(on, "vsum", 0) + viewers);
+            if (players > Json.l(on, "peak", 0)) { on.put("peak", (long) players); on.put("peakAt", now); }
+            if (viewers > Json.l(on, "vpeak", 0)) on.put("vpeak", (long) viewers);
+            int hr = Ops.hourLocal(now);
+            addAt(longs(d, "onh", 24), hr, players); addAt(longs(d, "onn", 24), hr, 1);
+        } catch (RuntimeException ex) { errors++; }
+    }
+
     private Map<String, Object> userDoc(String uuid, String name, long now) {
         Map<String, Object> u = dirtyUsers.get(uuid);
         if (u != null) return u;
@@ -132,6 +197,11 @@ public final class Kpi {
         dirtyDayKeys.add(day);
         inc(d, "counts", ty, 1);
         if (amount != 0 && !ty.equals("leave")) inc(d, "sums", ty, amount);
+        if (!ty.equals("web_view") && !ty.equals("leave") && !ty.equals("race_finish") && !ty.equals("login_fail")) {
+            addAt(longs(d, "hours", 24), Ops.hourLocal(now), 1);                       // 時間帯ごとの行動数
+            if (!Ops.isOpen(now)) d.put("off", Json.l(d, "off", 0) + 1);                // 営業時間外の行動(Webなど)
+        }
+        if (ty.equals("leave") && amount > 0) d.put("playMs", Json.l(d, "playMs", 0) + amount);
         if (u != null) {
             List<Object> users = (List<Object>) d.get("users");
             if (users.size() < 5000 && !users.contains(u)) users.add(u);
@@ -140,7 +210,13 @@ public final class Kpi {
             if (fresh) d.put("newUsers", Json.l(d, "newUsers", 0) + 1);
             if (e.get("n") != null) ud.put("name", e.get("n"));
             ud.put("lastSeen", now);
-            if (!day.equals(Json.str(ud, "lastDay", ""))) { ud.put("lastDay", day); ud.put("days", Json.l(ud, "days", 0) + 1); }
+            if (!day.equals(Json.str(ud, "lastDay", ""))) {
+                ud.put("lastDay", day); ud.put("days", Json.l(ud, "days", 0) + 1);
+                Object ao = ud.get("actDays"); List<Object> ad = ao instanceof List ? (List<Object>) ao : new ArrayList<>();   // 定着率(リテンション)用: 来た日の一覧
+                if (ad.size() < 200) ad.add(day);
+                ud.put("actDays", ad);
+                if (Json.str(ud, "firstDay", "").isEmpty()) ud.put("firstDay", day);
+            }
             inc(ud, "counts", ty, 1);
             if (amount != 0 && !ty.equals("leave")) inc(ud, "sums", ty, amount);
             if (ty.equals("join")) ud.put("sessions", Json.l(ud, "sessions", 0) + 1);
@@ -268,8 +344,45 @@ public final class Kpi {
                     "field", field, "order", order, "payouts", payouts, "betting", Json.map("tickets", (long) count, "bet", totalBet, "payout", totalPay, "bettors", new ArrayList<Object>(bettors), "byType", byType),
                     "commentary", log, "events", events);
             saveRace(inst.id, summary, detail);
+            try { aggregateRace(p, def, totalBet, totalPay, byType, closeMs); } catch (RuntimeException ex) { errors++; }
             log("race_finish", "", "", inst.id, totalBet, def.name + " 勝ち馬:" + winner + " " + n + "頭" + (auto ? "(自動)" : ""), "sys", closeMs);
         } catch (RuntimeException ex) { errors++; }
+    }
+
+    /** 日ごとの「レース分析」用の集計(グレード別・馬券の種類別)。rc[grade] = RC_FIELDS の順の数。 */
+    public static final String[] RC_FIELDS = {"races", "favWon", "rough", "bet", "payout", "field", "userHorses", "userWins", "invRaces", "invWins", "winOdds10", "favOdds10", "bettable"};
+
+    @SuppressWarnings("unchecked")
+    private synchronized void aggregateRace(RaceFactory.Prepared p, RaceDef def, long bet, long pay, Map<String, Object> byType, long now) {
+        String day = dayOf(now);
+        Map<String, Object> d = dayDoc(day);
+        dirtyDayKeys.add(day);
+        Map<String, Object> rc = (Map<String, Object>) d.get("rc");
+        if (rc == null) { rc = new LinkedHashMap<>(); d.put("rc", rc); }
+        List<Object> g = (List<Object>) rc.get(def.grade.name());
+        if (g == null) { g = new ArrayList<>(); rc.put(def.grade.name(), g); }
+        longs(rc, def.grade.name(), RC_FIELDS.length);
+        g = (List<Object>) rc.get(def.grade.name());
+        double[] odds = p.pool == null ? new double[0] : p.pool.winOdds();
+        int fav = -1; double fo = Double.MAX_VALUE;
+        for (int i = 0; i < odds.length; i++) if (odds[i] > 0 && odds[i] < fo) { fo = odds[i]; fav = i; }
+        int win = p.result.order[0];
+        Entrant we = win < p.field.size() ? p.field.get(win) : null;
+        boolean invWin = we != null && we.invader;
+        double wo = win < odds.length ? odds[win] : 0;
+        int users = 0, inv = 0;
+        for (Entrant e : p.field) { if (e.invader) inv++; else if (e.player) users++; }
+        addAt(g, 0, 1); addAt(g, 1, fav >= 0 && win == fav ? 1 : 0); addAt(g, 2, wo >= 10 ? 1 : 0); addAt(g, 3, bet); addAt(g, 4, pay);
+        addAt(g, 5, p.field.size()); addAt(g, 6, users); addAt(g, 7, we != null && !invWin && we.player ? 1 : 0); addAt(g, 8, inv > 0 ? 1 : 0); addAt(g, 9, invWin ? 1 : 0);
+        addAt(g, 10, wo > 0 && wo < 1e6 ? Math.round(wo * 10) : 0); addAt(g, 11, fav >= 0 ? Math.round(fo * 10) : 0); addAt(g, 12, fav >= 0 ? 1 : 0);
+        Map<String, Object> bt = (Map<String, Object>) d.get("bt");
+        if (bt == null) { bt = new LinkedHashMap<>(); d.put("bt", bt); }
+        for (Map.Entry<String, Object> en : byType.entrySet()) {
+            Map<String, Object> src = Json.obj0(en.getValue());
+            List<Object> t = (List<Object>) bt.get(en.getKey());
+            if (t == null) { t = new ArrayList<>(List.of(0L, 0L, 0L)); bt.put(en.getKey(), t); }
+            addAt(t, 0, Json.l(src, "count", 0)); addAt(t, 1, Json.l(src, "bet", 0)); addAt(t, 2, Json.l(src, "payout", 0));
+        }
     }
 
     // ------------------------------------------------------------------ 読み出し(管理画面)

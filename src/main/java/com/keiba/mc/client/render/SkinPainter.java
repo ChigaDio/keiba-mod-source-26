@@ -14,7 +14,8 @@ public final class SkinPainter {
     private SkinPainter() {}
 
     public static final int W = 64, H = 64;
-    public static final int GROOM = 0, TRAINER = 1, JOCKEY = 2, ATTENDANT = 3, RECEPTION = 4, CLERK = 5, STABLEHAND = 6, SPECTATOR = 7, EXCHANGER = 8, TIPSTER = 9;
+    public static final int GROOM = 0, TRAINER = 1, JOCKEY = 2, ATTENDANT = 3, RECEPTION = 4, CLERK = 5, STABLEHAND = 6, SPECTATOR = 7, EXCHANGER = 8, TIPSTER = 9,
+            POLICE = 10, INSPECTOR = 11, GANGSTER = 12, INFORMANT = 13, TYCOON = 14, BROKER = 15, ORGANIZER = 16;
 
     private static final int TOP = 0, BOTTOM = 1, NEGX = 2, FRONT = 3, POSX = 4, BACK = 5;
 
@@ -158,6 +159,58 @@ public final class SkinPainter {
                 if (f == FRONT && y == 3 && x >= 1 && x <= 6) return CoatPainter.scale(silks, .7f);
                 return 0;
             }
+            case POLICE: {                                  // 警官の制帽(紺+金の帽章+白い帯)
+                int cap = 0x15234A;
+                if (f == TOP) return cap;
+                if (sideRow && y <= 2) return y == 2 ? 0xEDEDED : cap;
+                if (f == FRONT && y == 3 && x >= 1 && x <= 6) return 0x0B1430;
+                if (f == FRONT && y == 1 && (x == 3 || x == 4)) return 0xE0B83A;
+                return 0;
+            }
+            case INSPECTOR: {                               // 灰色の中折れ帽+黒いバンド
+                int hat = 0x6E7480;
+                if (f == TOP) return hat;
+                if (sideRow && y <= 1) return hat;
+                if (sideRow && y == 2) return 0x1C1C22;
+                if (f == FRONT && y == 3 && x >= 0 && x <= 7) return 0x565B66;
+                return 0;
+            }
+            case GANGSTER: {                                // 黒いフェドーラ+赤いバンド
+                if (f == TOP) return 0x111114;
+                if (sideRow && y <= 1) return 0x111114;
+                if (sideRow && y == 2) return 0xA3151B;
+                if (f == FRONT && y == 3 && x >= 0 && x <= 7) return 0x0A0A0C;
+                return 0;
+            }
+            case INFORMANT: {                               // 深いフード(顔が影になる)
+                int hood = 0x4B3F34;
+                if (f == TOP) return hood;
+                if (sideRow && y <= 3) return hood;
+                if (f == FRONT && y >= 4 && y <= 5 && (x <= 0 || x >= 7)) return hood;
+                if (f == FRONT && y == 4 && x >= 1 && x <= 6) return 0x1A1612;
+                return 0;
+            }
+            case TYCOON: {                                  // シルクハット+金のバンド
+                if (f == TOP) return 0x0E0E12;
+                if (sideRow && y <= 1) return 0x0E0E12;
+                if (sideRow && y == 2) return 0xD8B040;
+                if (f == FRONT && y == 3 && x >= 0 && x <= 7) return 0x0E0E12;
+                return 0;
+            }
+            case ORGANIZER: {                               // 赤黒のシルクハット+金のリボン
+                if (f == TOP) return 0x1A0C10;
+                if (sideRow && y <= 1) return 0x1A0C10;
+                if (sideRow && y == 2) return 0xB3171F;
+                if (f == FRONT && y == 3 && x >= 0 && x <= 7) return 0x1A0C10;
+                return 0;
+            }
+            case BROKER: {                                  // 紫のターバン+宝石
+                int tb = 0x5B2A86;
+                if (f == TOP) return tb;
+                if (sideRow && y <= 2) return (y == 1 && f == FRONT && (x == 3 || x == 4)) ? 0xE8C94A : tb;
+                if (sideRow && y == 3) return CoatPainter.scale(tb, .7f);
+                return 0;
+            }
             default: {                                      // 係員の制帽
                 int cap = 0x1F2A44;
                 if (f == TOP) return cap;
@@ -234,6 +287,37 @@ public final class SkinPainter {
                 if ((f == FRONT || f == BACK) && y == 6) return 0xF2F2F2;
                 return silks;
             }
+            case POLICE: {                                  // 紺の制服+金ボタン+腰のベルト
+                int u = 0x1B2D5E;
+                if (f == FRONT) { if ((x == 3 || x == 4) && y <= 2) return 0xEDEDED; if ((x == 3 || x == 4) && y % 3 == 1) return 0xE0B83A; if (y == 8) return 0x111111; return u; }
+                if (f == BACK) return y == 8 ? 0x111111 : u;
+                return u;
+            }
+            case INSPECTOR: {                               // 灰色のスーツ+白シャツ+青いネクタイ
+                if (f == FRONT) { if ((x == 3 || x == 4) && y <= 1) return 0xF0F0F0; if ((x == 3 || x == 4)) return 0x2A4A8A; return 0x747A86; }
+                return 0x747A86;
+            }
+            case GANGSTER: {                                // 黒いスーツ+白シャツ+赤いネクタイ+縦縞
+                if (f == FRONT) { if ((x == 3 || x == 4) && y <= 1) return 0xF0F0F0; if (x == 3 || x == 4) return 0xB3141B; return (x % 3 == 0) ? 0x2A2A30 : 0x131316; }
+                return (x % 3 == 0) ? 0x2A2A30 : 0x131316;
+            }
+            case INFORMANT: {                               // 茶色のトレンチコート+立てた襟
+                if (f == FRONT) { if (y <= 1) return 0x6B5A48; if (x == 3 || x == 4) return 0x2E251C; return 0x5A4A39; }
+                return 0x5A4A39;
+            }
+            case TYCOON: {                                  // 燕尾服+金のベスト+蝶ネクタイ
+                if (f == FRONT) { if (y == 1 && x >= 2 && x <= 5) return 0xB3141B; if (x >= 2 && x <= 5) return 0xD8B040; return 0x0E0E12; }
+                return 0x0E0E12;
+            }
+            case ORGANIZER: {                               // 黒いコート+赤い裏地・金の飾り
+                if (f == FRONT) { if (x == 3 || x == 4) return 0xB3171F; if (y == 7) return 0xD8B040; return 0x1A0C10; }
+                return 0x1A0C10;
+            }
+            case BROKER: {                                  // 紫のローブ+金の飾り帯
+                if ((f == FRONT || f == BACK) && y == 7) return 0xD8B040;
+                if (f == FRONT && (x == 3 || x == 4)) return 0x3F1B63;
+                return 0x5B2A86;
+            }
             default: {                                      // 白シャツ+蛍光ベスト
                 int shirt = 0xEDEDED, vest = 0xC9D43A;
                 if (f == FRONT) {
@@ -266,6 +350,13 @@ public final class SkinPainter {
             case STABLEHAND: return y <= 4 ? 0xE2D4B0 : skin;
             case SPECTATOR: return y <= 4 ? silks : skin;
             case TIPSTER: return y <= 9 ? silks : skin;
+            case POLICE: return y <= 9 ? 0x1B2D5E : (y >= 10 ? 0xEDEDED : skin);
+            case INSPECTOR: return y <= 9 ? 0x747A86 : skin;
+            case GANGSTER: return y <= 9 ? 0x131316 : skin;
+            case INFORMANT: return y <= 10 ? 0x5A4A39 : skin;
+            case TYCOON: return y <= 9 ? 0x0E0E12 : (y == 10 ? 0xF0F0F0 : skin);
+            case ORGANIZER: return y <= 10 ? 0x1A0C10 : skin;
+            case BROKER: return y <= 10 ? 0x5B2A86 : skin;
             default:
                 return y <= 3 ? 0xEDEDED : skin;            // 半袖
         }
@@ -284,6 +375,13 @@ public final class SkinPainter {
             case STABLEHAND: return y >= 9 ? 0x3A2A1C : 0x6B5236;
             case SPECTATOR: return y >= 10 ? 0xEDEDED : 0x3A5A8C;
             case TIPSTER: return y >= 10 ? 0x1A1410 : 0x2B2F45;
+            case POLICE: return y >= 10 ? 0x0A0A0A : 0x14234A;
+            case INSPECTOR: return y >= 10 ? 0x1A1A1A : 0x4B505B;
+            case GANGSTER: return y >= 10 ? 0x0A0A0A : 0x1B1B20;
+            case INFORMANT: return y >= 10 ? 0x2A2118 : 0x4A3C2E;
+            case TYCOON: return y >= 10 ? 0x0A0A0A : 0x16161C;
+            case ORGANIZER: return y >= 10 ? 0x0A0A0A : 0x2A0F14;
+            case BROKER: return y >= 9 ? 0x2B1647 : 0x4A2272;
             default:
                 return y >= 10 ? 0x111111 : 0x23304F;
         }

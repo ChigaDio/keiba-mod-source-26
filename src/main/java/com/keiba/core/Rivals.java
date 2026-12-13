@@ -125,7 +125,7 @@ public final class Rivals {
             m.put("estRace", p.def.name);
             m.put("surface", p.def.surface.label); m.put("distance", p.def.distance); m.put("grade", p.def.grade.name());
             Ctx c = new Ctx();
-            c.grade = p.def.grade; c.surface = p.def.surface; c.dist = Enums.DistanceType.of(p.def.distance); c.weather = p.inst.weather;
+            c.grade = p.def.officialGrade(); c.surface = p.def.surface; c.dist = Enums.DistanceType.of(p.def.distance); c.weather = p.inst.weather;
             c.sameOwner = Json.b(m, "sameOwner", false); c.bothCpu = Json.b(m, "aCpu", false) && Json.b(m, "bCpu", false);
             c.aw = Json.i(m, "aw", 0); c.bw = Json.i(m, "bw", 0); c.top3 = Json.i(m, "top3", 0); c.photo = Json.i(m, "photo", 0); c.meets = meets;
             RivalTitles.In in = new RivalTitles.In();
@@ -133,7 +133,7 @@ public final class Rivals {
             in.styleA = (swap ? e2 : e1).style.label; in.styleB = (swap ? e1 : e2).style.label;
             in.sexA = ha.sex; in.sexB = hb.sex; in.venue = p.venue == null ? "" : p.venue.name;
             in.ownerA = ha.ownerName; in.ownerB = hb.ownerName; in.sameOwner = c.sameOwner; in.bothCpu = c.bothCpu;
-            in.grade = p.def.grade; in.surface = p.def.surface; in.dist = c.dist; in.weather = p.inst.weather;
+            in.grade = p.def.officialGrade(); in.surface = p.def.surface; in.dist = c.dist; in.weather = p.inst.weather;
             in.leader = c.aw > c.bw ? ha.name : c.bw > c.aw ? hb.name : ""; in.trailer = c.aw > c.bw ? hb.name : c.bw > c.aw ? ha.name : "";
             c.in = in;
             Title t = makeTitle(c, Rng.derive(key.hashCode() * 31L + now, 0x1177A1));

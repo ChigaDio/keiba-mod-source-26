@@ -84,6 +84,8 @@ public final class KeibaMod {
         KeibaServer k = KeibaServer.get();
         if (k != null && e.getEntity() instanceof ServerPlayer sp) {
             k.director().onLogout(sp);
+            if (k.babel() != null)
+                k.babel().leave(sp);
             k.logLeave(sp);
             if (k.stage() != null)
                 k.stage().onLogout(sp);
@@ -96,6 +98,11 @@ public final class KeibaMod {
         if (e.getLevel().isClientSide() || e.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND)
             return;
         KeibaServer k = KeibaServer.get();
+        if (k != null && k.babel() != null && e.getEntity() instanceof ServerPlayer bb && !bb.isShiftKeyDown() && k.babel().onRightClick(bb, e.getPos())) { // バベルの塔: エレベーター・カジノ台・部屋のドア
+            e.setCanceled(true);
+            e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+            return;
+        }
         if (k != null && k.black() != null && e.getEntity() instanceof ServerPlayer bp && k.black().doorInteract(bp, e.getPos())) { // 隠し扉(持っていない人には何も起きない)
             e.setCanceled(true);
             e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
@@ -113,6 +120,8 @@ public final class KeibaMod {
     public void onLogin(PlayerEvent.PlayerLoggedInEvent e) {
         KeibaServer k = KeibaServer.get();
         if (k != null && e.getEntity() instanceof ServerPlayer sp) {
+            if (k.kickIfClosed(sp))
+                return;   // 営業時間の外(管理人以外)
             k.ranch().onLogin(sp);
             k.logJoin(sp);
             if (k.abuse() != null)

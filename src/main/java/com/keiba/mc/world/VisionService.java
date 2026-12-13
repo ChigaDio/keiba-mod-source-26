@@ -62,7 +62,7 @@ public final class VisionService {
     private boolean nearPlayer(ServerLevel lv, Geo g) {
         for (ServerPlayer p : lv.players()) {
             double dx = p.getX() - g.x, dz = p.getZ() - g.z;
-            if (dx * dx + dz * dz < RANGE * RANGE) return true;
+            if (Math.abs(p.getY() - g.y) < 80 && dx * dx + dz * dz < RANGE * RANGE) return true;
         }
         return false;
     }
@@ -90,6 +90,11 @@ public final class VisionService {
         if (sig.equals(last.get(v.id)) && nowMs - lastAt.getOrDefault(v.id, 0L) < REFRESH_MS) return;
         last.put(v.id, sig); lastAt.put(v.id, nowMs);
         String dim = lv.dimension().identifier().toString();
+        try {
+            // 表示の置き場所のチャンクが読み込まれていないと、summon が黙って失敗する(地下競馬場で何も映らない原因になる)ので、先に読み込む
+            lv.getChunk((int) Math.floor(g.x) >> 4, (int) Math.floor(g.z) >> 4);
+        } catch (RuntimeException ignored) {
+        }
         for (VisionLayout.Slot s : VisionLayout.layout(b)) {
             double x = g.x + g.rx * s.off, z = g.z + g.rz * s.off, y = g.y + s.dy;
             run(VisionLayout.summon(dim, v.id, s.name, x, y, z, s.scale, s.align, g.yaw));

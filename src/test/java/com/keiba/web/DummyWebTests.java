@@ -39,7 +39,7 @@ public class DummyWebTests {
         base = "http://127.0.0.1:" + web.port();
 
         Map<String, Object> all = json(req("GET", "/api/dummies", null));
-        check(Json.list(all, "items").size() == 700 && Json.obj(all, "classes").size() == 7 && Json.b(all, "enabled", false), "全クラスの一覧(700体・7クラス)");
+        check(Json.list(all, "items").size() == 800 && Json.obj(all, "classes").size() == 8 && Json.b(all, "enabled", false), "全クラスの一覧(800体・8クラス=通常7+地下)");
         Map<String, Object> g1 = json(req("GET", "/api/dummies?cls=G1", null));
         check(Json.list(g1, "items").size() == 100 && Json.l(Json.obj(Json.obj(g1, "classes"), "G1"), "count", 0) == 100, "クラスで絞り込める");
         String firstId = Json.str((Map<String, Object>) Json.list(g1, "items").get(0), "id", "");
@@ -47,7 +47,7 @@ public class DummyWebTests {
         check(Json.str(one, "id", "").equals(firstId) && Json.obj(one, "stats") != null && Json.obj(one, "apt") != null, "1頭の詳細(能力・適性)");
         check(req("GET", "/api/dummies/nothing", null).statusCode() == 404, "いない馬は404");
 
-        check(Json.l(json(req("POST", "/api/dummies/add", "{\"cls\":\"G3\",\"count\":7}")), "added", 0) == 7 && data.dummies.size() == 707, "自動で7体追加");
+        check(Json.l(json(req("POST", "/api/dummies/add", "{\"cls\":\"G3\",\"count\":7}")), "added", 0) == 7 && data.dummies.size() == 807, "自動で7体追加");
         check(req("POST", "/api/dummies/add", "{\"count\":3}").statusCode() == 400, "クラス未指定は400");
         check(data.dummies.containsKey("d_g3_107"), "IDは番号の続き");
         long avgBefore = Json.l(Json.obj(Json.obj(json(req("GET", "/api/dummies", null)), "classes"), "G3"), "avg", 0);

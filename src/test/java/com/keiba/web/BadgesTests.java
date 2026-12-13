@@ -120,7 +120,9 @@ public class BadgesTests {
         // ---------- 視聴者以外は数えない
         b.onBet(tk("player-uuid", BetType.WIN, 100, 0, T0), false, T0);
         b.onSettled(List.of(tk("player-uuid", BetType.WIN, 100, 500, T0)), false, T0);
-        check(store.getMap(Badges.NS, "player-uuid") == null, "プレイヤーのIDには記録しない");
+        check(store.getMap(Badges.NS, "player-uuid") != null, "オーナー(プレイヤー)のIDにも記録する");
+        b.onBet(tk("cpu:abc", BetType.WIN, 100, 0, T0), false, T0);
+        check(store.getMap(Badges.NS, "cpu:abc") == null, "CPU馬主のIDには記録しない");
 
         // ---------- 観戦
         String w = Viewers.uuidFor("watcher");
@@ -150,6 +152,21 @@ public class BadgesTests {
         check(!has(b.mine(lg, jst0 + 6 * 86400_000L), "loginBest_7"), "あいたら連続は戻る");
         b.onBalance(lg, unit * 100, jst0 + 5 * 86400_000L);
         check(has(b.mine(lg, jst0 + 6 * 86400_000L), "balMax_100") && !has(b.mine(lg, jst0), "balMax_1000"), "残金のバッジ");
+
+        // ---------- 営業時間を使っているとき: 開店の直後=早起き、閉店のまぎわ=夜更かし(時刻の指定ではなく、営業時間の中での位置)
+        {
+            java.time.ZoneId jz = java.time.ZoneId.of("Asia/Tokyo");
+            java.util.function.BiFunction<Integer, Integer, Long> opsAt = (hh, mm) -> java.time.ZonedDateTime.of(2027, 1, 10, hh, mm, 0, 0, jz).toInstant().toEpochMilli();
+            Ops.epoch = jst0 - 30L * 86_400_000L;
+            String e1 = Viewers.uuidFor("opsEarly"), n1 = Viewers.uuidFor("opsNight"), m1 = Viewers.uuidFor("opsMid");
+            b.onLogin(e1, opsAt.apply(19, 10), unit);
+            b.onLogin(n1, opsAt.apply(25 - 24, 30) + 86_400_000L, unit);   // 翌日の1:30(閉店の30分前)
+            b.onLogin(m1, opsAt.apply(22, 0), unit);
+            check(has(b.mine(e1, opsAt.apply(20, 0)), "early_1") && !has(b.mine(e1, opsAt.apply(20, 0)), "night_1"), "営業時間: 開店の直後のログインは早起き");
+            check(has(b.mine(n1, opsAt.apply(20, 0) + 86_400_000L), "night_1"), "営業時間: 閉店のまぎわのログインは夜更かし");
+            check(!has(b.mine(m1, opsAt.apply(23, 0)), "early_1") && !has(b.mine(m1, opsAt.apply(23, 0)), "night_1"), "営業時間: まんなかは、どちらでもない");
+            Ops.reset();
+        }
 
         // ---------- 応援・株・一口・実況
         String c = Viewers.uuidFor("fan");

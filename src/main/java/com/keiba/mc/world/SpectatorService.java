@@ -46,6 +46,7 @@ public final class SpectatorService {
         Vec3 seat; // スタンドの席(一度決めたら動かさない)
         Vec3 padSpot; // パドックの周りの立ち位置(一度決めたら動かさない)
         boolean errLogged;
+        long trackCheckAt;
     }
 
     private static final class Crowd {
@@ -197,8 +198,8 @@ public final class SpectatorService {
         Vec3 g = VenueGeometry.spot(v, "goal");
         double r = KeibaConfig.SPECTATOR_RANGE.get();
         for (ServerPlayer p : lv.players())
-            if (p.position().distanceToSqr(g) < r * r)
-                return true;
+            if (Math.abs(p.getY() - g.y) < 60 && p.position().distanceToSqr(g) < r * r)
+                return true; // 高さも見る(地下競馬場の真上の地上では観客を出さない)
         return false;
     }
 
@@ -316,6 +317,15 @@ public final class SpectatorService {
                     s.phase = Phase.WATCH;
                     s.phaseAt = now;
                     s.nextCheer = now + 2000 + rnd.nextInt(6000);
+                }
+                // コースの上に立っている観客は、席(なければチケット売り場)へ戻す。1秒に1回だけ調べる
+                if (now - s.trackCheckAt > 1000L) {
+                    s.trackCheckAt = now;
+                    if (onTrack(lv, n)) {
+                        Vec3 back = s.seat != null && !isTrackBlock(lv.getBlockState(BlockPos.containing(s.seat).below())) ? s.seat : ticket;
+                        n.getNavigation().stop();
+                        n.teleportTo(back.x, back.y, back.z);
+                    }
                 }
                 switch (s.phase) {
                     case WALK_TO_TICKET:
@@ -477,14 +487,14 @@ public final class SpectatorService {
                 BlockPos feet = new BlockPos(bx, y, bz);
                 BlockState below = lv.getBlockState(feet.below());
                 if (lv.getBlockState(feet).isAir() && lv.getBlockState(feet.above()).isAir() && !below.isAir()
-                        && !below.is(ModBlocks.TRACK_TURF.get()) && !below.is(ModBlocks.TRACK_DIRT.get())) {
+                        && !isTrackBlock(below)) {
                     c.usedPad.add(key);
                     s.padSpot = new Vec3(bx + 0.5, y, bz + 0.5);
                     return s.padSpot;
                 }
             }
         }
-        s.padSpot = pad.add(ring, 0, 0);
+        s.padSpot = VenueGeometry.spot(v, "ticket");
         return s.padSpot;
     }
 
@@ -514,7 +524,7 @@ public final class SpectatorService {
                 rows = dim[1] - 1;
                 tall = dim[2] + 2;
             }
-            for (int attempt = 0; attempt < 30; attempt++) {
+            for (int attempt = 0; attempt < 90; attempt++) {
                 int back = 1 + rnd.nextInt(Math.max(1, rows - 1)); // 最上段からコース側へ何段下りるか
                 int side = rnd.nextInt(half * 2 + 1) - half;
                 int bx = (int) Math.floor(stand.x) + tx * back + lx * side,
@@ -523,12 +533,12 @@ public final class SpectatorService {
                 if (c.usedSeats.contains(key))
                     continue;
                 // 段の高さは場所ごとに違うので、上から探して「足元が固体・体の分が空気」の位置に立たせる
-                int top = (int) Math.floor(stand.y) + 2;
-                for (int y = top; y >= top - tall - 3; y--) {
+                int top = (int) Math.floor(stand.y) + 3;
+                for (int y = top; y >= top - tall - 6; y--) {
                     BlockPos feet = new BlockPos(bx, y, bz);
                     BlockState below = lv.getBlockState(feet.below());
                     if (lv.getBlockState(feet).isAir() && lv.getBlockState(feet.above()).isAir() && !below.isAir()
-                            && !below.is(ModBlocks.TRACK_TURF.get()) && !below.is(ModBlocks.TRACK_DIRT.get())) {
+                            && !isTrackBlock(below)) {
                         c.usedSeats.add(key);
                         s.seat = new Vec3(bx + 0.5, y, bz + 0.5);
                         return s.seat;
@@ -549,19 +559,35 @@ public final class SpectatorService {
         }
     }
 
-    /** ゴール前の柵ぎわ(ゴール地点の周り)で、コース面ではない場所を選ぶ。 */
+    /** ゴール前の柵ぎわで、コース面ではない場所を選ぶ。見つからなければスタンドの最上段(コースの上には絶対に置かない)。 */
     private Vec3 viewPoint(Venue v, ServerLevel lv) {
-        Vec3 g = VenueGeometry.spot(v, "goal");
-        for (int i = 0; i < 8; i++) {
-            double dx = (rnd.nextDouble() * 2 - 1) * 9, dz = (rnd.nextDouble() * 2 - 1) * 9;
-            BlockPos p = BlockPos.containing(g.x + dx, g.y, g.z + dz);
-            BlockState below = lv.getBlockState(p.below());
-            if (lv.getBlockState(p).isAir() && !below.isAir() && !below.is(ModBlocks.TRACK_TURF.get())
-                    && !below.is(ModBlocks.TRACK_DIRT.get()) && !lv.getBlockState(p.above()).isSolid()) {
-                return new Vec3(p.getX() + 0.5, p.getY(), p.getZ() + 0.5);
+        Vec3 g = VenueGeometry.spot(v, "goal"), st = VenueGeometry.spot(v, "stand");
+        for (int i = 0; i < 40; i++) {
+            double rad = 4 + (i / 8) * 4, ang = rnd.nextDouble() * Math.PI * 2;
+            double dx = Math.cos(ang) * rad, dz = Math.sin(ang) * rad;
+            for (int dy = 2; dy >= -3; dy--) {
+                BlockPos p = BlockPos.containing(g.x + dx, g.y + dy, g.z + dz);
+                BlockState below = lv.getBlockState(p.below());
+                if (lv.getBlockState(p).isAir() && lv.getBlockState(p.above()).isAir() && !below.isAir() && !below.is(net.minecraft.world.level.block.Blocks.LAVA)
+                        && !below.is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK) && !isTrackBlock(below) && below.isSolid())
+                    return new Vec3(p.getX() + 0.5, p.getY(), p.getZ() + 0.5);
             }
         }
-        return g;
+        return st != null ? st : VenueGeometry.spot(v, "ticket");
+    }
+
+    /** いまの足元がコース面(や溶岩)か。 */
+    private boolean onTrack(ServerLevel lv, Entity e) {
+        BlockState below = lv.getBlockState(e.blockPosition().below());
+        return isTrackBlock(below) || lv.getBlockState(e.blockPosition()).is(net.minecraft.world.level.block.Blocks.LAVA);
+    }
+
+    /** コース面のブロックか(地下競馬場のコースは、黒曜石と滑らかな玄武岩)。観客はここには立たせない。 */
+    private static boolean isTrackBlock(BlockState b) {
+        return b.is(ModBlocks.TRACK_TURF.get()) || b.is(ModBlocks.TRACK_DIRT.get())
+                || b.is(net.minecraft.world.level.block.Blocks.OBSIDIAN)
+                || b.is(net.minecraft.world.level.block.Blocks.SMOOTH_BASALT)
+                || b.is(net.minecraft.world.level.block.Blocks.LAVA);
     }
 
     private void lookAtTrack(KeibaNpcEntity n, Venue v) {

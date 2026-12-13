@@ -29,7 +29,7 @@ import java.util.*;
 public final class RaceDirector implements Scheduler.Hooks {
     private static final Logger LOG = LoggerFactory.getLogger("keiba");
     public static final String RIG_TAG = "keiba_rig";
-    private static final int[] CAM_ORDER = { 7, 1, 2, 3, 4, 5, -1 };
+    private static final int[] CAM_ORDER = { 8, 7, 1, 2, 3, 4, 5, -1 };
 
     private final KeibaServer ks;
     private final Map<String, Stage> stages = new HashMap<>();
@@ -58,6 +58,12 @@ public final class RaceDirector implements Scheduler.Hooks {
         com.keiba.mc.world.StartGateBuilder.Gate gate; // このレース用の発馬機
         com.keiba.mc.world.StartGateBuilder.Gate goal; // このレース用のゴールの目印
         State shown;
+        /** コース面の実際の高さと設計上の高さ(origin+1)の差。発馬機の位置で実測して、馬・騎手の高さに足す(地中に埋まらないように) */
+        double yOff;
+        boolean yOffSet;
+        /** 発馬機を建てたか / 馬の配置を試した回数(失敗した馬がいれば、あとで何度かやり直す) */
+        boolean gateBuilt;
+        int gateTries;
     }
 
     private static final class Watch {
@@ -81,7 +87,15 @@ public final class RaceDirector implements Scheduler.Hooks {
         float prevLeadYaw;
         double turnRate;
         long finishAt;
+        // ドラマカメラ(mode 8): いまのカット・始まった時刻・先頭の入れ替わり・追いつき具合(寄せ方)
+        int dShot = -1, dPrevLead = -1;
+        long dShotAt, dChangeAt, dPunchUntil;
+        double dK = 0.2;
     }
+
+    // ドラマカメラのカット
+    private static final int D_GATE = 0, D_BREAK = 1, D_DOLLY = 2, D_LOWFRONT = 3, D_HELI = 4, D_CORNER = 5, D_PUSH = 6, D_PUNCH = 7,
+            D_PHOTO = 8, D_GOAL = 9, D_WINNER = 10;
 
     // 実況カメラのカット
     private static final int S_GATE = 0, S_START = 1, S_PACK = 2, S_SIDE = 3, S_FRONT = 4, S_CORNER = 5, S_GOAL = 6,
@@ -164,6 +178,7 @@ public final class RaceDirector implements Scheduler.Hooks {
 
     /** 起動時: 残っているカメラ台を掃除し、進行中のレースを今の状態から再構築する。 */
     public void resume() {
+        releaseLeftoverChunks();
         try {
             for (ServerLevel lv : ks.server().getAllLevels())
                 for (Entity e : lv.getAllEntities())
@@ -203,6 +218,18 @@ public final class RaceDirector implements Scheduler.Hooks {
     // ------------------------------------------------------------------ 段階ごとの配置
 
     private void enter(Stage st, State s, State from) {
+        try {
+            if (s.ordinal() >= State.TRANSFER.ordinal() && s.ordinal() <= State.RETURN.ordinal()) {
+                keepChunks(st, 1);
+                for (Vec3 p : new Vec3[] { stableSpot(st, 0), paddockCenter(st) }) // 厩舎・パドックだけは、すぐ使うので今読み込む
+                    for (int dx = -1; dx <= 1; dx++)
+                        for (int dz = -1; dz <= 1; dz++)
+                            st.lv.getChunk(((int) Math.floor(p.x) >> 4) + dx, ((int) Math.floor(p.z) >> 4) + dz);
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("[keiba] enter chunks: {}", e.toString());
+        }
+        LOG.info("[keiba] レース進行 {} {} → {} (馬 {} 頭)", st.venue == null ? "?" : st.venue.name, st.prep == null ? "" : st.prep.def.name, s, st.horses.size());
         switch (s) {
             case PREP:
                 ensurePlayerHorses(st);
@@ -271,11 +298,22 @@ public final class RaceDirector implements Scheduler.Hooks {
         if (h == null)
             return null;
         RaceHorseEntity ent = ks.ranch().entityOf(h.id);
+        if (ent != null && ent.level() != st.lv) {
+            ent.discard(); // 別の世界に残っていた前のレースの馬は、作り直す
+            ent = null;
+        }
+        if (ent != null) {
+            ent.setRaceScript(false); // 前のレースの台本モードが残っていたら戻す
+            ent.setNoAi(false);
+        }
         if (ent == null) {
             Vec3 fp = farmPosOf(h, st.lv);
+            boolean noFarm = fp == null;
             if (fp == null)
                 fp = stableSpot(st, e.number);
             ent = ks.ranch().spawnEntity(st.lv, h, fp);
+            if (ent != null && noFarm)
+                markSpawned(ent); // 帰る牧場が無い馬は、進行から外れたら掃除される
         }
         return ent;
     }
@@ -290,7 +328,8 @@ public final class RaceDirector implements Scheduler.Hooks {
         Rng r = new Rng(e.id == null ? e.number : e.id.hashCode() * 31L + st.inst.seed);
         ent.setPos(pos.x, pos.y, pos.z);
         ent.applyCoat(Coat.random(r));
-        ent.setBodyScale(1.0F);
+        ent.setLook(e.look);   // 地下のダミー馬: 見た目(馬の翼・角・色柄、またはマイクラの敵モデルの染め直し)
+        ent.setBodyScale(com.keiba.core.VanillaLook.scale(e.look));
         ent.setAgeYears(4.0F);
         ent.setHorseName(e.name);
         st.lv.addFreshEntity(ent);
@@ -443,50 +482,136 @@ public final class RaceDirector implements Scheduler.Hooks {
                     h.setRaceScript(true);
             return;
         }
-        st.placedGate = true;
+        if (st.gateTries >= 20)
+            return;
+        st.gateTries++;
         RaceDef def = st.prep.def;
         int n = st.prep.field.size();
+        if (!st.gateBuilt) {
+            st.gateBuilt = true;
+            try {
+                // 発馬機: 距離・馬場でスタート位置が変わるので、レースごとにその場所へ建てる(発走で扉が開き、数秒後に消える)
+                st.gate = com.keiba.mc.world.StartGateBuilder.build(st.lv, st.venue, def, st.prep.field);
+            } catch (RuntimeException ex) {
+                LOG.warn("[keiba] start gate: " + ex, ex);
+            }
+        }
         try {
-            // 発馬機: 距離・馬場でスタート位置が変わるので、レースごとにその場所へ建てる(発走で扉が開き、数秒後に消える)
-            st.gate = com.keiba.mc.world.StartGateBuilder.build(st.lv, st.venue, def, st.prep.field);
-        } catch (RuntimeException ex) {
-            LOG.warn("[keiba] start gate: {}", ex.toString());
-        }
-        for (Entrant e : st.prep.field) {
-            RaceHorseEntity h = st.horses.get(e.number);
-            if (h == null) {
-                h = comEntity(st, e, stableSpot(st, e.number - 1));
-                if (h != null) {
-                    st.horses.put(e.number, h);
-                    decorate(h, e);
+            if (!st.yOffSet) {
+                st.yOffSet = true;
+                Vec3 g0 = VenueGeometry.gateStall(st.venue, def, Math.max(1, n / 2), n);
+                // 発馬機そのもの(屋根や仕切り)の上を「地面」と誤って測らないよう、発馬機より少し先のコース面で測る
+                com.keiba.core.CourseLayout cl = st.venue.course(def.surface);
+                double len = cl.loopLength(), u1 = (((cl.startU(def.distance) + 60.0) % len) + len) % len;
+                double[] ahead = VenueGeometry.trackPoint(st.venue, def.surface, u1, 3.0);
+                double off = groundOffset(st, new Vec3(ahead[0], ahead[1], ahead[2]));
+                if (Math.abs(off) > 2.5) {
+                    LOG.warn("[keiba] gate {} {} 高さの補正 {} は大きすぎるので使いません(0にします)", st.venue.name, def.name, off);
+                    off = 0.0;
                 }
+                st.yOff = off;
+                LOG.info("[keiba] gate {} {} 発馬位置=({}, {}, {}) 実測の高さ補正={} 頭数={}", st.venue.name, def.name,
+                        (int) g0.x, g0.y, (int) g0.z, st.yOff, n);
             }
-            if (h == null)
-                continue;
-            KeibaNpcEntity g = st.grooms.remove(e.number);
-            if (g != null) {
-                g.leadHorse(null);
-                g.discard();
-            }
-            h.setNoAi(true);
-            Vec3 gs = VenueGeometry.gateStall(st.venue, def, e.number, n);
-            double[] tp = VenueGeometry.trackPoint(st.venue, def.surface,
-                    st.venue.course(def.surface).startU(def.distance), 1.5);
-            h.setRaceScript(true);
-            h.setPos(gs.x, gs.y, gs.z);
-            h.setYRot((float) tp[3]);
-            h.yRotO = h.getYRot();
-            h.setYHeadRot(h.getYRot());
-            h.yBodyRot = h.getYRot();
-            KeibaNpcEntity j = st.jockeys.get(e.number);
-            if (j == null) {
-                j = spawnNpc(st, KeibaNpcEntity.Role.JOCKEY, gs, e.silks, e.jockeyName, e.silkCode());
-                if (j != null)
-                    st.jockeys.put(e.number, j);
-            }
-            if (j != null)
-                j.mountHorse(h);
+        } catch (RuntimeException ex) {
+            LOG.warn("[keiba] ground offset: " + ex, ex);
         }
+        int failed = 0;
+        for (Entrant e : st.prep.field) {
+            try {
+                if (!placeOneAtGate(st, def, n, e))
+                    failed++;
+            } catch (Throwable ex) {
+                failed++;
+                LOG.error("[keiba] gate 配置に失敗 {} 馬番{} (試行{}回目)", st.venue.name, e.number, st.gateTries, ex);
+            }
+        }
+        if (failed == 0) {
+            st.placedGate = true;
+            try {
+                RaceHorseEntity h1 = st.horses.get(st.prep.field.get(0).number);
+                LOG.info("[keiba] gate 配置完了 {} {} 頭数={} 例: 馬{}=({}, {}, {}) 世界={} / 発馬位置({}, {}, {})", st.venue.name, def.name, n,
+                        st.prep.field.get(0).number, h1 == null ? "-" : (int) h1.getX(), h1 == null ? "-" : (int) h1.getY(), h1 == null ? "-" : (int) h1.getZ(),
+                        h1 == null ? "-" : h1.level().dimension().identifier(), (int) VenueGeometry.gateStall(st.venue, def, 1, n).x,
+                        VenueGeometry.gateStall(st.venue, def, 1, n).y, (int) VenueGeometry.gateStall(st.venue, def, 1, n).z);
+            } catch (RuntimeException ex) {
+                LOG.warn("[keiba] gate 配置ログ: {}", ex.toString());
+            }
+        } else {
+            LOG.warn("[keiba] gate {} {}: {}頭を配置できませんでした(試行{}回目。あとで自動でやり直します)", st.venue.name, def.name, failed,
+                    st.gateTries);
+        }
+    }
+
+    /** 1頭を発馬機の自分の枠へ入れ、騎手を乗せる。入れられたら true。 */
+    private boolean placeOneAtGate(Stage st, RaceDef def, int n, Entrant e) {
+        RaceHorseEntity h = st.horses.get(e.number);
+        if (h == null || h.isRemoved()) {
+            st.horses.remove(e.number);
+            h = comEntity(st, e, stableSpot(st, e.number - 1));
+            if (h != null) {
+                st.horses.put(e.number, h);
+                decorate(h, e);
+            }
+        }
+        if (h == null)
+            return false;
+        KeibaNpcEntity g = st.grooms.remove(e.number);
+        if (g != null) {
+            g.leadHorse(null);
+            g.discard();
+        }
+        h.setNoAi(true);
+        Vec3 gs = VenueGeometry.gateStall(st.venue, def, e.number, n);
+        gs = gs.add(0, st.yOff, 0);
+        double[] tp = VenueGeometry.trackPoint(st.venue, def.surface, st.venue.course(def.surface).startU(def.distance),
+                1.5);
+        h.setRaceScript(true);
+        h.setPos(gs.x, gs.y, gs.z);
+        h.setYRot((float) tp[3]);
+        h.yRotO = h.getYRot();
+        h.setYHeadRot(h.getYRot());
+        h.yBodyRot = h.getYRot();
+        if (h.level() != st.lv)
+            LOG.warn("[keiba] gate 馬{}は競馬場と別のディメンションにいます({} / {})", e.number, h.level().dimension(), st.lv.dimension());
+        KeibaNpcEntity j = st.jockeys.get(e.number);
+        if (j == null || j.isRemoved()) {
+            j = spawnNpc(st, KeibaNpcEntity.Role.JOCKEY, gs, e.silks, e.jockeyName, e.silkCode());
+            if (j != null)
+                st.jockeys.put(e.number, j);
+        }
+        if (j != null)
+            j.mountHorse(h);
+        return true;
+    }
+
+    /**
+     * 発馬機のあたりの、実際の足元の高さを調べる(設計上の高さとの差を返す)。
+     * 地下競馬場など、設計上の高さ(origin+1)と実際のコース面がずれていると、馬や騎手が地中に埋まって見えるため。見つからなければ 0。
+     */
+    private double groundOffset(Stage st, Vec3 at) {
+        net.minecraft.core.BlockPos.MutableBlockPos mp = new net.minecraft.core.BlockPos.MutableBlockPos();
+        int x = (int) Math.floor(at.x), z = (int) Math.floor(at.z), y0 = (int) Math.floor(at.y);
+        st.lv.getChunk(x >> 4, z >> 4);
+        for (int d = 0; d <= 6; d++) {
+            for (int sg = -1; sg <= 1; sg += 2) {
+                if (d == 0 && sg > 0)
+                    continue;
+                int y = y0 + sg * d;
+                mp.set(x, y - 1, z);
+                net.minecraft.world.level.block.state.BlockState below = st.lv.getBlockState(mp);
+                if (below.isAir() || !below.getFluidState().isEmpty() || below.canBeReplaced())
+                    continue;
+                mp.set(x, y, z);
+                if (!st.lv.getBlockState(mp).getCollisionShape(st.lv, mp).isEmpty())
+                    continue;
+                mp.set(x, y + 1, z);
+                if (!st.lv.getBlockState(mp).getCollisionShape(st.lv, mp).isEmpty())
+                    continue;
+                return y - at.y;
+            }
+        }
+        return 0.0;
     }
 
     private void stopHorses(Stage st) {
@@ -519,8 +644,12 @@ public final class RaceDirector implements Scheduler.Hooks {
             h.setNoAi(false);
             Horse hh = ks.data().horse(en.horseId);
             Vec3 home = hh == null ? null : farmPosOf(hh, st.lv);
-            if (home == null)
+            if (home == null) {
+                // 帰る牧場がまだ無い馬(CPU馬主の馬など)は、競馬場に置き去りにせず、モデルを消す(馬のデータは残る)
+                h.discard();
+                it.remove();
                 continue;
+            }
             KeibaNpcEntity g = spawnNpc(st, KeibaNpcEntity.Role.GROOM, h.position().add(1.5, 0, 0), 0, "厩務員");
             if (g == null)
                 continue;
@@ -541,6 +670,13 @@ public final class RaceDirector implements Scheduler.Hooks {
     private void cleanup(Stage st, boolean sendHome) {
         if (st == null)
             return;
+        if (st.inst != null) {
+            try {
+                releaseChunks(st.inst.id);
+            } catch (RuntimeException e) {
+                LOG.warn("[keiba] releaseChunks: {}", e.toString());
+            }
+        }
         for (Watch w : new ArrayList<>(watchers.values()))
             if (w.stage == st)
                 stopWatchFor(w);
@@ -573,7 +709,9 @@ public final class RaceDirector implements Scheduler.Hooks {
                 RaceInstance.Entry en = entryOf(st, me.getKey());
                 Horse hh = en == null ? null : ks.data().horse(en.horseId);
                 Vec3 home = hh == null ? null : farmPosOf(hh, st.lv);
-                if (home != null && h.position().distanceToSqr(home) > 9.0)
+                if (home == null)
+                    h.discard(); // 帰る牧場が無い馬のモデルは残さない
+                else if (h.position().distanceToSqr(home) > 9.0)
                     h.teleportTo(home.x, home.y, home.z);
             }
         }
@@ -599,7 +737,13 @@ public final class RaceDirector implements Scheduler.Hooks {
                         if (tickCount % 10 == 0)
                             tickPaddock(st);
                         break;
+                    case GATE:
+                        if (!st.placedGate && st.gateTries < 20 && tickCount % 20 == 0)
+                            placeGate(st); // 配置できなかった馬がいれば、やり直す
+                        break;
                     case RACING:
+                        if (!st.placedGate && st.gateTries < 20 && tickCount % 10 == 0)
+                            placeGate(st);
                         tickRacing(st);
                         break;
                     case RESULT:
@@ -620,7 +764,16 @@ public final class RaceDirector implements Scheduler.Hooks {
             } catch (Throwable t) {
                 LOG.error("[keiba] director.tick " + st.inst.state, t);
             }
+            try {
+                int every = st.inst.state == State.RACING ? 5 : 20;
+                if (tickCount % every == 0)
+                    keepChunks(st, st.inst.state == State.RACING ? 2 : 1);
+            } catch (Throwable t) {
+                LOG.warn("[keiba] keepChunks: {}", t.toString());
+            }
         }
+        if (chunksDirty && tickCount % 100 == 0)
+            saveForced();
         if (tickCount % 20 == 0) {
             for (Stage st : new ArrayList<>(stages.values())) {
                 if (st.inst == null || st.prep == null)
@@ -712,6 +865,114 @@ public final class RaceDirector implements Scheduler.Hooks {
             ks.store().putMap(Store.NS_META, SPAWNED_KEY, Json.map("ids", ids));
         } catch (RuntimeException e) {
             LOG.warn("[keiba] racespawned save: {}", e.toString());
+        }
+    }
+
+    // ------------------------------------------------------------------ チャンクの強制読み込み
+
+    private static final String FORCED_KEY = "racechunks";
+    /** 進行ごとに、強制読み込みにしているチャンク(cx<<32 | cz) */
+    private final Map<String, Set<Long>> forced = new HashMap<>();
+    /** 前回の起動で強制読み込みにしたまま残ったチャンク("ディメンション|cx|cz")。resume() で解除する */
+    private boolean chunksDirty;
+
+    private static long chunkKey(int cx, int cz) {
+        return (((long) cx) << 32) | (cz & 0xFFFFFFFFL);
+    }
+
+    /**
+     * 馬・厩務員・騎手と、厩舎・パドックのまわりのチャンクを強制読み込みにする。
+     * プレイヤーが遠くにいると、競馬場のチャンクは読み込まれず、馬が動かない(厩舎・パドックから出ない、走らない)ため。
+     * 馬の動きに合わせて、離れたチャンクは解除する。
+     */
+    private void keepChunks(Stage st, int radius) {
+        if (st.lv == null)
+            return;
+        State s = st.inst.state;
+        if (s.ordinal() < State.TRANSFER.ordinal() || s.ordinal() > State.RETURN.ordinal())
+            return;
+        List<Vec3> pts = new ArrayList<>();
+        pts.add(stableSpot(st, 0));
+        pts.add(paddockCenter(st));
+        for (RaceHorseEntity h : st.horses.values())
+            if (h != null && !h.isRemoved())
+                pts.add(h.position());
+        for (KeibaNpcEntity g : st.grooms.values())
+            if (g != null && !g.isRemoved())
+                pts.add(g.position());
+        for (KeibaNpcEntity j : st.jockeys.values())
+            if (j != null && !j.isRemoved())
+                pts.add(j.position());
+        Set<Long> need = new HashSet<>();
+        for (Vec3 p : pts) {
+            int cx = (int) Math.floor(p.x) >> 4, cz = (int) Math.floor(p.z) >> 4;
+            for (int dx = -radius; dx <= radius; dx++)
+                for (int dz = -radius; dz <= radius; dz++)
+                    need.add(chunkKey(cx + dx, cz + dz));
+        }
+        Set<Long> have = forced.computeIfAbsent(st.inst.id, k -> new HashSet<>());
+        for (Long k : need)
+            if (have.add(k)) {
+                st.lv.setChunkForced((int) (k >> 32), (int) k.longValue(), true);
+                chunksDirty = true;
+            }
+        for (Iterator<Long> it = have.iterator(); it.hasNext();) {
+            Long k = it.next();
+            if (!need.contains(k)) {
+                st.lv.setChunkForced((int) (k >> 32), (int) k.longValue(), false);
+                it.remove();
+                chunksDirty = true;
+            }
+        }
+        forcedLevel.put(st.inst.id, st.lv);
+    }
+
+    private final Map<String, ServerLevel> forcedLevel = new HashMap<>();
+
+    private void releaseChunks(String instId) {
+        Set<Long> have = forced.remove(instId);
+        ServerLevel lv = forcedLevel.remove(instId);
+        if (have == null || lv == null)
+            return;
+        for (Long k : have)
+            lv.setChunkForced((int) (k >> 32), (int) k.longValue(), false);
+        chunksDirty = true;
+    }
+
+    private void saveForced() {
+        chunksDirty = false;
+        try {
+            List<Object> ids = new ArrayList<>();
+            for (Map.Entry<String, Set<Long>> e : forced.entrySet()) {
+                ServerLevel lv = forcedLevel.get(e.getKey());
+                if (lv == null)
+                    continue;
+                for (Long k : e.getValue())
+                    ids.add(lv.dimension().identifier() + "|" + (int) (k >> 32) + "|" + (int) k.longValue());
+            }
+            ks.store().putMap(Store.NS_META, FORCED_KEY, Json.map("ids", ids));
+        } catch (RuntimeException e) {
+            LOG.warn("[keiba] racechunks save: {}", e.toString());
+        }
+    }
+
+    /** 前回の起動(クラッシュなど)で強制読み込みのまま残ったチャンクを解除する。 */
+    private void releaseLeftoverChunks() {
+        try {
+            Map<String, Object> m = ks.store().getMap(Store.NS_META, FORCED_KEY);
+            if (m == null)
+                return;
+            for (Object o : Json.list(m, "ids")) {
+                String[] p = String.valueOf(o).split("\\|");
+                if (p.length != 3)
+                    continue;
+                for (ServerLevel lv : ks.server().getAllLevels())
+                    if (lv.dimension().identifier().toString().equals(p[0]))
+                        lv.setChunkForced(Integer.parseInt(p[1]), Integer.parseInt(p[2]), false);
+            }
+            ks.store().putMap(Store.NS_META, FORCED_KEY, Json.map("ids", new ArrayList<>()));
+        } catch (RuntimeException e) {
+            LOG.warn("[keiba] racechunks release: {}", e.toString());
         }
     }
 
@@ -838,6 +1099,15 @@ public final class RaceDirector implements Scheduler.Hooks {
             KeibaNpcEntity j = st.jockeys.get(e.number);
             if (j != null)
                 j.walkTo(ahead.add(2, 0, 0), 1.0);
+            // 歩けずに厩舎から動かない馬(出口がふさがれている・道が無い)は、パドックの周回の位置へ直接つれていく
+            if (elapsed(st) > 8000 && h.position().distanceToSqr(stableSpot(st, e.number - 1)) < 25.0
+                    && h.position().distanceToSqr(p) > 100.0) {
+                h.teleportTo(p.x, p.y, p.z);
+                if (g != null) {
+                    g.getNavigation().stop();
+                    g.teleportTo(p.x + 1.5, p.y, p.z);
+                }
+            }
             if (h.position().distanceToSqr(p) > 20.0 * 20.0) {
                 h.teleportTo(p.x, p.y, p.z);
                 if (g != null)
@@ -946,13 +1216,18 @@ public final class RaceDirector implements Scheduler.Hooks {
             RaceHorseEntity ent = st.horses.get(e.number);
             double pos = r.pos[h][f0] * (1 - a) + r.pos[h][f1] * a;
             lead = Math.max(lead, pos);
-            if (ent == null || ent.isRemoved())
+            if (ent == null || ent.isRemoved()) {
+                if (st.placedGate && st.gateTries < 20 && tickCount % 40 == 0) {
+                    LOG.warn("[keiba] 走行中に馬{}が見つかりません({})。置き直します", e.number, st.venue.name);
+                    st.placedGate = false; // 消えた馬は、発馬機の位置へ作り直す(次のtickで配置し直し)
+                }
                 continue;
+            }
             if (!ent.isRaceScript())
                 ent.setRaceScript(true);
             double lane = r.lane[h][f0] * (1 - a) + r.lane[h][f1] * a;
             double[] tp = VenueGeometry.trackPoint(st.venue, def.surface, u0 + pos, Math.max(0.5, lane));
-            ent.setPos(tp[0], tp[1], tp[2]);
+            ent.setPos(tp[0], tp[1] + st.yOff, tp[2]);
             float yaw = (float) tp[3];
             ent.setYRot(yaw);
             ent.setYHeadRot(yaw);
@@ -998,7 +1273,7 @@ public final class RaceDirector implements Scheduler.Hooks {
 
     // ------------------------------------------------------------------ 観戦カメラ
 
-    /** プレイヤーが観戦を始める/モードを変える。mode: 1先頭 2推し馬 3俯瞰 4ゴール前 5騎手視点 / -1 解除。 */
+    /** プレイヤーが観戦を始める/モードを変える。mode: 1先頭 2推し馬 3俯瞰 4ゴール前 5騎手視点 7実況 8ドラマ / -1 解除。 */
     public void watch(ServerPlayer p, String instanceId, int mode, int number) {
         if (mode < 0) {
             stopWatch(p.getUUID());
@@ -1006,13 +1281,33 @@ public final class RaceDirector implements Scheduler.Hooks {
         }
         Stage st = stages.get(instanceId);
         if (st == null) {
-            // 進行中のレースが1つだけなら、それを観る
+            // レースを指定しない(双眼鏡など)ときは、いまいる競馬場で進んでいるレースを観る。
+            // 遠くの別の競馬場のレースは選ばない(受付中の競馬場で双眼鏡を使うと、よその競馬場が映る不具合の原因だった)
+            double bestD = Double.MAX_VALUE, reach = Math.max(120.0, TradeSettings.get("bar.range") * 2);
+            String others = "";
             for (Stage s : stages.values())
-                if (s.inst != null && (s.inst.state == State.RACING || s.inst.state == State.GATE
+                if (s.inst != null && s.venue != null && (s.inst.state == State.RACING || s.inst.state == State.GATE
                         || s.inst.state == State.PADDOCK)) {
-                    st = s;
-                    break;
+                    double d = 1.0e18;
+                    if (s.lv == p.level())
+                        for (String key : new String[] { "stand", "paddock", "stable", "ticket", "goal" }) {
+                            Vec3 c = VenueGeometry.spot(s.venue, key);
+                            if (c != null && Math.abs(p.getY() - c.y) <= TradeSettings.get("bar.rangeY") + 20)
+                                d = Math.min(d, p.position().distanceToSqr(c));
+                        }
+                    if (d <= reach * reach) {
+                        if (st == null || d < bestD) {
+                            st = s;
+                            bestD = d;
+                        }
+                    } else
+                        others += (others.isEmpty() ? "" : "、") + s.venue.name;
                 }
+            if (st == null) {
+                p.sendSystemMessage(Component.literal("§cいまいる競馬場では、観戦できるレースが進んでいません"
+                        + (others.isEmpty() ? "" : "(進行中: " + others + "。その競馬場の近くで使ってください)")));
+                return;
+            }
         }
         if (st == null || st.prep == null) {
             p.sendSystemMessage(Component.literal("§c観戦できるレースがありません"));
@@ -1039,7 +1334,7 @@ public final class RaceDirector implements Scheduler.Hooks {
         if (number <= 0 && mode == 2)
             w.number = firstPlayerHorse(st, p);
         applyCamera(p, w);
-        p.sendSystemMessage(Component.literal("§7[観戦] Vキーでカメラ切替 / スニークで終了"));
+        p.sendSystemMessage(Component.literal("§7[観戦] Vキーでカメラ切替(ドラマ→実況→…) / スニークで終了 / 黒帯は /keiba_bars off|drama|all"));
     }
 
     private int firstPlayerHorse(Stage st, ServerPlayer p) {
@@ -1226,6 +1521,16 @@ public final class RaceDirector implements Scheduler.Hooks {
                 pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
                 break;
             }
+            case 8: { // ドラマカメラ: 低い目線・並走・押し込み・逆転の寄り・接戦の低い正面・ゴール後のクレーン
+                double[] cam = dramaCamera(w, st, pr, r, t, best, lead, fe, fp);
+                x = cam[0];
+                y = cam[1];
+                z = cam[2];
+                double dx = cam[3] - x, dz = cam[5] - z, dy = cam[4] - y;
+                yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+                pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+                break;
+            }
             case 7: { // 実況カメラ(ウイニングポスト風): 場面に合わせてカットを切り替える
                 double[] cam = liveCamera(w, st, pr, r, t, best, lead, fe, fp);
                 x = cam[0];
@@ -1266,7 +1571,7 @@ public final class RaceDirector implements Scheduler.Hooks {
             w.cpitch = pitch;
             w.camInit = true;
         } else {
-            final double k = 0.22;
+            final double k = w.mode == 8 ? w.dK : 0.22;
             w.cx += (x - w.cx) * k;
             w.cy += (y - w.cy) * k;
             w.cz += (z - w.cz) * k;
@@ -1442,6 +1747,220 @@ public final class RaceDirector implements Scheduler.Hooks {
                 lx = cx;
                 ly2 = cy + 1.2;
                 lz = cz;
+        }
+        return new double[] { x, y, z, lx, ly2, lz };
+    }
+
+    /**
+     * ドラマカメラ。返り値は {カメラ x,y,z, 見る先 x,y,z}。実況カメラより低く・近く・動きをつけて、見せ場で寄る。
+     * ゲート(ゆっくり回り込みながら上がる)→ 発走(正面から迫る低い絵)→ 道中(並走ドリー・高い後方の振り・低い正面)
+     * → コーナー(外ラチ際の低い並走)→ 逆転(新しい先頭へ素早く寄る)→ 最後の直線(後ろから押し込む)
+     * → 接戦(ゴール際の低い正面)→ ゴール(外ラチの低い位置)→ 入線後(勝ち馬を、上がりながら回り込む)。
+     */
+    private double[] dramaCamera(Watch w, Stage st, RaceFactory.Prepared pr, RaceResult r, double t, double best, int lead,
+            RaceHorseEntity fe, Vec3 fp) {
+        long now = ks.now();
+        double cx = 0, cy = 0, cz = 0;
+        int cnt = 0;
+        for (RaceHorseEntity h : st.horses.values()) {
+            if (h == null || h.isRemoved())
+                continue;
+            cx += h.getX();
+            cy += h.getY();
+            cz += h.getZ();
+            cnt++;
+        }
+        if (cnt == 0) {
+            cx = fp.x;
+            cy = fp.y;
+            cz = fp.z;
+        } else {
+            cx /= cnt;
+            cy /= cnt;
+            cz /= cnt;
+        }
+        float ly = fe.getYRot();
+        double fx = -Math.sin(Math.toRadians(ly)), fz = Math.cos(Math.toRadians(ly));
+        double sx = fz, sz = -fx;
+        Vec3 in = VenueGeometry.spot(st.venue, "camera");
+        double os = 1;
+        if (in != null && ((in.x - fp.x) * sx + (in.z - fp.z) * sz) > 0)
+            os = -1;
+        double ox = sx * os, oz = sz * os;
+        float dyw = (float) wrapDeg(ly - w.prevLeadYaw);
+        w.prevLeadYaw = ly;
+        w.turnRate = w.turnRate * 0.9 + dyw * 20.0 * 0.1;
+        boolean racing = st.inst.state == State.RACING;
+        double dist = Math.max(1, r.distance);
+        double prog = best / dist;
+        // 2番手との差(接戦の判定)
+        double second = -1;
+        for (int h = 0; h < r.n; h++) {
+            if (h == lead)
+                continue;
+            second = Math.max(second, r.posAt(h, t));
+        }
+        double gap = second < 0 ? 99 : best - second;
+        if (racing && best >= dist && w.finishAt == 0)
+            w.finishAt = now;
+        if (!racing)
+            w.finishAt = 0;
+        // 先頭の入れ替わり(6秒に1回まで)→ 新しい先頭へ素早く寄る
+        if (racing && w.dPrevLead >= 0 && lead != w.dPrevLead && prog > 0.12 && prog < 0.88 && now - w.dChangeAt > 6000) {
+            w.dChangeAt = now;
+            w.dPunchUntil = now + 2600;
+        }
+        w.dPrevLead = lead;
+        boolean goalSpot = VenueGeometry.spot(st.venue, "goal") != null;
+        int want;
+        if (!racing)
+            want = D_GATE;
+        else if (w.finishAt > 0 && now - w.finishAt > 1500)
+            want = D_WINNER;
+        else if (prog >= 0.94 && goalSpot)
+            want = gap < 2.0 ? D_PHOTO : D_GOAL;
+        else if (prog >= 0.80)
+            want = D_PUSH;
+        else if (t < 4.5)
+            want = D_BREAK;
+        else if (now < w.dPunchUntil)
+            want = D_PUNCH;
+        else if (Math.abs(w.turnRate) > 14)
+            want = D_CORNER;
+        else {
+            int[] cyc = { D_DOLLY, D_HELI, D_LOWFRONT, D_DOLLY };
+            want = cyc[(int) (Math.max(0, t - 4.5) / 6.0) % cyc.length];
+        }
+        boolean urgent = want == D_GATE || want == D_BREAK || want == D_PUNCH || want == D_GOAL || want == D_PHOTO || want == D_WINNER
+                || w.dShot == D_GATE || w.dShot == D_BREAK || w.dShot == D_PUNCH;
+        if (w.dShot != want && (urgent || w.dShot < 0 || now - w.dShotAt >= 3500)) {
+            w.dShot = want;
+            w.dShotAt = now;
+            w.camInit = false;
+        }
+        double ts = Math.max(0, (now - w.dShotAt) / 1000.0);
+        double x, y, z, lx, ly2, lz;
+        switch (w.dShot) {
+            case D_BREAK: // 正面の低い位置。群れがレンズへ向かって走ってくる
+                x = cx + fx * 16 + ox * 4;
+                z = cz + fz * 16 + oz * 4;
+                y = cy + 1.1;
+                lx = cx;
+                ly2 = cy + 1.3;
+                lz = cz;
+                w.dK = 0.2;
+                break;
+            case D_DOLLY: { // 外側から並走。じわっと寄る
+                double d = 10 - Math.min(ts, 5) * 0.6;
+                x = fp.x + ox * d + fx * 2;
+                z = fp.z + oz * d + fz * 2;
+                y = fp.y + 1.6;
+                lx = fp.x - fx;
+                ly2 = fp.y + 1.3;
+                lz = fp.z - fz;
+                w.dK = 0.25;
+                break;
+            }
+            case D_LOWFRONT: { // 低い正面斜め。迫ってくるのを、少し引きながら見る
+                double d = 18 - Math.min(ts, 6) * 1.0;
+                x = fp.x + fx * d + ox * 3.5;
+                z = fp.z + fz * d + oz * 3.5;
+                y = fp.y + 1.0;
+                lx = cx;
+                ly2 = cy + 1.4;
+                lz = cz;
+                w.dK = 0.2;
+                break;
+            }
+            case D_HELI: { // 高い後方から、ゆっくり左右に振りながら見下ろす
+                double th = Math.sin(ts * 0.5) * Math.toRadians(50);
+                double bx = -fx, bz = -fz;
+                double rx = bx * Math.cos(th) - bz * Math.sin(th), rz = bx * Math.sin(th) + bz * Math.cos(th);
+                x = cx + rx * 18;
+                z = cz + rz * 18;
+                y = cy + 12;
+                lx = cx + fx * 6;
+                ly2 = cy + 1;
+                lz = cz + fz * 6;
+                w.dK = 0.12;
+                break;
+            }
+            case D_CORNER: // 外ラチ際を、低く並走。曲がっていくのが大きく見える
+                x = fp.x + ox * 9 - fx * 2;
+                z = fp.z + oz * 9 - fz * 2;
+                y = fp.y + 1.8;
+                lx = fp.x + fx * 3;
+                ly2 = fp.y + 1.3;
+                lz = fp.z + fz * 3;
+                w.dK = 0.22;
+                break;
+            case D_PUNCH: // 逆転: 新しい先頭の斜め前へ素早く寄る
+                x = fp.x + fx * 9 + ox * 2.5;
+                z = fp.z + fz * 9 + oz * 2.5;
+                y = fp.y + 1.3;
+                lx = fp.x;
+                ly2 = fp.y + 1.6;
+                lz = fp.z;
+                w.dK = 0.35;
+                break;
+            case D_PUSH: { // 最後の直線: 後ろの低い位置から、じりじり押し込む
+                double d = Math.max(6.5, 17 - ts * 1.8);
+                x = fp.x - fx * d + ox * 3;
+                z = fp.z - fz * d + oz * 3;
+                y = fp.y + 1.9 + Math.max(0, 4 - ts);
+                lx = fp.x + fx * 3;
+                ly2 = fp.y + 1.4;
+                lz = fp.z + fz * 3;
+                w.dK = 0.2;
+                break;
+            }
+            case D_PHOTO: { // 接戦: ゴール際の低い位置から、並んで飛び込んでくるのを見る
+                Vec3 g = goalCamPos(st, fp);
+                x = g.x;
+                z = g.z;
+                y = Math.min(g.y, fp.y + 2.0);
+                lx = fp.x;
+                ly2 = fp.y + 1.5;
+                lz = fp.z;
+                w.dK = 0.28;
+                break;
+            }
+            case D_GOAL: {
+                Vec3 g = goalCamPos(st, fp);
+                x = g.x;
+                z = g.z;
+                y = Math.min(g.y, fp.y + 3.5);
+                lx = fp.x;
+                ly2 = fp.y + 1.5;
+                lz = fp.z;
+                w.dK = 0.25;
+                break;
+            }
+            case D_WINNER: { // 勝ち馬のまわりを、上がりながら回り込む
+                int wi = r.horseAtRank(1);
+                RaceHorseEntity we = st.horses.get(pr.field.get(wi).number);
+                Vec3 wp = we != null ? we.position() : fp;
+                double ang = Math.toRadians(ts * 28.0 + 40);
+                double rad = 6 + Math.min(ts, 6) * 0.5;
+                x = wp.x + Math.cos(ang) * rad;
+                z = wp.z + Math.sin(ang) * rad;
+                y = wp.y + 1.4 + Math.min(ts, 8) * 0.45;
+                lx = wp.x;
+                ly2 = wp.y + 1.6;
+                lz = wp.z;
+                w.dK = 0.12;
+                break;
+            }
+            default: { // ゲート: 馬群をゆっくり回り込みながら、少しずつ高く
+                double a0 = Math.atan2(oz, ox), a = a0 + Math.toRadians(ts * 14.0);
+                x = cx + Math.cos(a) * 13;
+                z = cz + Math.sin(a) * 13;
+                y = cy + 2.2 + Math.min(ts, 8) * 0.5;
+                lx = cx;
+                ly2 = cy + 1.2;
+                lz = cz;
+                w.dK = 0.1;
+            }
         }
         return new double[] { x, y, z, lx, ly2, lz };
     }

@@ -35,6 +35,8 @@ public final class Breeding {
         public boolean ok, conceived;
         /** 闇市の霊薬が効いた */
         public boolean boosted;
+        /** 世界イベント(種付け強化週間)のボーナスが効いた。 */
+        public boolean eventBoost;
         /** ライバルの血筋の強さ(0=なし)。受胎率と配合の運が上がった。 */
         public double rival;
         public String message = "";
@@ -69,6 +71,9 @@ public final class Breeding {
      * 種付けを実行する。受胎すれば妊娠状態にし、出産時刻と出産用シードを決める。
      * 料金の徴収・支払いは呼び出し側。fee は種付け料。
      */
+    /** 世界イベント(種付け強化週間)の上乗せ {受胎率, 配合の運}。GameData が入れる。 */
+    public static volatile java.util.function.LongFunction<double[]> eventHook;
+
     public static Result breed(Horse mare, Horse stud, boolean studIsTemplate, long fee, long nowMs, long seed) {
         return breed(mare, stud, studIsTemplate, fee, nowMs, seed, TradeSettings.get("gen.luckBase"));
     }
@@ -86,6 +91,9 @@ public final class Breeding {
         r.rival = rivalStrength(stud, mare);
         if (r.rival > 0) { rate = Math.min(0.95, rate + RivalBonus.conceptionBonus(r.rival)); luck = Math.min(1, luck + RivalBonus.luckBonus(r.rival)); }
         // 闇市の「種付けの霊薬」。親(牝馬・種牡馬)のどちらかに掛かっていれば、受胎率と配合の運が上がる(使った回数ぶん減る)
+        java.util.function.LongFunction<double[]> eh = eventHook;
+        double[] ev = eh == null ? null : eh.apply(nowMs);
+        if (ev != null && (ev[0] > 0 || ev[1] > 0)) { rate = Math.min(0.97, rate + ev[0]); luck = Math.min(1, luck + ev[1]); r.eventBoost = true; }
         double[] bm = HorseFx.breedBonus(mare, nowMs), bs = HorseFx.breedBonus(stud, nowMs);
         double bConc = bm[0] + bs[0], bLuck = bm[1] + bs[1];
         if (bConc > 0 || bLuck > 0) { rate = Math.min(0.97, rate + bConc); luck = Math.min(1, luck + bLuck); r.boosted = true; HorseFx.useBreed(mare, nowMs); HorseFx.useBreed(stud, nowMs); }
@@ -101,7 +109,7 @@ public final class Breeding {
             mare.pregnancyLuck = Math.max(0, Math.min(1, luck));
             mare.pregnantSireData = stud.toJson();
             mare.studCount++;
-            r.message = "受胎しました!出産予定は約" + (CFG.pregnancyMs / 3600_000L) + "時間後です。" + (r.rival > 0 ? "(ライバルの血筋ボーナスが効きました)" : "");
+            r.message = "受胎しました!出産予定は約" + (CFG.pregnancyMs / 3600_000L) + "時間後です。" + (r.rival > 0 ? "(ライバルの血筋ボーナスが効きました)" : "") + (r.eventBoost ? "(種付け強化週間のボーナスが効きました)" : "");
         } else {
             r.message = "今回は受胎しませんでした…(受胎率" + Math.round(rate * 100) + "%)";
         }
@@ -113,7 +121,7 @@ public final class Breeding {
         if (mare.pregnantUntilMs <= 0 || nowMs < mare.pregnantUntilMs) return null;
         Horse sire = Horse.fromJson(mare.pregnantSireData);
         // 生まれたときにすでに半年ぶん育っている(foal.ageAtBirth)。デビュー(2歳)までの待ち時間が短くなる。
-        long born = mare.pregnantUntilMs - Math.round(TradeSettings.get("foal.ageAtBirth") * Training.CFG.yearMs);
+        long born = Ops.rewind(mare.pregnantUntilMs, Math.round(TradeSettings.get("foal.ageAtBirth") * Training.CFG.yearMs));
         Horse foal = Genetics.breed(sire, mare, mare.pregnancySeed, born, foalId, lib, mare.pregnancyLuck);
         foal.ownerUuid = mare.ownerUuid; foal.ownerName = mare.ownerName;
         foal.breederUuid = mare.ownerUuid; foal.breederName = mare.ownerName;

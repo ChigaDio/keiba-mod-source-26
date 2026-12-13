@@ -16,12 +16,20 @@ public final class Articles {
     public static final class Article {
         public long id, ms;
         public String kind = "", tag = "", headline = "", lead = "", race = "", venue = "", inst = "";
+        /** 地下競馬の記事(裏パスポートが無い人には出さない)。 */
+        public boolean ug;
         public List<String> body = new ArrayList<>();
         public List<String> horses = new ArrayList<>();
         /** horses と同じ順の馬の名前(画面の表示用)。 */
         public List<String> horseNames = new ArrayList<>();
 
         public Map<String, Object> toMap() {
+            Map<String, Object> m = toMap0();
+            if (ug) m.put("ug", true);
+            return m;
+        }
+
+        private Map<String, Object> toMap0() {
             return Json.map("id", id, "ms", ms, "kind", kind, "tag", tag, "headline", headline, "lead", lead, "body", new ArrayList<Object>(body),
                     "race", race, "venue", venue, "inst", inst, "horses", new ArrayList<Object>(horses), "horseNames", new ArrayList<Object>(horseNames), "link", inst.isEmpty() ? "" : "race:" + inst);
         }
@@ -29,7 +37,7 @@ public final class Articles {
         static Article fromMap(Map<String, Object> m) {
             Article a = new Article();
             a.id = Json.l(m, "id", 0); a.ms = Json.l(m, "ms", 0); a.kind = Json.str(m, "kind", ""); a.tag = Json.str(m, "tag", "");
-            a.headline = Json.str(m, "headline", ""); a.lead = Json.str(m, "lead", ""); a.race = Json.str(m, "race", ""); a.venue = Json.str(m, "venue", ""); a.inst = Json.str(m, "inst", "");
+            a.headline = Json.str(m, "headline", ""); a.lead = Json.str(m, "lead", ""); a.race = Json.str(m, "race", ""); a.venue = Json.str(m, "venue", ""); a.inst = Json.str(m, "inst", ""); a.ug = Json.b(m, "ug", false);
             for (Object o : Json.list(m, "body")) a.body.add(String.valueOf(o));
             for (Object o : Json.list(m, "horses")) a.horses.add(String.valueOf(o));
             for (Object o : Json.list(m, "horseNames")) a.horseNames.add(String.valueOf(o));
@@ -62,6 +70,7 @@ public final class Articles {
 
     public synchronized long add(Article a) {
         load();
+        if (Underground.ctx()) a.ug = true;
         a.id = ++seq;
         items.addFirst(a);
         store.putMap(NS, String.valueOf(a.id), a.toMap());
@@ -72,10 +81,14 @@ public final class Articles {
     }
 
     /** kind が空なら全種類。horseId が空でなければその馬が載っている記事だけ。 */
-    public synchronized List<Object> list(int limit, String kind, String horseId, long beforeId) {
+    public synchronized List<Object> list(int limit, String kind, String horseId, long beforeId) { return list(limit, kind, horseId, beforeId, true); }
+
+    /** ugOk=false なら、地下競馬の記事を除く。 */
+    public synchronized List<Object> list(int limit, String kind, String horseId, long beforeId, boolean ugOk) {
         load();
         List<Object> out = new ArrayList<>();
         for (Article a : items) {
+            if (!ugOk && a.ug) continue;
             if (beforeId > 0 && a.id >= beforeId) continue;
             if (kind != null && !kind.isEmpty() && !a.kind.equals(kind)) continue;
             if (horseId != null && !horseId.isEmpty() && !a.horses.contains(horseId)) continue;
@@ -269,7 +282,7 @@ public final class Articles {
         if (!favName.isEmpty()) { s.put("favN", favName); s.put("favRank", String.valueOf(favRank)); }
 
         Rng rng = Rng.derive(p.inst.seed, 0xA5702);
-        boolean g1 = p.def.grade == Enums.Grade.G1;
+        boolean g1 = p.def.officialGrade() == Enums.Grade.G1;
         boolean upset = winOdds >= TradeSettings.get("news.upsetOdds") && !auto;
         boolean debut = wh != null && wh.runs == 1;
         boolean streakNews = streak >= Math.max(2, TradeSettings.i("news.streakMin")) && wh != null;

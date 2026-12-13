@@ -60,6 +60,16 @@ public final class BlackMarket {
         putBag(uuid, b);
     }
 
+    /** 持ち物から n 個取り上げる(足りなければ false で何も取らない)。 */
+    public synchronized boolean takeItems(String uuid, String itemId, int n) {
+        Map<String, Integer> b = bag(uuid);
+        int have = b.getOrDefault(itemId, 0);
+        if (n < 1 || have < n) return false;
+        b.put(itemId, have - n);
+        putBag(uuid, b);
+        return true;
+    }
+
     private boolean take(String uuid, String itemId) {
         Map<String, Integer> b = bag(uuid);
         int have = b.getOrDefault(itemId, 0);
@@ -227,6 +237,8 @@ public final class BlackMarket {
         if (count < 1 || count > 64) return Res.fail("数量は1〜64個で指定してください");
         if (count + count(uuid, itemId) > 999) return Res.fail("持ちきれません");
         long cost = Money.mul(it.price, count);
+        double disc = Math.max(data.ugEvents.brokerDiscountPct(now), data.world.discountPct(now));   // 闇商人が来ている間・大特価セールの間は割引
+        if (disc > 0) cost = Math.max(0, Math.round(cost * (1 - disc / 100.0)));
         if (!eco.withdraw(uuid, cost)) return Res.fail("所持金が足りません(" + Money.fmt(cost) + ")");
         give(uuid, itemId, count);
         data.kpi.log("black_buy", uuid, "", null, cost, itemId + " x" + count, SRC, now);

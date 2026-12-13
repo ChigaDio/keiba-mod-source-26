@@ -56,9 +56,16 @@ public final class Ranch {
         return th > 0 && f.buffKind >= 0 && f.buffMul >= th - 1e-9;
     }
 
+    /** 世界イベント(餌・アイテム大特価)の値引き(%)。GameData が入れる。 */
+    public static volatile java.util.function.DoubleSupplier discountHook;
+
     public static Long feedPrice(String id) {
         Long b = FEED_PRICE.get(id);
-        return b == null ? null : Math.max(0L, Math.round(b * TradeSettings.get("ranch.feedPriceScale")));
+        if (b == null) return null;
+        double off = 0;
+        java.util.function.DoubleSupplier dh = discountHook;
+        if (dh != null) off = Math.max(0, Math.min(90, dh.getAsDouble()));
+        return Math.max(0L, Math.round(b * TradeSettings.get("ranch.feedPriceScale") * (1 - off / 100.0)));
     }
     public static long renameFee() { return TradeSettings.l("ranch.renameFee"); }
     /** 行動ログの発信元(web / mc)。Web用の Ranch は既定で web。 */
@@ -278,11 +285,13 @@ public final class Ranch {
         if (h.deceased) return Res.fail("この馬は亡くなっています");
         if (h.retired) return Res.fail("すでに引退しています");
         if (!h.registeredRaceId.isEmpty()) return Res.fail("レースに登録中は引退できません");
-        if (!h.saleRef.isEmpty()) return Res.fail("売りに出し中は引退できません");
+        // 売りに出している馬も引退できる(売買サイト・セール受付中の出品は、設定に応じて自動で取り下げる)。募集中の一口・セール会場にいる馬は別
+        boolean listed = h.saleRef.startsWith("market:") || (h.saleRef.startsWith("sale:") && h.location == Enums.Location.FARM);
+        if (!h.saleRef.isEmpty() && !listed) return Res.fail(h.saleRef.startsWith("sale:") ? "セール会場にいる間は引退できません" : "一口の募集中は引退できません");
         Lifecycle.retire(h);
         data.saveHorse(h);
         data.kpi.log("retire", uuid, nameOf(h), h.id, 0, "", src, System.currentTimeMillis());
-        return Res.ok(h.name + "は現役を引退しました。");
+        return Res.ok(h.name + "は現役を引退しました。" + (listed ? (Trade.cancelOnLifeChange() ? "出していた売買の出品は、取り下げられます。" : "出品はそのまま続きます(区分は種牡馬・繁殖牝馬に変わります)。") : ""));
     }
 
     // ------------------------------------------------------------------ 種付け(繁殖)
@@ -321,7 +330,7 @@ public final class Ranch {
             boolean mine = uuid.equals(stud.ownerUuid);
             if (!mine && !stud.studAvailable) return Res.fail("その馬は種牡馬として公開されていません");
             if (!mine) { String deny = FarmRules.studDeny(uuid, stud, now); if (deny != null) return Res.fail(deny); }
-            fee = mine ? 0 : FarmRules.studFee(uuid, stud); studOwner = stud.ownerUuid;
+            fee = mine ? 0 : data.syndicates.memberFee(uuid, stud, FarmRules.studFee(uuid, stud)); studOwner = stud.ownerUuid;
             if (mine && !stud.studAvailable) { stud.studAvailable = true; restoreAvail = true; } // 自分の馬は非公開でも使える
         }
         try {
@@ -330,7 +339,7 @@ public final class Ranch {
             if (fee > 0 && !eco.withdraw(uuid, fee)) return Res.fail("種付け料(" + Money.fmt(fee) + ")が足りません");
             Breeding.Result r = Breeding.breed(mare, stud, template, fee, now, rng.nextLong(), breedLuck(data.store, uuid));
             if (!r.ok) { if (fee > 0) eco.deposit(uuid, fee); return Res.fail(r.message); }
-            if (fee > 0 && !studOwner.isEmpty()) eco.deposit(studOwner, fee);
+            if (fee > 0 && !studOwner.isEmpty()) data.syndicates.payFee(eco, stud, studOwner, fee, now);
             data.saveHorse(mare);
             if (!template) { if (restoreAvail) stud.studAvailable = false; data.saveHorse(stud); if (!mine0(uuid, stud)) FarmRules.onStud(uuid, stud, fee, now); }
             lastBreedConceived = r.conceived; lastBreedFee = fee;

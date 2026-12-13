@@ -111,7 +111,7 @@ public final class Titles {
                 int c = 0;
                 for (String rid : h.wonRaces) {
                     RaceDef d = lookup.apply(rid);
-                    if (d != null && t.targets.contains(d.grade.name())) c++;
+                    if (d != null && t.targets.contains(d.officialGrade().name())) c++;
                 }
                 return c >= t.threshold;
             }

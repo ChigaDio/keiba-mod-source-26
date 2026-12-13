@@ -129,12 +129,14 @@ public final class CpuOwners {
     private Map<String, Map<String, Cat>> roster(long now) {
         if (now - rosterAt < ROSTER_TTL && now >= rosterAt) return roster;
         Map<String, Map<String, Cat>> r = new HashMap<>();
-        for (Horse h : data.allHorses()) {
-            if (!CpuOwner.isCpu(h.ownerUuid) || h.deceased) continue;
-            Cat c = CpuOwner.catOf(h, now, Training.CFG.yearMs);
-            if (c == null) continue;
-            r.computeIfAbsent(h.ownerUuid, k -> new LinkedHashMap<>()).put(h.id, c);
-        }
+        final long ym = Training.CFG.yearMs;
+        data.eachRaw((id, m) -> {      // Horse を作らずに項目だけ読む(何千頭いても軽い)
+            String owner = Json.str(m, "ownerUuid", "");
+            if (!CpuOwner.isCpu(owner)) return;
+            Cat c = CpuOwner.catOfRaw(m, now, ym);
+            if (c == null) return;
+            r.computeIfAbsent(owner, k -> new LinkedHashMap<>()).put(id, c);
+        });
         roster = r; rosterAt = now;
         return r;
     }
@@ -334,9 +336,9 @@ public final class CpuOwners {
         if (now - lastTick < 5_000L) return;
         lastTick = now;
         if (owners.isEmpty()) return;
-        long slotMs = Math.max(1, TradeSettings.l("cpu.slotHours")) * 3_600_000L;
+        long slotMs = Math.max(1, TradeSettings.l("cpu.slotMin")) * 60_000L;
         long zone = TradeSettings.l("cpu.zoneOffsetMin") * 60_000L;
-        long idx = Math.floorDiv(now + zone, slotMs);
+        long idx = Math.floorDiv(Ops.worldLocal(now, zone), slotMs);
         if (lastSlot == Long.MIN_VALUE) { lastSlot = idx; saveSlot(); }
         if (idx > lastSlot) {
             long runs = Math.min(4, idx - lastSlot);
@@ -366,7 +368,7 @@ public final class CpuOwners {
 
     private void slotFor(CpuOwner o, long now, long slotIdx) {
         Rng rng = new Rng((slotIdx * 0x9E3779B97F4A7C15L) ^ o.id.hashCode() ^ now / 60_000L);
-        long slotMs = Math.max(1, TradeSettings.l("cpu.slotHours")) * 3_600_000L;
+        long slotMs = Math.max(1, TradeSettings.l("cpu.slotMin")) * 60_000L;
         // 収入
         long income = Math.round((TradeSettings.get("cpu.incomeBase") + TradeSettings.get("cpu.incomePerWealth") * o.wealth) * slotMs / 86_400_000.0);
         if (income > 0) eco.deposit(o.uuid(), income);
@@ -554,29 +556,25 @@ public final class CpuOwners {
 
     // ================================================================== 種付け(毎日16時ごろ)
 
-    long localDay(long now) { return Math.floorDiv(now + TradeSettings.l("cpu.zoneOffsetMin") * 60_000L, 86_400_000L); }
-    long localMinuteOfDay(long now) { return Math.floorMod(now + TradeSettings.l("cpu.zoneOffsetMin") * 60_000L, 86_400_000L) / 60_000L; }
+    long localDay(long now) { return Math.floorDiv(Ops.worldLocal(now, TradeSettings.l("cpu.zoneOffsetMin") * 60_000L), 86_400_000L); }
+    long localMinuteOfDay(long now) { return Math.floorMod(Ops.worldLocal(now, TradeSettings.l("cpu.zoneOffsetMin") * 60_000L), 86_400_000L) / 60_000L; }
 
-    /** この馬主の今日の種付け時刻(その日の何分目か)。16時 + 馬主ごとのばらつき。 */
+    /** この馬主の種付けの周期のずれ(分)。馬主ごとに、間隔の中でずらす。 */
     public long breedMinute(CpuOwner o) {
-        int spread = TradeSettings.i("cpu.breedSpreadMin");
-        int off = spread <= 0 ? 0 : Math.floorMod(o.id.hashCode() * 31 + 7, spread + 1);
-        return TradeSettings.i("cpu.breedHour") * 60L + off;
+        int spread = Math.min(TradeSettings.i("cpu.breedSpreadMin"), Math.max(0, TradeSettings.i("cpu.breedEveryMin") - 1));
+        return spread <= 0 ? 0 : Math.floorMod(o.id.hashCode() * 31 + 7, spread + 1);
     }
 
     private void breedCheck(long now) {
-        long day = localDay(now), min = localMinuteOfDay(now);
-        int per = Math.max(1, TradeSettings.i("cpu.breedPerDay"));
-        long gap = 1440L / per;
+        long everyMs = Math.max(1, TradeSettings.l("cpu.breedEveryMin")) * 60_000L;
+        long zone = TradeSettings.l("cpu.zoneOffsetMin") * 60_000L;
         for (CpuOwner o : list()) {
             if (!o.enabled) continue;
-            long bm = breedMinute(o);
-            if (min < bm) continue;
-            long k = Math.min(per - 1, (min - bm) / gap);
-            long slot = day * 16 + k;                       // その日の何回目か(1日に何回かは「世代・繁殖」の設定)
+            // 営業時間のなかで、間隔(分)ごとに1回。馬主ごとに周期の始まりをずらす
+            long slot = Ops.everyIndex(now, everyMs, breedMinute(o) * 60_000L, zone);
             if (o.lastBreedDay == slot) continue;
             o.lastBreedDay = slot;
-            try { autoBreed(o, now); } catch (RuntimeException ex) { o.addLog(now, "種付けでエラー: " + ex.getClass().getSimpleName()); }
+            try { autoBreed(o, now, perRunMax()); } catch (RuntimeException ex) { o.addLog(now, "種付けでエラー: " + ex.getClass().getSimpleName()); }
             persist(o);
         }
     }
@@ -586,7 +584,7 @@ public final class CpuOwners {
         CpuOwner o = owners.get(ownerId);
         if (o == null) return 0;
         invalidate();
-        int n = autoBreed(o, now);
+        int n = autoBreed(o, now, TradeSettings.i("cpu.breedMaxPerDay"));
         persist(o);
         return n;
     }
@@ -624,8 +622,13 @@ public final class CpuOwners {
 
     List<Cand> studPool(CpuOwner o, long now) {
         List<Cand> pool = new ArrayList<>();
-        for (Horse h : data.allHorses()) {
-            if (h.deceased || h.sex != Sex.COLT || !h.retired || !h.saleRef.isEmpty()) continue;
+        List<String> ids = new ArrayList<>();
+        data.eachRaw((id, m) -> {      // 候補になりうる馬(引退した牡馬)だけ Horse にする
+            if (!Json.b(m, "deceased", false) && Json.b(m, "retired", false) && Sex.COLT.name().equals(Json.str(m, "sex", "")) && Json.str(m, "saleRef", "").isEmpty()) ids.add(id);
+        });
+        for (String sid : ids) {
+            Horse h = data.horse(sid);
+            if (h == null || h.deceased || h.sex != Sex.COLT || !h.retired || !h.saleRef.isEmpty()) continue;
             boolean mine = o.uuid().equals(h.ownerUuid);
             if (!mine && !h.studAvailable) continue;
             if (!mine && h.ownerUuid.isEmpty()) continue;
@@ -639,7 +642,12 @@ public final class CpuOwners {
         return pool;
     }
 
-    private int autoBreed(CpuOwner o, long now) {
+    /** 1回の種付けで種付けする牝馬の数(1日の最大を、1日の回数で分けたもの)。 */
+    static int perRunMax() {
+        return (int) Math.ceil(TradeSettings.i("cpu.breedMaxPerDay") / Math.max(1.0, 1440.0 / Math.max(1, TradeSettings.i("cpu.breedEveryMin"))));
+    }
+
+    private int autoBreed(CpuOwner o, long now, int limit) {
         Rng rng = new Rng(localDay(now) * 1_000_003L ^ o.id.hashCode());
         List<Horse> mares = new ArrayList<>();
         int foals = 0, pregnant = 0;
@@ -652,7 +660,7 @@ public final class CpuOwners {
             mares.add(h);
         }
         int room = o.cap() - foals - pregnant;
-        int n = Math.min(Math.min(room, TradeSettings.i("cpu.breedMaxPerDay")), mares.size());
+        int n = Math.min(Math.min(room, limit), mares.size());
         if (n <= 0) return 0;
         mares.sort(Comparator.comparingDouble((Horse m) -> -Valuation.horseFair(data, m, Cat.MARE, now) * eyeFactor(o, m)));
         List<Cand> pool = studPool(o, now);

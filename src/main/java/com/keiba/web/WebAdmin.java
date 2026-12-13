@@ -177,6 +177,11 @@ public final class WebAdmin {
             String method = ex.getRequestMethod();
             boolean cors = applyCors(ex);
             if (method.equals("OPTIONS")) { ex.sendResponseHeaders(cors ? 204 : 403, -1); return; }
+            if ((path.startsWith("/v/api/") || path.startsWith("/my/api/")) && !method.equals("GET") && Ops.frozen(System.currentTimeMillis())
+                    && !path.matches("/(v|my)/api/(login|logout|register)")) {
+                // 営業時間の外は、ゲームの操作を受け付けない(ログインなどだけできる)
+                sendJson(ex, 503, Json.map("ok", false, "closed", true, "error", Ops.closedMessage(System.currentTimeMillis()))); return;
+            }
             if (path.startsWith("/v/api/")) { viewerApi.handle(ex, path.substring(7)); return; }
             if (path.startsWith("/my/api/")) { myPage.handle(ex, path.substring(8)); return; }
             if (path.equals("/app")) { ex.getResponseHeaders().add("Location", "/app/"); ex.sendResponseHeaders(302, -1); ex.close(); return; }
@@ -574,7 +579,7 @@ public final class WebAdmin {
                 checkId(id);
                 if (data.venues.containsKey(id)) throw new HttpError(409, "そのIDの競馬場は既にあります");
                 Venue v = VenueTemplates.createVenue(t, id, Json.str(in, "name", t.name));
-                v.rotation = DefaultRaces.defaultRotation(v.type, data.racesList());
+                v.rotation = DefaultRaces.defaultRotation(v, data.racesList());
                 data.saveVenue(v);
                 return Json.map("ok", true, "message", "競馬場データを作成しました。ワールドへの建設はゲーム内で /keiba venue generate " + id + " here を実行してください。", "item", v.toMap());
             }
@@ -634,9 +639,11 @@ public final class WebAdmin {
             case "trade-settings":
                 if (tradeApi.hub() == null) return TradeApi.settingsOn(data.store, method, seg, in);   // 取引機能が無効でも、設定は変えられる
                 return tradeApi.admin(method, seg, in, query, System.currentTimeMillis());
-            case "cpu-owners": case "farms": case "sale-venues": case "sales": case "market": case "seed-defaults": case "exchange": case "stocks":
+            case "cpu-owners": case "farms": case "sale-venues": case "sales": case "market": case "seed-defaults": case "exchange": case "stocks": case "babel":
                 return tradeApi.admin(method, seg, in, query, System.currentTimeMillis());
             case "black-items": case "black-feeds": case "black-passport": return BlackAdminApi.handle(data.store, tradeApi.hub() == null ? null : tradeApi.hub().black, method, seg, in);
+            case "ops": return OpsApi.handle(data, tradeApi.hub(), method, seg, in, System.currentTimeMillis());
+            case "world-events": return WorldApi.admin(data, method, seg, in, System.currentTimeMillis());
             case "tipsters": return TipstersApi.admin(data, scheduler, method, seg, in, System.currentTimeMillis());
             case "backup": {   // バックアップの一覧・いますぐ保存・復元の予約・削除
                 Backup bk = backup;

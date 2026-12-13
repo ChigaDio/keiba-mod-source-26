@@ -34,6 +34,7 @@ public class TradeTests {
         e.market = new Market(e.data, e.eco, e.trade);
         e.autos = new AutoRaces(e.data, e.eco);
         e.sch = new Scheduler(e.data, e.eco);
+        e.trade.scheduler = e.sch; e.trade.autos = e.autos;
         e.data.desk.sales = e.sales; e.sales.newsHook = e.data.desk::onSale; e.market.newsHook = e.data.desk::onMarket;
         e.sales.cpus = e.cpus; e.cpus.sales = e.sales; e.cpus.market = e.market; e.cpus.autoRaces = e.autos; e.cpus.scheduler = e.sch;
         e.trade.notifier = (u, m) -> e.chat.add(u + ":" + m);
@@ -66,8 +67,8 @@ public class TradeTests {
     static void settings() throws Exception {
         Env e = env();
         check(TradeSettings.i("cpu.cap") == 30, "所有上限の既定は30");
-        check(TradeSettings.i("cpu.breedHour") == 16, "種付けは16時");
-        check(TradeSettings.i("cpu.slotHours") == 6, "成長・引退の判断は6時間おき");
+        check(TradeSettings.i("cpu.breedEveryMin") == 240, "種付けは240分(4時間)ごと");
+        check(TradeSettings.i("cpu.slotMin") == 360, "成長・引退の判断は360分(6時間)おき");
         check(TradeSettings.i("cpu.maxPerRace") == 2, "1レース2頭まで");
         check(TradeSettings.set("cpu.cap", 999) && TradeSettings.i("cpu.cap") == 200, "範囲に収める");
         check(!TradeSettings.set("nothing", 1), "未知のキーは受け付けない");
@@ -297,7 +298,7 @@ public class TradeTests {
         CpuOwner o = cpu(e, "配合家", 80, T0);
         e.eco.setBalance(o.uuid(), 1_000_000L * Money.K);
         // 時刻: 16時ごろに1日1回
-        check(e.cpus.breedMinute(o) >= 16 * 60 && e.cpus.breedMinute(o) <= 17 * 60, "種付けは16時〜17時の間のその馬主の時刻 " + e.cpus.breedMinute(o));
+        check(e.cpus.breedMinute(o) >= 0 && e.cpus.breedMinute(o) <= TradeSettings.i("cpu.breedSpreadMin"), "種付けは間隔の中のその馬主ごとのずらし分(0〜ずらし幅) " + e.cpus.breedMinute(o));
         // 選び方: 高すぎる種付け料は選ばない・妥当で強い馬を選ぶ
         Horse mare = null; for (Horse h : e.cpus.loadAll(o)) if (CpuOwner.catOf(h, T0, YEAR) == Cat.MARE) { mare = h; break; }
         Horse strong = playerHorse(e, "pl", "強い種牡馬", 71, Sex.COLT, 6, T0); Lifecycle.retire(strong);
@@ -337,15 +338,32 @@ public class TradeTests {
         long day0 = Math.floorDiv(T0 + 9 * 3_600_000L, 86_400_000L) * 86_400_000L - 9 * 3_600_000L;   // 日本時間0時
         long t15 = day0 + 15 * 3_600_000L, t18 = day0 + 18 * 3_600_000L;
         e2.cpus.tick(t15);
-        check(e2.cpus.get(o2.id).lastBreedDay == -1, "16時前は種付けしない");
+        long dFirst = e2.cpus.get(o2.id).lastBreedDay;
+        check(dFirst >= 0, "種付けの枠に入ると(初回でも)種付けする");
+        e2.cpus.tick(t15 + 40_000);
+        check(e2.cpus.get(o2.id).lastBreedDay == dFirst, "同じ枠でもう一度はしない");
         e2.cpus.tick(t18 + 60_000);
         long d1 = e2.cpus.get(o2.id).lastBreedDay;
-        check(d1 >= 0, "16時を過ぎると種付けする");
+        check(d1 > dFirst, "時間がたって次の枠に入ると、また種付けする(1日に何回かに分けて)");
         int logN = e2.cpus.get(o2.id).log.size();
-        e2.cpus.tick(t18 + 2 * 3_600_000L);
-        check(e2.cpus.get(o2.id).lastBreedDay == d1 && e2.cpus.get(o2.id).log.size() >= logN, "同じ日にもう一度はしない");
+        e2.cpus.tick(t18 + 60_000 + 40_000);
+        check(e2.cpus.get(o2.id).lastBreedDay == d1 && e2.cpus.get(o2.id).log.size() >= logN, "同じ枠にもう一度はしない");
         e2.cpus.tick(t18 + 24 * 3_600_000L + 60_000);
-        check(e2.cpus.get(o2.id).lastBreedDay == d1 + 16, "翌日にまた種付けする");
+        check(e2.cpus.get(o2.id).lastBreedDay == d1 + Math.round(1440 / TradeSettings.get("cpu.breedEveryMin")), "翌日の同じ時刻にまた種付けする");
+        // 1日の回数ぶん、日付(0時)をまたいでも種付けが続く
+        {
+            Env e4 = env();
+            TradeSettings.set("cpu.foreignFoalChance", 0);
+            CpuOwner o4 = cpu(e4, "夜通し", 60, T0);
+            e4.eco.setBalance(o4.uuid(), 500_000L * Money.K);
+            Set<Long> slots = new HashSet<>();
+            for (long t = day0 + 16 * 3_600_000L; t < day0 + 16 * 3_600_000L + 48 * 3_600_000L; t += 31_000L) {
+                e4.cpus.tick(t); slots.add(e4.cpus.get(o4.id).lastBreedDay);
+            }
+            int per = 1440 / TradeSettings.i("cpu.breedEveryMin");
+            check(slots.size() >= 2 * per - 1 && slots.size() <= 2 * per + 1, "2日間で、1日の回数の2倍ほど種付けの枠が使われる(" + slots.size() + "枠 / 1日" + per + "回)");
+        }
+        check(CpuOwners.perRunMax() * (1440 / TradeSettings.i("cpu.breedEveryMin")) >= TradeSettings.i("cpu.breedMaxPerDay"), "1回の頭数×回数で、1日の最大頭数をまかなえる");
         // 出産: 冠名のついた幼駒
         Env e3 = env();
         TradeSettings.set("cpu.foreignFoalChance", 0);
@@ -504,7 +522,7 @@ public class TradeTests {
         check(listed.saleRef.equals("sale:" + ev.id), "出品中の馬に印がつく");
         check(Eligibility.check(listed, e.data.races.values().iterator().next(), T0, YEAR) != null, "出品中の馬はレースに出られない");
         Ranch rn = new Ranch(e.data, e.eco);
-        check(!rn.train("s1", listed.id, Training.Kind.SPEED, T0).ok && !rn.retire("s1", listed.id).ok, "出品中の馬は訓練・引退できない");
+        check(!rn.train("s1", listed.id, Training.Kind.SPEED, T0).ok, "出品中の馬は訓練できない(引退はできる。TradeRaceTests)");
         check(Breeding.validate(listed, e.data.horse(mine.get(1).id), T0, true) != null, "出品中の馬は種付けできない");
         check(e.sales.withdraw(ev.id, "s1", mine.get(1).id, T0).ok, "受付中は取り下げられる");
         check(e.data.horse(mine.get(1).id).saleRef.isEmpty(), "取り下げると印が消える");
@@ -692,7 +710,9 @@ public class TradeTests {
         check(!e.market.list("sel", "売り手", g.id, 100L * Money.K, null, null, 0, T0).ok, "区分のない馬は出品できない");
         // 妊娠・レース登録中
         Horse rg = playerHorse(e, "sel", "登録中", 702, Sex.COLT, 3, T0); rg.registeredRaceId = "x"; e.data.saveHorse(rg);
-        check(!e.market.list("sel", "売り手", rg.id, 100L * Money.K, null, null, 0, T0).ok, "レース登録中は出品できない");
+        Ranch.Res rgl = e.market.list("sel", "売り手", rg.id, 100L * Money.K, null, null, 0, T0);   // 実際のレースにはもう無い古い印は、出品のとき消える(登録中のレースの扱いは TradeRaceTests)
+        check(rgl.ok && e.data.horse(rg.id).registeredRaceId.isEmpty(), "古い登録の印がついた馬も出品できる(印は消える)");
+        e.market.cancel(e.market.openOf("sel").stream().filter(x -> x.horseId.equals(rg.id)).findFirst().get().id, "sel", false, T0);
         TradeSettings.set("market.maxListings", 10);
         // コンピューター馬主が割安を買う
         Env e4 = env();

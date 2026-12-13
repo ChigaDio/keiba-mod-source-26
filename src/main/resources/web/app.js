@@ -45,6 +45,7 @@ const SCHEMA = {
       ['minEarnings', '最低累計賞金(G)', 'num'], ['requiredTitles', '必要な称号ID', 'idsfree'], ['requiredWins', '必要な勝利レース(いずれか)', 'idsof', 'raceIds'],
       ['onceInLifetime', '馬生で一度きり', 'bool'], ['setsSenior', '出走すると古馬になる', 'bool'], ['prize', '賞金総額(G)', 'num'], ['prizeShare', '賞金配分(1〜5着)', 'numlist5'],
       ['entryFee', '登録料(G)', 'num'], ['minField', '最小頭数', 'num'], ['maxField', '最大頭数', 'num'], ['gloryTitle', '勝利時の栄光(称号名)', 'text'],
+      ['jackpot', 'キャリーオーバー付き大型レース(的中者が出るまで積み立てが持ち越される)', 'bool'], ['jackpotSeed', '大型レース: 毎回の元手(G)', 'num'], ['jackpotType', '大型レース: 対象の券種(TRIFECTA=三連単 / TRIO=三連複 / EXACTA / QUINELLA / WIDE / WIN / PLACE)', 'text'],
       ['winSkillPoints', '勝利SP', 'num'], ['rainBias', '雨の傾向(0〜1、-1=競馬場任せ)', 'num', null, 0.05], ['comLevel', 'COM強さ(0=自動)', 'num'],
       ['auto', '自動処理レース(競馬場なし・結果だけ・別スケジュール)', 'bool'], ['autoIntervalMin', '自動レースの開催間隔(分)', 'num'], ['debutOnly', '新馬戦(未出走の馬だけ)', 'bool'], ['requiredWinsNote', '出走条件を満たさないとき表示する文', 'text'], ['description', '説明', 'textarea']] },
   stallions: { title: '種牡馬', label: o => o.name, sub: o => `${o.fee}G`, blank: () => ({ id: '', name: '', lineage: '', description: '', fee: 300, potential: { speed: 700, stamina: 700, power: 700, wit: 700, flex: 700 }, apt: Object.fromEntries(APT_KEYS.map(([k]) => [k, 'B'])), skills: [], wins: 8, g1Wins: 1, factors: [], ancestors: [] }),
@@ -302,7 +303,7 @@ async function renderRankings() {
 
 // ---------------------------------------------------------------- KPI
 let kpiSub = 'summary', kpiDays = 14, kpiOpen = null;
-const KPI_SUBS = [['summary', '概要'], ['users', 'ユーザー'], ['events', '行動ログ'], ['races', 'レース記録'], ['settings', '保存・出力']];
+const KPI_SUBS = [['summary', '概要'], ['ops', '営業'], ['retention', '定着'], ['economy', '経済'], ['rstats', 'レース分析'], ['users', 'ユーザー'], ['events', '行動ログ'], ['races', 'レース記録'], ['settings', '保存・出力']];
 const n0 = x => (x || 0).toLocaleString('ja-JP');
 const mins = ms => ms >= 3600000 ? Math.floor(ms / 3600000) + '時間' + Math.floor(ms % 3600000 / 60000) + '分' : Math.round(ms / 60000) + '分';
 const kdt = ms => ms ? new Date(ms).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
@@ -331,7 +332,7 @@ const dl = (kind, days) => h('a', { class: 'ghost', style: 'padding:7px 12px;bor
 async function renderKpi() {
   const root = h('div', {});
   root.append(h('div', { class: 'bar', style: 'margin:0 0 14px' }, KPI_SUBS.map(([k, l]) => h('button', { class: k === kpiSub ? '' : 'ghost', onclick: () => { kpiSub = k; kpiOpen = null; go('kpi'); } }, l))));
-  const fn = { summary: kpiSummary, users: kpiUsers, events: kpiEvents, races: kpiRaces, settings: kpiSettings }[kpiSub];
+  const fn = { summary: kpiSummary, ops: kpiOps, retention: kpiRetention, economy: kpiEconomy, rstats: kpiRaceStats, users: kpiUsers, events: kpiEvents, races: kpiRaces, settings: kpiSettings }[kpiSub];
   root.append(await fn());
   return root;
 }
@@ -363,6 +364,94 @@ async function kpiSummary() {
   const types = s.types;
   wrap.append(h('div', { class: 'card' }, h('h3', {}, `行動の内訳(${s.days}日間)`), h('table', {}, h('tr', {}, h('th', {}, '行動'), h('th', {}, '回数'), h('th', {}, '金額・数量の合計')),
     ...Object.keys(c).sort((a, b) => c[b] - c[a]).map(k => h('tr', {}, h('td', {}, types[k] || k), h('td', {}, n0(c[k])), h('td', {}, sm[k] ? n0(sm[k]) + (k === 'leave' ? '' : '') : ''))))));
+  return wrap;
+}
+
+
+// ---- KPI: 営業・定着・経済・レース分析
+/** お金を「1億2,345万G」の形で。 */
+const kMoney = n => { n = Math.round(n || 0); const a = Math.abs(n), sg = n < 0 ? '-' : ''; if (a >= 1e8) { const o = Math.floor(a / 1e8), m = Math.floor(a % 1e8 / 1e4); return sg + o.toLocaleString('ja-JP') + '億' + (m ? m.toLocaleString('ja-JP') + '万' : '') + 'G'; } if (a >= 1e4) return sg + Math.floor(a / 1e4).toLocaleString('ja-JP') + '万' + (a % 1e4 ? (a % 1e4).toLocaleString('ja-JP') : '') + 'G'; return sg + a.toLocaleString('ja-JP') + 'G'; };
+const kDays = (cur, set) => h('div', { class: 'bar', style: 'margin:0 0 12px' }, [7, 14, 30].map(d => h('button', { class: d === cur ? '' : 'ghost', onclick: () => { set(d); go('kpi'); } }, d + '営業日')));
+const kCard = (title, node, hint) => h('div', { class: 'card' }, h('h3', {}, title), hint ? h('p', { class: 'hint' }, hint) : null, node);
+const kGridCards = (...c) => h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px' }, c);
+const kHRow = (label, v, max, color, text) => h('div', { style: 'display:flex;align-items:center;gap:8px;margin:4px 0' }, h('div', { style: 'width:130px;font-size:13px' }, label), h('div', { style: `height:14px;border-radius:4px;background:${color || 'var(--gold)'};width:${Math.max(1, 100 * v / Math.max(1, max) * 0.55)}%` }), h('b', { style: 'font-size:13px' }, text != null ? text : n0(v)));
+function kHeat(rows, get, label, fmt = n0) {
+  const max = Math.max(1, ...rows.map(get));
+  return h('div', { style: 'display:grid;grid-template-columns:repeat(24,1fr);gap:3px' }, rows.map(r => { const v = get(r), a = v / max; return h('div', { title: `${r.hour}時: ${fmt(v)}${r.open ? '' : '(営業時間外)'}`, style: `text-align:center;font-size:10px;padding:6px 0;border-radius:4px;background:rgba(227,182,79,${0.08 + 0.85 * a});color:${a > 0.5 ? '#16120a' : 'var(--text)'};${r.open ? '' : 'opacity:.45;'}` }, h('div', {}, String(r.hour)), h('div', { style: 'font-weight:700' }, v ? fmt(v) : '')); }));
+}
+
+let kpiOpsDays = 14, kpiEcoDays = 14, kpiRsDays = 14;
+async function kpiOps() {
+  const o = await api('GET', 'kpi/ops?days=' + kpiOpsDays), st = o.ops, a = o.avg;
+  const wrap = h('div', {});
+  const hh = x => String(x).padStart(2, '0') + ':00';
+  wrap.append(h('div', { class: 'card' }, h('h3', {}, '営業時間'),
+    st.active ? h('p', {}, h('b', { style: 'color:' + (st.open ? 'var(--green,#5fb88a)' : 'var(--gold)') }, st.open ? '営業中' : '閉店中'), `  ${hh(st.openHour)} 〜 ${hh(st.closeHour)}(${(st.windowMin / 60).toFixed(1)}時間)`,
+      st.open ? `  / 閉店 ${kdt(st.closeAt)}` : `  / 次の開店 ${kdt(st.nextOpen)}`, `  / 今の営業日 ${st.dayKey}`)
+      : h('p', {}, '営業時間は使っていません(24時間で動かす設定)。設定の「営業時間」で変えられます。'),
+    h('p', { class: 'hint' }, '営業時間を使うと、閉店のあいだは馬が年を取らず、日課(クエスト・換金の上限・ランキング)とKPIの「日」は開店から次の開店までになります。')));
+  const ow = await api('GET', 'ops').catch(() => null);
+  if (ow && ow.warnings.length) wrap.append(h('div', { class: 'card' }, h('h3', {}, '営業時間の外にある予定'), h('p', { class: 'hint' }, 'サーバーが止まっている時間に決まっている予定は、開かれません。「営業時間の中へ寄せる」で、外にある時刻だけを営業時間の中へ動かせます(単発の開催枠は動かしません)。'),
+    h('table', {}, h('tr', {}, ['種類', '名前', '時刻'].map(x => h('th', {}, x))), ...ow.warnings.map(x => h('tr', {}, h('td', {}, x.kind), h('td', {}, x.name), h('td', {}, x.time)))),
+    h('div', { class: 'bar' }, h('button', { onclick: async () => { if (!confirm('営業時間の外にあるセールと開催枠の時刻を、営業時間の中へ動かします。よいですか?')) return; await call(() => api('POST', 'ops/fit', {})); go('kpi'); } }, '営業時間の中へ寄せる'))));
+  wrap.append(kDays(kpiOpsDays, d => kpiOpsDays = d));
+  wrap.append(kGrid(kTile('営業した日数', n0(a.sessions) + '日', '期間内に動きがあった日'), kTile('1営業のユニーク人数', a.active + '人', '平均'), kTile('同時接続のピーク', a.peak + '人', '1営業の平均'),
+    kTile('1人あたりのプレイ時間', mins(a.playMinPerUser * 60000), '1営業日あたり'), kTile('1営業のレース数', a.races + '回'), kTile('1営業の馬券購入', kMoney(a.bet)), kTile('営業時間外の行動', n0(a.off) + '回', 'Webなどで')));
+  const rows = o.rows;
+  wrap.append(kGridCards(kCard('ユニーク人数(営業日)', barChart(rows, r => r.active, '人数', '#5fb88a')), kCard('同時接続のピーク(人)', barChart(rows, r => r.peak, 'ピーク', '#7aa8e0'), '30秒ごとの計測の最大。ゲーム内のみ'),
+    kCard('1人あたりのプレイ時間(分)', barChart(rows, r => r.playPerUser, 'プレイ時間', '#c98bd8')), kCard('レース数(営業日)', barChart(rows, r => r.races, 'レース', '#e3b64f')),
+    kCard('馬券の購入額', barChart(rows, r => r.bet, '馬券', '#e3b64f', kMoney)), kCard('新規ユーザー', barChart(rows, r => r.newUsers, '新規', '#7aa8e0'))));
+  wrap.append(kCard('時間帯ごとの行動数', kHeat(o.hours, x => x.actions, '行動'), '色が濃いほど多い。薄く表示された時間は営業時間外。営業時間のはじめ・おわりに偏りがないかを見ます。'));
+  wrap.append(kCard('時間帯ごとの平均同時接続(人)', kHeat(o.hours, x => x.avgOnline, '同時接続', x => x.toFixed(1))));
+  wrap.append(h('div', { class: 'card' }, h('h3', {}, '営業日ごとの一覧'), h('table', {}, h('tr', {}, ['日', 'ユニーク', '新規', '参加', 'ピーク', '平均同時', 'プレイ(分/人)', '行動', 'レース', '馬券', '払戻', '営業時間外'].map(x => h('th', {}, x))),
+    ...rows.slice().reverse().map(r => h('tr', {}, h('td', {}, r.day.slice(4, 6) + '/' + r.day.slice(6)), h('td', {}, n0(r.active)), h('td', {}, n0(r.newUsers)), h('td', {}, n0(r.joins)), h('td', {}, n0(r.peak)), h('td', {}, r.avgOnline), h('td', {}, n0(r.playPerUser)),
+      h('td', {}, n0(r.actions)), h('td', {}, n0(r.races)), h('td', {}, kMoney(r.bet)), h('td', {}, kMoney(r.payout)), h('td', {}, n0(r.off)))))));
+  return wrap;
+}
+
+async function kpiRetention() {
+  const r = await api('GET', 'kpi/retention'), wrap = h('div', {});
+  wrap.append(kGrid(kTile('直近7営業日の平均DAU', r.dau + '人', '1営業日あたりのユニーク'), kTile('WAU(7営業日)', n0(r.wau) + '人'), kTile('MAU(30営業日)', n0(r.mau) + '人'),
+    kTile('DAU / WAU', r.dauWau + '%', '高いほど毎日来る人が多い'), kTile('DAU / MAU', r.dauMau + '%'), kTile('1回のプレイ時間', mins(r.avgSessionMin * 60000), `1人あたり ${r.sessionsPerUser}回参加`),
+    kTile('3営業日以上来ていない', n0(r.churned3) + '人', `記録のある ${n0(r.users)}人のうち。最近来た人 ${n0(r.recent3)}人`), kTile('1日だけで来なくなった人', n0(r.onlyOnce) + '人')));
+  const pc = v => v < 0 ? h('td', { style: 'text-align:center;opacity:.35' }, '-') : h('td', { style: `text-align:center;background:rgba(95,184,138,${0.08 + 0.6 * v / 100});font-weight:700` }, v + '%');
+  wrap.append(kCard('初日ごとの定着率(その人が最初に来た日から○日後に来たか)', h('table', {}, h('tr', {}, h('th', {}, '初日'), h('th', {}, '人数'), ...r.marks.map(m => h('th', {}, m + '日後'))),
+    h('tr', { style: 'font-weight:700' }, h('td', {}, '全体'), h('td', {}, n0(r.users)), ...r.overall.map(pc)),
+    ...r.cohorts.map(c => h('tr', {}, h('td', {}, c.day.slice(4, 6) + '/' + c.day.slice(6)), h('td', {}, n0(c.size)), ...c.pct.map(pc)))), '「営業日」で数えます(開店から次の開店まで)。-は、まだその日が来ていないものです。'));
+  const dist = (title, labels, vals) => kCard(title, h('div', {}, labels.map((l, i) => kHRow(l, vals[i], Math.max(...vals), '#7aa8e0', n0(vals[i]) + '人'))));
+  wrap.append(kGridCards(dist('来た日数の分布', ['1日', '2日', '3〜4日', '5〜9日', '10日以上'], r.byDays), dist('参加回数の分布', ['1回', '2回', '3〜4回', '5〜9回', '10回以上'], r.bySessions)));
+  return wrap;
+}
+
+async function kpiEconomy() {
+  const e = await api('GET', 'kpi/economy?days=' + kpiEcoDays), wrap = h('div', {});
+  wrap.append(kDays(kpiEcoDays, d => kpiEcoDays = d));
+  wrap.append(kGrid(kTile('入ったお金(収入)', kMoney(e.in), '賞金・払戻・報酬・両替など'), kTile('出たお金(支出)', kMoney(e.out), '馬券購入・エサ・施設・手数料など'), kTile('差し引き', kMoney(e.net), e.net >= 0 ? '増えています' : '減っています'),
+    kTile('人と人のあいだ', kMoney(e.move), '売買・種付け料・請求書(増減なし)')));
+  wrap.append(kGridCards(kCard('1日の収入(G)', barChart(e.series, r => r.in, '収入', '#5fb88a', kMoney)), kCard('1日の支出(G)', barChart(e.series, r => r.out, '支出', '#e3b64f', kMoney)),
+    kCard('1日の差し引き(G・プラスだけ)', barChart(e.series, r => Math.max(0, r.net), '差し引き', '#c98bd8', kMoney), '収入が支出を上回る日が続くと、ゲーム全体でお金が増え続けています(インフレ)')));
+  const KIND = { IN: '収入', OUT: '支出', MOVE: '人と人', REF: '参考' };
+  wrap.append(h('div', { class: 'card' }, h('h3', {}, '内訳'), h('p', { class: 'hint' }, 'おおよその分類です。馬券は「購入(支出)」と「払戻(収入)」を別に数えるので、差が馬券で動いた純増減です。'),
+    h('table', {}, h('tr', {}, ['種類', '区分', '回数', '金額・数量'].map(x => h('th', {}, x))), ...e.rows.map(r => h('tr', {}, h('td', {}, r.label), h('td', {}, KIND[r.kind] || r.kind), h('td', {}, n0(r.count)), h('td', {}, r.sum ? (r.kind === 'REF' ? n0(r.sum) : kMoney(r.sum)) : ''))))));
+  const wt = (title, d) => kCard(title, h('table', {}, ...[['人数', n0(d.n) + '人'], ['合計', kMoney(d.total)], ['中央値', kMoney(d.median)], ['平均', kMoney(d.mean)], ['上位10%の財布', kMoney(d.p90) + ' 以上'], ['上位1%の財布', kMoney(d.p99) + ' 以上'], ['最大', kMoney(d.max)],
+    ['下位25%の平均', kMoney(d.bottom25)], ['上位10%が持つ割合', d.top10Share + '%'], ['ジニ係数', d.gini + '(0=みんな同じ・1=ひとり占め)']].map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v)))));
+  wrap.append(h('h3', {}, 'お金の持ち方(いまの財布)'), kGridCards(wt('プレイヤー', e.wealth.players), wt('視聴者', e.wealth.viewers), wt('CPU馬主', e.wealth.cpu)));
+  return wrap;
+}
+
+async function kpiRaceStats() {
+  const r = await api('GET', 'kpi/raceStats?days=' + kpiRsDays), wrap = h('div', {}), t = r.total;
+  wrap.append(kDays(kpiRsDays, d => kpiRsDays = d));
+  wrap.append(kGrid(kTile('レース数', n0(t.races) + '回', `平均 ${t.field}頭`), kTile('1番人気の勝率', t.favPct + '%', '馬券の対象馬のうち'), kTile('荒れた割合', t.roughPct + '%', '勝ち馬の単勝が10倍以上'), kTile('勝ち馬の平均オッズ', t.winOdds + '倍'),
+    kTile('払戻率', t.backPct + '%', '馬券の払戻÷購入。売上から引かれる分を除いた返り'), kTile('ユーザー馬の勝率', t.userWinPct + '%', `1レース ${t.userHorses}頭`), kTile('侵略レース', n0(t.invRaces) + '回', `侵略馬の勝利 ${n0(t.invWins)}回`)));
+  const gr = r.grades.filter(g => g.races);
+  wrap.append(h('div', { class: 'card' }, h('h3', {}, 'クラス別'), h('table', {}, h('tr', {}, ['クラス', 'レース', '頭数', '1番人気勝率', '荒れ', '勝ち馬オッズ', '1番人気オッズ', '1レースの馬券', '払戻率', 'ユーザー馬/レース', 'ユーザー勝率', '侵略(勝)'].map(x => h('th', {}, x))),
+    ...gr.map(g => h('tr', {}, h('td', {}, g.label), h('td', {}, n0(g.races)), h('td', {}, g.field), h('td', {}, g.favPct + '%'), h('td', {}, g.roughPct + '%'), h('td', {}, g.winOdds + '倍'), h('td', {}, g.favOdds + '倍'), h('td', {}, kMoney(g.bet)), h('td', {}, g.backPct + '%'), h('td', {}, g.userHorses), h('td', {}, g.userWinPct + '%'), h('td', {}, g.invRaces ? `${g.invRaces}(${g.invWins})` : '-')))),
+    h('p', { class: 'hint' }, '目安: 1番人気の勝率は35〜45%・荒れは10〜25%くらいがちょうどよい。1番人気が堅すぎると馬券が退屈に、荒れすぎるとオッズが信用できなくなります。')));
+  wrap.append(kGridCards(kCard('1番人気の勝率(%)', barChart(r.series, x => x.favPct, '1番人気', '#e3b64f', x => x + '%')), kCard('荒れた割合(%)', barChart(r.series, x => x.roughPct, '荒れ', '#c98bd8', x => x + '%')),
+    kCard('払戻率(%)', barChart(r.series, x => x.backPct, '払戻率', '#5fb88a', x => x + '%')), kCard('レース数', barChart(r.series, x => x.races, 'レース', '#7aa8e0'))));
+  wrap.append(h('div', { class: 'card' }, h('h3', {}, '馬券の種類'), h('table', {}, h('tr', {}, ['種類', '枚数', '購入', '払戻', '購入の割合', '払戻率'].map(x => h('th', {}, x))),
+    ...r.types.sort((a, b) => b.bet - a.bet).map(x => h('tr', {}, h('td', {}, x.label), h('td', {}, n0(x.count)), h('td', {}, kMoney(x.bet)), h('td', {}, kMoney(x.payout)), h('td', {}, x.sharePct + '%'), h('td', {}, x.backPct + '%'))))));
   return wrap;
 }
 
@@ -441,7 +530,7 @@ async function kpiSettings() {
 }
 
 // ---------------------------------------------------------------- 起動
-const TABS = [['dashboard', 'ダッシュボード'], ['races', 'レース'], ['coverage', '出走の穴'], ['venues', '競馬場'], ['stallions', '種牡馬'], ['cpu', 'CPU馬'], ['dummies', 'ダミー馬'], ['titles', '異名・称号'], ['crowns', '三冠・栄光'], ['skills', 'スキル'], ['auto', '自動レース'], ['horses', '馬'], ['players', 'プレイヤー'], ['owners', 'CPU馬主'], ['farms', '生産牧場'], ['salevenues', 'セール会場'], ['trademon', 'セール・売買'], ['exchange', '換金所'], ['stocks', '株'], ['tipsters', '勝負師'], ['black', '闇市'], ['tradeset', '取引の設定'], ['broadcast', '全体通知'], ['guard', '荒らし対策'], ['backup', 'バックアップ'], ['kpi', 'KPI'], ['rankings', 'ランキング・殿堂'], ['paper', 'スポーツ紙・ライバル'], ['settings', '設定'], ['docs', '管理ドキュメント']];
+const TABS = [['dashboard', 'ダッシュボード'], ['races', 'レース'], ['coverage', '出走の穴'], ['venues', '競馬場'], ['stallions', '種牡馬'], ['cpu', 'CPU馬'], ['dummies', 'ダミー馬'], ['titles', '異名・称号'], ['crowns', '三冠・栄光'], ['skills', 'スキル'], ['auto', '自動レース'], ['horses', '馬'], ['players', 'プレイヤー'], ['owners', 'CPU馬主'], ['farms', '生産牧場'], ['salevenues', 'セール会場'], ['trademon', 'セール・売買'], ['exchange', '換金所'], ['babel', 'バベルの塔'], ['stocks', '株'], ['tipsters', '勝負師'], ['black', '闇市'], ['world', '世界イベント'], ['ops', '営業時間'], ['tradeset', '取引の設定'], ['broadcast', '全体通知'], ['guard', '荒らし対策'], ['backup', 'バックアップ'], ['kpi', 'KPI'], ['rankings', 'ランキング・殿堂'], ['paper', 'スポーツ紙・ライバル'], ['settings', '設定'], ['docs', '管理ドキュメント']];
 async function go(t) {
   tab = t;
   $('#tabs').replaceChildren(...TABS.map(([k, l]) => h('button', { class: k === tab ? 'on' : '', onclick: () => go(k) }, l)));
@@ -449,7 +538,7 @@ async function go(t) {
   try {
     META = await api('GET', 'meta');
     META.races = Object.fromEntries((await api('GET', 'races')).items.map(r => [r.id, r.name]));
-    const view = t === 'dashboard' ? await renderDashboard() : t === 'venues' ? await renderVenues() : t === 'settings' ? await renderSettings() : t === 'horses' ? await renderHorses() : t === 'players' ? await renderPlayers() : t === 'auto' ? await renderAuto() : t === 'rankings' ? await renderRankings() : t === 'kpi' ? await renderKpi() : t === 'owners' ? await renderOwners() : t === 'farms' ? await renderFarms() : t === 'salevenues' ? await renderSaleVenues() : t === 'trademon' ? await renderTradeMon() : t === 'tradeset' ? await renderTradeSet() : t === 'coverage' ? await renderCoverage() : t === 'stocks' ? await renderStocks() : t === 'tipsters' ? await renderTipsters() : t === 'black' ? await renderBlack() : t === 'exchange' ? await renderExchange() : t === 'broadcast' ? await renderBroadcast() : t === 'guard' ? await renderGuard() : t === 'backup' ? await renderBackup() : t === 'dummies' ? await renderDummies() : t === 'docs' ? await renderDocs() : t === 'paper' ? await renderPaper() : await renderCollection(t);
+    const view = t === 'dashboard' ? await renderDashboard() : t === 'venues' ? await renderVenues() : t === 'settings' ? await renderSettings() : t === 'horses' ? await renderHorses() : t === 'players' ? await renderPlayers() : t === 'auto' ? await renderAuto() : t === 'rankings' ? await renderRankings() : t === 'kpi' ? await renderKpi() : t === 'owners' ? await renderOwners() : t === 'farms' ? await renderFarms() : t === 'salevenues' ? await renderSaleVenues() : t === 'trademon' ? await renderTradeMon() : t === 'tradeset' ? await renderTradeSet() : t === 'coverage' ? await renderCoverage() : t === 'stocks' ? await renderStocks() : t === 'tipsters' ? await renderTipsters() : t === 'black' ? await renderBlack() : t === 'ops' ? await renderOps() : t === 'world' ? await renderWorld() : t === 'exchange' ? await renderExchange() : t === 'babel' ? await renderBabel() : t === 'broadcast' ? await renderBroadcast() : t === 'guard' ? await renderGuard() : t === 'backup' ? await renderBackup() : t === 'dummies' ? await renderDummies() : t === 'docs' ? await renderDocs() : t === 'paper' ? await renderPaper() : await renderCollection(t);
     main.replaceChildren(view);
   } catch (e) { main.replaceChildren(h('p', { class: 'err' }, e.message)); }
 }

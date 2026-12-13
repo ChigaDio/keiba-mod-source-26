@@ -122,6 +122,8 @@ public final class BlackService {
             if (isDoor(v.spots.get("blk_out"), pos)) {
                 return leave(p, lv, v.spots.get("blk_up"));
             }
+            if (isDoor(v.spots.get("ug_door"), pos))
+                return ugDoor(p, b);
         }
         // セール会場
         if (ks.trade() == null)
@@ -134,8 +136,43 @@ public final class BlackService {
                 return enter(p, b, lv, SaleHallPlan.spotWorld(v.x, v.y, v.z, v.facing, "blk_in"));
             if (isDoor(SaleHallPlan.spotWorld(v.x, v.y, v.z, v.facing, "blk_out"), pos))
                 return leave(p, lv, SaleHallPlan.spotWorld(v.x, v.y, v.z, v.facing, "blk_up"));
+            if (isDoor(SaleHallPlan.spotWorld(v.x, v.y, v.z, v.facing, "ug_door"), pos))
+                return ugDoor(p, b);
         }
         return false;
+    }
+
+    /**
+     * 闇市の特別な扉(地下競馬場への入口)。裏パスポートを手に持っていないなら何も起こさない(false)。
+     * 持っていて、ランクが足りれば地下競馬場へ。ランクが足りなければ、必要なランクだけを小声で伝える。
+     */
+    private boolean ugDoor(ServerPlayer p, BlackMarket b) {
+        String u = p.getStringUUID();
+        if (!hasPassport(p) || !b.everHad(u))
+            return false;
+        if (!com.keiba.core.Underground.on()) {
+            say(p, "§8……この扉は、いまは閉ざされている。");
+            return true;
+        }
+        if (!com.keiba.core.Underground.canVisit(ks.store(), u)) {
+            say(p, "§8……お前には、まだ早い。(裏パスポートのランク" + TradeSettings.i("ug.visitRank") + "以上)");
+            return true;
+        }
+        Venue ug = null;
+        for (Venue v : ks.data().venues.values())
+            if (com.keiba.core.Underground.isVenue(v) && v.origin != null && !v.spots.isEmpty())
+                ug = v;
+        net.minecraft.world.phys.Vec3 at = ug == null ? null : com.keiba.mc.world.VenueGeometry.spot(ug, "ticket");
+        ServerLevel lv = ug == null ? null : ks.levelOf(ug);
+        if (at == null || lv == null) {
+            say(p, "§8……扉の向こうは、まだ造られていない。");
+            return true;
+        }
+        if (p.isPassenger())
+            p.stopRiding();
+        p.teleportTo(lv, at.x, at.y + 0.1, at.z, Set.of(), p.getYRot(), 0f, false);
+        say(p, "§c……ようこそ、地の底へ。");
+        return true;
     }
 
     private static boolean isDoor(int[] s, BlockPos pos) {
@@ -249,11 +286,8 @@ public final class BlackService {
                         return new String[] { SpecialItems.UI_OFF, "0" };
                     r = b.use(u, Json.str(a, "horse", ""), Json.str(a, "item", ""), now, true);
                     break;
-                case "black.sab":
-                    if (!SpecialItems.useViaUi())
-                        return new String[] { SpecialItems.UI_OFF, "0" };
-                    r = b.sabotage(u, Json.str(a, "target", ""), Json.str(a, "item", ""), now, true);
-                    break;
+                case "black.sab":   // 妨害は、実物を手に持って相手の馬を直接右クリックする(画面からは使えない)
+                    return new String[] { SpecialItems.SAB_DIRECT, "0" };
                 case "black.rank":
                     r = b.rankUp(u, now);
                     break;

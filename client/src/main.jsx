@@ -7,6 +7,9 @@ import { Player } from './player.jsx';
 import { ToastHost, fmtG } from './ui.jsx';
 import './broadcast.js';
 import { Badges, Profile } from './badges.jsx';
+import { Syndicates, SyndicateDetail } from './syndicate.jsx';
+import { Quests } from './quests.jsx';
+import { UgEventBanner } from './ugevent.jsx';
 import { ClubDetail, Clubs, Hof, Home, Horse, Me, Race, Ranking, ResultDetail, Results, Watch } from './viewer.jsx';
 
 function route() {
@@ -15,7 +18,7 @@ function route() {
   return seg;
 }
 
-const NAV = [['/', 'レース'], ['/results', '結果'], ['/clubs', '一口馬主'], ['/ranking', 'ランキング'], ['/hof', '殿堂']];
+const NAV = [['/', 'レース'], ['/results', '結果'], ['/clubs', '一口馬主'], ['/syndicates', 'シンジケート'], ['/quests', 'クエスト'], ['/ranking', 'ランキング'], ['/hof', '殿堂']];
 
 function Shell({ seg, children }) {
   const { me } = useAuth();
@@ -27,7 +30,7 @@ function Shell({ seg, children }) {
         <nav aria-label="メイン">{NAV.map(([to, l]) => <a key={to} href={'#' + to} aria-current={cur === to || (to !== '/' && cur.startsWith(to)) ? 'page' : undefined}>{l}</a>)}</nav>
         <a className="me-pill" href="#/me">{me ? <><b>{me.name}</b><span className="mono">{fmtG(me.balance)}</span></> : 'ログイン / はじめる'}</a>
       </header>
-      <main>{children}</main>
+      <main><UgEventBanner />{children}</main>
       <footer className="foot"><a href="#/my">オーナー</a><a href="#/admin">管理</a><a href="#/obs">OBS用</a></footer>
     </>
   );
@@ -52,6 +55,8 @@ function App() {
     case 'horse': page = <Horse id={b} key={b} />; break;
     case 'clubs': page = <Clubs />; break;
     case 'club': page = <ClubDetail id={b} key={b} />; break;
+    case 'syndicates': page = b ? <SyndicateDetail id={b} key={b} /> : <Syndicates />; break;
+    case 'quests': page = <Quests />; break;
     case 'ranking': page = <Ranking />; break;
     case 'hof': page = <Hof />; break;
     case 'me': page = <Me />; break;

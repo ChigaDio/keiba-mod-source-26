@@ -59,6 +59,12 @@ public final class UiService {
         ks.data().kpi.log(type, p.getStringUUID(), p.getGameProfile().name(), h == null ? null : h.id, action.equals("exchange") ? Json.i(a, "count", 0) : 0, detail, "mc", now());
     }
 
+    /** 組み立て済みの view model をそのまま送る(カジノの結果など)。 */
+    public void push(ServerPlayer p, String screen, Map<String, Object> vm) {
+        vm.put("screen", screen);
+        Net.sendUi(p, screen, Json.write(vm));
+    }
+
     private void send(ServerPlayer p, String screen, String arg, String toast, boolean ok) {
         Map<String, Object> vm;
         try {
@@ -87,7 +93,7 @@ public final class UiService {
                 return f == null ? Json.map("error", "この馬券の記録が見つかりません") : Json.map("face", f);
             }
             case "paddock": return paddockScreen(p, arg);
-            case "newspaper": return newspaperScreen(arg);
+            case "newspaper": return newspaperScreen(p.getStringUUID(), arg);
             case "paper": return paperVm(paperViews.get(p.getStringUUID()));
             case "wallet": return Json.map("rate", RanchService.emeraldToG, "starterPrice", RanchService.starterFoalPrice);
             case "tablet": return tabletScreen(p);
@@ -95,13 +101,40 @@ public final class UiService {
             case "admin":
                 if (!AdminService.isAdmin(p)) throw new IllegalStateException("管理者権限(OP)が必要です");
                 return admin.screen(p, arg);
-            case "terminal": return terminalScreen();
+            case "terminal": return terminalScreen(p.getStringUUID());
+            case "custom": {   // カスタムレース(受付NPC・タブレット)
+                Map<String, Object> cu = com.keiba.web.CustomApi.screen(data(), ks.scheduler(), ks.economy(), p.getStringUUID(), ks.now());
+                cu.put("wallet", cu.get("balance"));
+                return cu;
+            }
             case "teleport": return tp.screen(p);
+            case "babel":
+                if (ks.babel() == null) throw new IllegalStateException("バベルの塔は使えません");
+                return ks.babel().screen(p, arg);
+            case "casino":
+                if (ks.babel() == null) throw new IllegalStateException("カジノは使えません");
+                return ks.babel().casinoScreen(p, arg);
             case "tipster": return ks.tipsters().screen(p, arg);
             case "results": return resultsScreen();
             case "farm": return farmScreen(p);
-            case "ranch": return ranchScreen(p);
+            case "ranch": case "ranchbuild": return ranchScreen(p);
+            case "help": return Json.map("sections", com.keiba.core.HelpGuide.sections());
+            case "event": {
+                Map<String, Object> ev = new LinkedHashMap<>(data().world.adminView(now()));
+                ev.remove("kinds");
+                if (Underground.canSee(ks.store(), p.getStringUUID())) // 闇開催人への依頼は、裏パスポートを持つ人にだけ見せる
+                    ev.put("host", data().world.hostState(p.getStringUUID(), now()));
+                return ev;
+            }
             case "livery": return Livery.screen(data(), p.getStringUUID(), p.getGameProfile().name());
+            case "letters": return com.keiba.web.PostalApi.letters(data(), p.getStringUUID(), p.getGameProfile().name(), now());
+            case "invoice": {   // arg: "p|<名前>" 相手さがし / "i|<語>" アイテムさがし
+                Map<String, Object> iv = com.keiba.web.PostalApi.invoices(data(), ks.economy(), p.getStringUUID(), now());
+                int bar = arg.indexOf('|');
+                if (bar > 0) iv.put("found", com.keiba.web.PostalApi.search(data(), p.getStringUUID(), arg.startsWith("p") ? "player" : "item", arg.substring(bar + 1), now()).get("items"));
+                iv.put("foundKind", bar > 0 ? arg.substring(0, bar) : "");
+                return iv;
+            }
             case "ranking": case "leaderboard": return rankingScreen();
             case "sales": return trade(p, "GET", "sales", null, "");
             case "sale": {
@@ -265,6 +298,17 @@ public final class UiService {
         m.put("cooldownMs", Math.max(0, Training.CFG.cooldownMs - (now - h.lastTrainMs)));
         m.put("restCooldownMs", Math.max(0, Training.CFG.restCooldownMs - (now - h.lastRestMs)));
         m.put("feedCooldownMs", Math.max(0, Training.CFG.feedCooldownMs - (now - h.lastFeedMs)));
+        // この馬に合う、登録受付中のレース(マイページ・タブレット・右クリックの画面で同じものを出す)
+        List<Object> rec = new ArrayList<>();
+        try {
+            for (RaceRecommend.Rec r : RaceRecommend.pick(data(), ks.scheduler(), ks.autoRaces() == null ? null : ks.autoRaces().openInstances(), h, p.getStringUUID(), now, 4))
+                rec.add(RaceRecommend.toMap(r, now));
+        } catch (RuntimeException e) {
+            // おすすめが出せなくても、訓練の画面は開く
+        }
+        m.put("recommend", rec);
+        m.put("bestStyle", h.style == null ? "SENKO" : h.style.name());
+        m.put("registeredRace", h.registeredRaceId);
         m.put("buff", h.buffKind >= 0 && now < h.buffUntilMs ? (h.buffKind == 5 ? "全般" : Stats.NAMES[h.buffKind]) + " x" + h.buffMul : "");
         return m;
     }
@@ -334,30 +378,69 @@ public final class UiService {
             RaceDef d = data().races.get(inst.raceId);
             Venue v = data().venues.get(inst.venueId);
             if (d == null || v == null) continue;
+            if (Underground.isRace(d) && !Underground.canSee(ks.store(), p.getStringUUID())) continue;   // 裏パスポートが無い人には、地下のレースは出さない
+            String ugBlk = Underground.isRace(d) ? Underground.entryBlock(ks.store(), p.getStringUUID()) : null;
             List<Object> hs = new ArrayList<>();
             for (Horse h : mine) {
                 boolean entered = inst.entryOf(h.id) != null;
-                String why = entered ? "登録済み" : h.registeredRaceId.startsWith("auto-") ? "自動開催のレースに登録済み"
+                String why = entered ? "登録済み"
+                        : ugBlk != null ? ugBlk : h.registeredRaceId.startsWith("auto-") ? "自動開催のレースに登録済み"
                         : h.location != Location.FARM && ks.scheduler().livePhase(h.id) == null ? "牧場にいません" : Eligibility.check(h, d, now, Training.CFG.yearMs);
+                if (why == null) {
+                    boolean oneMore = false;
+                    if (!d.customId.isEmpty()) for (RaceInstance.Entry en : inst.entries) if (!en.com && p.getStringUUID().equals(en.ownerUuid)) oneMore = true;
+                    why = oneMore ? "カスタムレースには、1人1頭までしか出せません" : ks.scheduler().timeConflict(h.id, inst, now);   // 同じ時間帯の別のレースに出ていないか
+                }
                 List<Object> styles = new ArrayList<>();
                 for (Style s : Style.values()) styles.add(Json.map("style", s.name(), "label", s.label, "apt", h.apt.style(s).name()));
                 hs.add(Json.map("id", h.id, "name", h.name, "ok", why == null, "reason", why == null ? "" : why, "entered", entered,
                         "surfaceApt", h.apt.surface(d.surface).name(), "distApt", h.apt.distance(DistanceType.of(d.distance)).name(),
                         "best", h.style == null ? "SENKO" : h.style.name(), "styles", styles));
             }
-            races.add(Json.map("instance", inst.id, "race", d.name, "grade", d.grade.name(), "venue", v.name, "type", v.type.name(), "surface", d.surface.label, "distance", d.distance,
+            races.add(Json.map("instance", inst.id, "race", d.name, "jp", data().jackpot.infoOr(d), "grade", d.grade.name(), "venue", v.name, "type", v.type.name(), "surface", d.surface.label, "distance", d.distance,
                     "age", d.ageRule.label, "prize", d.prize, "fee", d.entryFee, "remainingMs", ks.scheduler().remaining(inst, now), "entries", inst.playerEntryCount(), "max", d.maxField,
-                    "desc", d.description, "glory", d.gloryTitle, "horses", hs));
+                    "desc", d.description, "glory", d.gloryTitle, "horses", hs,
+                    "entrantList", com.keiba.web.RaceInfo.entrantsOf(data(), inst, p.getStringUUID())));
         }
+        // 自動開催のレース(新馬戦・未勝利など)。締め切りまで登録できる
+        if (ks.autoRaces() != null)
+            for (RaceInstance inst : ks.autoRaces().openInstances()) {
+                if (!instArg.isEmpty() && !inst.id.equals(instArg))
+                    continue;
+                RaceDef d = data().races.get(inst.raceId);
+                if (d == null)
+                    continue;
+                List<Object> hs = new ArrayList<>();
+                for (Horse h : mine) {
+                    boolean entered = h.registeredRaceId.equals(inst.id);
+                    String why = entered ? "登録済み" : !h.registeredRaceId.isEmpty() ? "他のレースに登録済み"
+                            : h.location != Location.FARM ? "牧場にいません" : Eligibility.check(h, d, now, Training.CFG.yearMs);
+                    List<Object> styles = new ArrayList<>();
+                    for (Style s : Style.values()) styles.add(Json.map("style", s.name(), "label", s.label, "apt", h.apt.style(s).name()));
+                    hs.add(Json.map("id", h.id, "name", h.name, "ok", why == null, "reason", why == null ? "" : why, "entered", entered,
+                            "surfaceApt", h.apt.surface(d.surface).name(), "distApt", h.apt.distance(DistanceType.of(d.distance)).name(),
+                            "best", h.style == null ? "SENKO" : h.style.name(), "styles", styles));
+                }
+                races.add(Json.map("instance", inst.id, "race", d.name, "grade", d.grade.name(), "venue", "自動開催", "type", "AUTO", "surface", d.surface.label,
+                        "distance", d.distance, "age", d.ageRule.label, "prize", d.prize, "fee", d.entryFee, "remainingMs", Math.max(0, inst.closeMs - now),
+                        "entries", inst.playerEntryCount(), "max", d.maxField, "desc", d.description, "glory", d.gloryTitle, "horses", hs,
+                        "entrantList", com.keiba.web.RaceInfo.entrantsOf(data(), inst, p.getStringUUID())));
+            }
         return Json.map("races", races);
     }
 
     private Map<String, Object> bettingScreen(ServerPlayer p, String instId) {
         RaceInstance inst = ks.scheduler().instance(instId);
         RaceFactory.Prepared pr = ks.scheduler().prepared(instId);
+        boolean ugOk = Underground.canSee(ks.store(), p.getStringUUID());
+        if (pr != null && !ugOk && Underground.isRace(pr.def)) { inst = null; pr = null; }   // 地下のレースは、裏パスポートが無い人には見せない
         if (inst == null || pr == null) {
             // 発売中のレースを探す
-            for (RaceInstance i : ks.scheduler().all()) if (ks.scheduler().bettingOpen(i, now()) && ks.scheduler().prepared(i.id) != null) { inst = i; pr = ks.scheduler().prepared(i.id); break; }
+            for (RaceInstance i : ks.scheduler().all()) {
+                RaceFactory.Prepared q = ks.scheduler().prepared(i.id);
+                if (q == null || !ks.scheduler().bettingOpen(i, now()) || (!ugOk && Underground.isRace(q.def))) continue;
+                inst = i; pr = q; break;
+            }
         }
         if (inst == null || pr == null) return Json.map("open", false, "message", "現在発売中のレースはありません。");
         double[] win = pr.pool.winOdds(), plc = pr.pool.placeOddsLow();
@@ -376,7 +459,7 @@ public final class UiService {
         for (Betting.Ticket t : ks.scheduler().ticketsOf(inst.id))
             if (t.playerId.equals(p.getStringUUID())) mineT.add(Json.map("label", t.label(), "amount", t.amount, "settled", t.settled, "payout", t.payout));
         RaceDef d = pr.def;
-        return Json.map("open", ks.scheduler().bettingOpen(inst, now()), "instance", inst.id, "race", d.name, "grade", d.grade.name(), "venue", pr.venue.name,
+        return Json.map("open", ks.scheduler().bettingOpen(inst, now()), "instance", inst.id, "race", d.name, "jp", data().jackpot.infoOr(d), "grade", d.grade.name(), "venue", pr.venue.name,
                 "conditions", pr.paper.conditions, "state", inst.state.label, "remainingMs", ks.scheduler().remaining(inst, now()),
                 "headline", pr.paper.headline, "pace", pr.paper.paceForecast, "entrants", es, "betTypes", types, "tickets", mineT,
                 "unit", Betting.unit(), "takeout", Betting.TAKEOUT);
@@ -414,12 +497,36 @@ public final class UiService {
         return vm;
     }
 
-    private Map<String, Object> newspaperScreen(String instId) {
+    private Map<String, Object> newspaperScreen(String uuid, String instId) {
+        boolean ugOk = Underground.canSee(ks.store(), uuid);
         RaceFactory.Prepared pr = ks.scheduler().prepared(instId);
-        if (pr == null) for (RaceInstance i : ks.scheduler().all()) if (ks.scheduler().prepared(i.id) != null) { pr = ks.scheduler().prepared(i.id); break; }
+        if (pr != null && !ugOk && Underground.isRace(pr.def)) pr = null;   // 地下の新聞は、裏パスポートが無い人には出さない
+        if (pr == null) for (RaceInstance i : ks.scheduler().all()) {
+            RaceFactory.Prepared q = ks.scheduler().prepared(i.id);
+            if (q != null && (ugOk || !Underground.isRace(q.def))) { pr = q; break; }
+        }
         Map<String, Object> face = PaperFace.build(pr, now());
         if (face == null) return Json.map("open", false, "message", "新聞は出走表の確定後に発行されます。");
-        return paperVm(face);
+        Map<String, Object> vm = paperVm(face);
+        // 同じころに開かれているレースの新聞に切り替えるための一覧(開始の近い順)
+        List<RaceFactory.Prepared> ps = new ArrayList<>();
+        for (RaceInstance i : ks.scheduler().all()) {
+            RaceFactory.Prepared q = ks.scheduler().prepared(i.id);
+            if (q == null || q.inst == null || q.def == null) continue;
+            if (!ugOk && Underground.isRace(q.def)) continue;
+            if (q.inst.state == RaceInstance.State.DONE || q.inst.state == RaceInstance.State.RETURN || q.inst.settled) continue;
+            ps.add(q);
+        }
+        ps.sort(Comparator.comparingLong((RaceFactory.Prepared q) -> q.inst.closeMs).thenComparing(q -> q.inst.id));
+        List<Object> others = new ArrayList<>();
+        for (RaceFactory.Prepared q : ps) {
+            if (others.size() >= 24) break;
+            String vn = q.venue == null ? "" : q.venue.name.replace("競馬場", "");
+            String hhmm = q.inst.closeMs > 0 ? java.time.Instant.ofEpochMilli(q.inst.closeMs).atZone(TicketFace.ZONE).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) : "";
+            others.add(Json.map("id", q.inst.id, "label", vn + " " + TicketFace.raceNo(q.def.grade, q.inst.seq) + "R" + (hhmm.isEmpty() ? "" : " " + hhmm), "grade", q.def.grade.label));
+        }
+        if (others.size() > 1) vm.put("others", others);
+        return vm;
     }
 
     /** タブレットのホーム画面: アイコン(画面ID・名前・図柄の1文字・色・説明)の一覧。 */
@@ -440,19 +547,33 @@ public final class UiService {
                 {"teleport", "テレポート", "移", "7FE0E0", "競馬場・牧場・セールへ"},
                 {"wallet", "ウォレット", "金", "9BE0B4", "エメラルド⇔G"},
                 {"livery", "勝負服", "服", "EC7063", "勝負服・メンコ"},
+                {"letters", "ファンレター", "文", "F4A6C7", "届いた手紙・贈り物"},
+                {"invoice", "請求書", "請", "8EC5FF", "請求する・支払う"},
+                {"event", "イベント", "祭", "E0645C", "開催中・予定のイベント"},
+                {"ranchbuild", "牧場づくり", "築", "8BE6A9", "建てる・引っ越す・改築"},
+                {"help", "ヘルプ", "助", "6EC6FF", "はじめての人へ・遊び方"},
         };
         List<Object> l = new ArrayList<>();
-        for (String[] a : apps) l.add(Json.map("screen", a[0], "label", a[1], "icon", a[2], "color", Integer.parseInt(a[3], 16), "desc", a[4]));
+        String me = p.getStringUUID();
+        for (String[] a : apps) {
+            Map<String, Object> app = Json.map("screen", a[0], "label", a[1], "icon", a[2], "color", Integer.parseInt(a[3], 16), "desc", a[4]);
+            // 未読の手紙・未払いの請求があれば、アイコンの右上にビックリマークを出す
+            int badge = a[0].equals("letters") ? data().letters.unread(me) : a[0].equals("invoice") ? data().invoices.pendingFor(me, now()) : a[0].equals("event") && data().world.activeKind(now()) != null ? 1 : 0;
+            if (badge > 0) app.put("badge", badge);
+            l.add(app);
+        }
         // 裏パスポートを一度でも手に入れた人にだけ、悪魔のアイコンが増える(ここで持ち物の使用・パスポートの解放ができる)
         if (ks.trade() != null && SpecialItems.enabled() && ks.trade().black.everHad(p.getStringUUID()))
             l.add(Json.map("screen", "black", "label", "闇市", "icon", "魔", "color", 0xB71C1C, "desc", "裏の品物・解放"));
-        return Json.map("apps", l);
+        return Json.map("apps", l, "world", com.keiba.web.WorldApi.view(data(), me, now()));
     }
 
-    private Map<String, Object> terminalScreen() {
+    private Map<String, Object> terminalScreen(String uuid) {
         List<Object> vs = new ArrayList<>();
         long now = now();
+        boolean ugOk = Underground.canSee(ks.store(), uuid);
         for (Venue v : data().venues.values()) {
+            if (Underground.isVenue(v) && !ugOk) continue;
             List<Object> act = new ArrayList<>();
             for (RaceInstance i : ks.scheduler().activeOf(v.id)) {
                 RaceDef d = data().races.get(i.raceId);
@@ -542,9 +663,44 @@ public final class UiService {
             String screen = Json.str(a, "screen", AFTER.getOrDefault(action, ""));
             String arg = Json.str(a, "arg", horseId);
             if (action.startsWith("sale.") || action.startsWith("market.") || action.startsWith("pfarm.")) { tradeAction(p, action, a); return; }
+            if (action.startsWith("babel.") && ks.babel() != null) {   // 競馬協会(バベルの塔): エレベーター・窓口
+                Map<String, Object> br;
+                synchronized (ks.ranchLock()) { br = ks.babel().action(p, action, a); }
+                String msg = Json.str(br, "msg", ""); boolean bok = Json.b(br, "ok", true);
+                if ("!close".equals(Json.str(br, "next", ""))) {
+                    push(p, "babel", Json.map("close", true, "toast", msg, "ok", bok));
+                    if (!msg.isEmpty()) ks.bars().toast(p.getUUID(), (bok ? "§a" : "§c") + msg, now());
+                } else send(p, "babel", Json.str(br, "nextArg", "lift"), msg.isEmpty() ? null : msg, bok);
+                return;
+            }
+            if (action.equals("casino.leave") && ks.babel() != null) {   // 席を立った: 途中のブラックジャックを終わらせるだけ(画面は返さない)
+                synchronized (ks.ranchLock()) { ks.babel().casinoAction(p, action, a); }
+                return;
+            }
+            if (action.startsWith("casino.") && ks.babel() != null) {   // カジノ(スロット・ブラックジャック・ルーレット)
+                Map<String, Object> cv;
+                synchronized (ks.ranchLock()) { cv = ks.babel().casinoAction(p, action, a); }
+                push(p, "casino", cv);
+                return;
+            }
             if (action.equals("horse.give")) {   // 馬カードから、持ち物のアイテムを与える
                 String[] gr = ks.black().giveFromBag(p, horseId, Json.str(a, "item", ""));
                 send(p, "horsecard", horseId, gr[0], gr[1].equals("1"));
+                return;
+            }
+            if (action.startsWith("post.")) {   // ファンレター・請求書
+                String uid = p.getStringUUID(), nm = p.getGameProfile().name();
+                String act = action.substring(5), toast = ""; boolean ok = true;
+                Map<String, Object> pr;
+                if (act.startsWith("letter.")) pr = com.keiba.web.PostalApi.letterAction(data(), uid, nm, act.substring(7), a, now());
+                else pr = com.keiba.web.PostalApi.invoiceAction(data(), ks.economy(), uid, nm, act.substring(8), a, now());
+                toast = Json.str(pr, "message", ""); ok = Json.b(pr, "ok", true);
+                send(p, Json.str(a, "screen", "letters"), Json.str(a, "arg", ""), toast.isEmpty() ? null : toast, ok);
+                return;
+            }
+            if (action.equals("world.host")) {   // 闇開催人に払って、侵略をいますぐ開催
+                WorldEvents.Res wr = data().world.host(ks.economy(), p.getStringUUID(), p.getGameProfile().name(), now());
+                send(p, Json.str(a, "screen", "event"), "", wr.message, wr.ok);
                 return;
             }
             if (action.startsWith("black.")) {
@@ -587,6 +743,15 @@ public final class UiService {
                 ks.bars().toast(p.getUUID(), msg, ks.now());
                 return;
             }
+            if (action.startsWith("custom.")) {   // カスタムレースの予約・取り消し・出走馬の選抜
+                Map<String, Object> cr;
+                synchronized (ks.ranchLock()) {
+                    cr = com.keiba.web.CustomApi.act(data(), ks.scheduler(), ks.economy(), action.substring("custom.".length()), a, p.getStringUUID(), p.getGameProfile().name(), ks.now());
+                }
+                boolean cok = Json.b(cr, "ok", false);
+                send(p, "custom", "", Json.str(cr, cok ? "message" : "error", cok ? "完了しました" : "うまくいきませんでした"), cok);
+                return;
+            }
             if (action.startsWith("admin.")) {
                 String[] ar = admin.handle(p, action, a);
                 String next = ar[2].isEmpty() ? Json.str(a, "arg", "") : ar[2];
@@ -613,7 +778,7 @@ public final class UiService {
                 case "vet": r = h == null ? RanchService.Result.fail("馬が見つかりません") : rs.vet(p, h); break;
                 case "farm.upgrade": r = rs.upgradeFacility(p, Json.str(a, "facility", "")); break;
                 case "ranch.build": r = rs.siteBuild(p, Json.b(a, "here", false)); break;
-                case "ranch.upgrade": r = rs.siteUpgrade(p); break;
+                case "ranch.upgrade": r = rs.siteUpgrade(p, Json.b(a, "expand", false)); break;
                 case "ranch.move": r = rs.siteMove(p, Json.b(a, "here", false)); break;
                 case "ranch.home": r = rs.siteHome(p); break;
                 case "rename": r = h == null ? RanchService.Result.fail("馬が見つかりません") : rs.rename(p, h, Json.str(a, "name", "")); break;
@@ -647,7 +812,7 @@ public final class UiService {
                     int[] picks = new int[pl.size()];
                     for (int i = 0; i < picks.length; i++) picks[i] = ((Number) pl.get(i)).intValue();
                     BetType bt = Json.en(a, "type", BetType.class, BetType.WIN);
-                    if (pr == null || Betting.validate(bt, picks, pr.field.size()) != null) return;
+                    if (pr == null || Betting.validate(bt, picks, pr.pool.betSize) != null) return;
                     double o = pr.pool.liveOdds(bt, picks);
                     send(p, "betting", Json.str(a, "instance", ""), o > 0 ? "現在のオッズ " + o + "倍" : "まだ誰も買っていない買い目です(買うとオッズが付きます)", true);
                     return;

@@ -8,13 +8,22 @@ import net.minecraft.resources.Identifier;
 
 /** 競走馬レンダラ。テクスチャは毛色+勝負服+馬番+芦毛の白さから動的生成する。 */
 public class RaceHorseRenderer
-        extends MobRenderer<RaceHorseEntity, KeibaHorseModel.RaceHorseRenderState, KeibaHorseModel> {
+        extends MobRenderer<RaceHorseEntity, KeibaHorseModel.RaceHorseRenderState, LookMorphModel> {
     public RaceHorseRenderer(EntityRendererProvider.Context ctx) {
-        super(ctx, new KeibaHorseModel(ctx.bakeLayer(KeibaHorseModel.LAYER)), 0.9F);
+        super(ctx, new LookMorphModel(ctx), 0.9F);
     }
 
     @Override
     public Identifier getTextureLocation(KeibaHorseModel.RaceHorseRenderState state) {
+        if (state.look != null && !state.look.isEmpty()) {
+            if (com.keiba.core.VanillaLook.is(state.look)) {
+                // マイクラ本物のモデル+染め直したテクスチャ。作れなければ(extractRenderState で)馬の見た目に戻してある
+                Identifier t = VanillaTextureFactory.get(state.look);
+                if (t != null)
+                    return t;
+            }
+            return LookTextureFactory.get(state.look, state.silks, state.raceNumber);
+        }
         return CoatTextureFactory.get(state.coat, state.silks, state.raceNumber, 0, null);
     }
 
@@ -38,6 +47,11 @@ public class RaceHorseRenderer
         state.coat = entity.getCoat();
         state.silks = entity.getSilks();
         state.raceNumber = entity.getRaceNumber();
+        state.look = entity.getLook();
+        // 本物のモデルやテクスチャが使えない見た目は、似た馬の見た目に置き換える(表示が壊れないように)
+        com.keiba.core.VanillaLook.Base vb = com.keiba.core.VanillaLook.base(state.look);
+        if (vb != null && (!this.model.supports(state.look) || VanillaTextureFactory.get(state.look) == null))
+            state.look = vb.fallbackHorse + "#" + com.keiba.core.VanillaLook.variant(state.look);
     }
 
     @Override

@@ -112,9 +112,48 @@ public final class RaceHud {
     private static List<String> help = new ArrayList<>();
     private static long helpAt = 0;
 
+    // ---- 左下の、消えていくログ(ファンレター・請求書など)
+    private static final class LogLine {
+        final String kind, text;
+        final long at;
+        LogLine(String kind, String text, long at) { this.kind = kind; this.text = text; this.at = at; }
+    }
+    private static final java.util.LinkedList<LogLine> LOGS = new java.util.LinkedList<>();
+    private static final long LOG_LIFE_MS = 9000, LOG_FADE_MS = 1500;
+
+    private static void renderLog(GuiGraphicsExtractor g) {
+        if (LOGS.isEmpty())
+            return;
+        long now = System.currentTimeMillis();
+        LOGS.removeIf(l -> now - l.at > LOG_LIFE_MS);
+        Font f = Minecraft.getInstance().font;
+        int y = g.guiHeight() - 48;
+        for (int i = LOGS.size() - 1; i >= 0; i--) {   // 新しいものを下に、古いものを上へ
+            LogLine l = LOGS.get(i);
+            long age = now - l.at;
+            int a = age > LOG_LIFE_MS - LOG_FADE_MS ? (int) (255 * (LOG_LIFE_MS - age) / LOG_FADE_MS) : 255;
+            if (a <= 8)
+                continue;
+            int w = Math.min(g.guiWidth() / 2, f.width(l.text) + 10);
+            String t = f.width(l.text) > w - 10 ? f.plainSubstrByWidth(l.text, w - 14) + "…" : l.text;
+            int accent = l.kind.equals("letter") ? 0xF4A6C7 : l.kind.equals("invoice") ? 0x8EC5FF : l.kind.equals("warn") ? 0xE0645C : 0xE3B64F;
+            g.fill(4, y - 2, 4 + w, y + 10, ((a * 176 / 255) << 24) | 0x101C16);
+            g.fill(4, y - 2, 6, y + 10, (a << 24) | accent);
+            g.text(f, t, 10, y, (a << 24) | 0xE8EFE9, false);
+            y -= 14;
+        }
+    }
+
     public static void onHud(String json) {
         try {
             Map<String, Object> m = Json.parseObject(json);
+            if (m.containsKey("log")) {
+                Map<String, Object> lm = Json.obj(m, "log");
+                LOGS.addLast(new LogLine(Json.str(lm, "kind", "info"), Json.str(lm, "text", ""), System.currentTimeMillis()));
+                while (LOGS.size() > 8)
+                    LOGS.removeFirst();
+                return;
+            }
             if (m.containsKey("helpEnable")) {
                 String hm = Json.str(m, "helpMode", "on");
                 boolean on = hm.equals("toggle") ? setHelp(null) : setHelp(hm.equals("on"));
@@ -300,6 +339,7 @@ public final class RaceHud {
 
     @SuppressWarnings("unchecked")
     public static void render(GuiGraphicsExtractor g, float pt) {
+        renderLog(g);
         renderBar(g);
         renderSale(g);
         renderHelp(g);

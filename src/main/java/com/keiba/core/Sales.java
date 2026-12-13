@@ -237,7 +237,9 @@ public final class Sales {
         if (v == null || !v.enabled) return Res.fail("この会場は休止中です");
         Horse h = data.horse(horseId);
         if (h == null || !uuid.equals(h.ownerUuid)) return Res.fail("あなたの馬ではありません");
-        if (!h.clubId.isEmpty()) return Res.fail("一口馬主の馬は売れません(引退するまで)");
+        if (!h.clubId.isEmpty()) return Res.fail("一口馬主・シンジケートの馬は売れません(引退・終了するまで)");
+        String busy = trade.raceBusy(h, now);   // レースに出ている間は売買できない(受付中の登録だけなら、出品するとき自動で取り消す)
+        if (busy != null) return Res.fail(busy);
         String why = v.accepts(h, now);
         if (why != null) return Res.fail(why);
         if (e.lots.size() >= v.maxLots) return Res.fail("出品枠がいっぱいです(" + v.maxLots + "頭)");
@@ -248,6 +250,9 @@ public final class Sales {
         if (reserve < Math.max(Money.MIN_PRICE, v.minReserve)) return Res.fail("最低価格は" + Money.fmt(Math.max(Money.MIN_PRICE, v.minReserve)) + "以上にしてください");
         if (reserve > Money.MAX_PRICE) return Res.fail("最低価格が高すぎます");
         if (h.pregnantUntilMs > 0 && h.pregnantUntilMs - now < 3_600_000L) return Res.fail("出産が近いため、セールには出せません");
+        String rel = trade.releaseFromRaces(h, now);   // 受付中の出走登録を取り消す(登録料は返金)
+        if (rel != null) return Res.fail(rel);
+        h = data.horse(horseId);   // 登録の取り消しで馬のデータが書き換わったので、読み直す
         Lot l = new Lot();
         l.horseId = h.id; l.horseName = h.name; l.sellerUuid = uuid; l.sellerName = name == null ? "" : name;
         Cat c = CpuOwner.catOf(h, now, Training.CFG.yearMs); l.cat = c == null ? Cat.RACER : c;
@@ -348,9 +353,29 @@ public final class Sales {
         // 2) 進行
         for (Event e : new ArrayList<>(events.values())) {
             if (!e.active()) continue;
+            if (e.state == State.LISTING) { try { reconcileLots(e, now); } catch (RuntimeException ex) { /* 整理の失敗は進行を止めない */ } }
             try { advance(e, now); } catch (RuntimeException ex) { cancel(e, "内部エラーのため中止しました", now); }
         }
         prune();
+    }
+
+    /** 出品受付中のあいだに、出品馬の区分(引退・種付け/繁殖入りなど)が変わったときの整理。受付が終わったあと(搬入以降)は、そのまま進める。 */
+    private void reconcileLots(Event e, long now) {
+        boolean changed = false;
+        for (Iterator<Lot> it = e.lots.iterator(); it.hasNext(); ) {
+            Lot l = it.next();
+            if (l.status != LotStatus.LISTED) continue;
+            Horse h = data.horse(l.horseId);
+            if (h == null || h.deceased || !h.ownerUuid.equals(l.sellerUuid) || !h.saleRef.equals("sale:" + e.id)) continue;   // 従来どおり搬入のときに外す
+            Cat nowCat = CpuOwner.catOf(h, now, Training.CFG.yearMs);
+            if (nowCat == l.cat) continue;
+            if (nowCat == null || Trade.cancelOnLifeChange()) {
+                it.remove(); changed = true;
+                h.saleRef = ""; data.saveHorse(h);
+                trade.tell(l.sellerUuid, "info", "【" + e.venueName + "】" + l.horseName + "は" + (nowCat == null ? "売買できない状態" : l.cat.label + "から" + nowCat.label + "に") + "なったため、セールへの出品を取り下げました(馬の変化はそのまま反映されています)", now);
+            } else { l.cat = nowCat; changed = true; }
+        }
+        if (changed) { for (int i = 0; i < e.lots.size(); i++) e.lots.get(i).no = i + 1; save(e); }
     }
 
     private void advance(Event e, long now) {
@@ -405,7 +430,7 @@ public final class Sales {
 
     private void closeLot(Event e, Lot l, long now) {
         Horse h = data.horse(l.horseId);
-        boolean sold = h != null && l.bid > 0 && l.bid >= l.reserve && !l.bidderUuid.isEmpty();
+        boolean sold = h != null && l.bid > 0 && l.bid >= l.reserve && !l.bidderUuid.isEmpty() && h.registeredRaceId.isEmpty();   // レースに出ている馬は成立させない
         if (sold) {
             long fee = Math.round(l.bid * TradeSettings.get("sales.commissionPct") / 100.0);
             long net = l.bid - fee;

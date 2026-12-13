@@ -66,6 +66,12 @@ public final class RaceFactory {
     /** dummies: クラスごとのダミー馬のプール。足りない頭数は、まずここから足す(無ければその場でCOM馬を作る)。 */
     public static void closeEntries(RaceInstance inst, RaceDef def, Venue venue, Map<String, Horse> horses,
                                     List<CpuHorseDef> cpuDefs, Collection<DummyHorse> dummies, SkillLibrary lib, long nowMs, long yearMs) {
+        closeEntries(inst, def, venue, horses, cpuDefs, dummies, Collections.emptyList(), lib, nowMs, yearMs);
+    }
+
+    /** invaders: 世界イベント(地下の悪魔の侵略)の侵略馬(最大3頭)。馬番はいちばん後ろになり、馬券の対象外。 */
+    public static void closeEntries(RaceInstance inst, RaceDef def, Venue venue, Map<String, Horse> horses,
+                                    List<CpuHorseDef> cpuDefs, Collection<DummyHorse> dummies, List<Entrant> invaders, SkillLibrary lib, long nowMs, long yearMs) {
         Rng rng = Rng.derive(inst.seed, 0xE17A);
         List<Entrant> field = new ArrayList<>();
         Set<String> usedNames = new HashSet<>();
@@ -83,13 +89,20 @@ public final class RaceFactory {
         inst.entries = kept;
         int players = field.size();
         // CPU馬(管理画面の指定馬を優先)
+        int invN = invaders == null ? 0 : Math.min(3, invaders.size());
+        for (int i = 0; i < invN; i++) usedNames.add(invaders.get(i).name);
         int target = Math.max(def.minField, Math.min(def.maxField, Math.max(players + 3, def.minField)));
         if (players >= def.maxField) target = def.maxField;
+        target = Math.max(0, Math.min(target, def.maxField - invN));   // 侵略馬のぶんの枠をあける
+        target = Math.max(target, def.minField - invN);
         List<CpuHorseDef> cands = new ArrayList<>();
         for (CpuHorseDef c : cpuDefs) if (c.raceIds.isEmpty() || c.raceIds.contains(def.id)) cands.add(c);
         Collections.shuffle(cands, new Random(rng.nextLong()));
+        boolean ug = def.venueType == RaceDef.VenueType.UNDERGROUND;
         for (CpuHorseDef c : cands) {
             if (field.size() >= target) break;
+            if (!def.cpuOk) break;   // CPU馬が出られないレース(カスタムレースの設定)
+            if (ug && c.raceIds.isEmpty()) continue;   // 地下競馬には、汎用のCPU馬は出ない(出るのは指定された馬と、地下専用のダミー馬だけ)
             if (c.raceIds.isEmpty() && !rng.chance(0.25)) continue; // 汎用CPUは毎回は出ない
             if (!rng.chance(c.chance)) continue;
             Entrant e = c.toEntrant();
@@ -100,18 +113,21 @@ public final class RaceFactory {
         }
         Surface surf = def.surface;
         // 規定の頭数に足りないぶんはダミー馬(そのクラスの、少し弱めの馬)で埋める
-        if (field.size() < target && Dummies.enabled() && dummies != null && !dummies.isEmpty()) {
-            double strength = ComHorses.comLevel(def) / Math.max(1.0, def.comLevelEffective());   // race.comScale などの設定を反映
+        if (field.size() < target && (Dummies.enabled() || ug) && dummies != null && !dummies.isEmpty()) {
+            double strength = ug ? TradeSettings.get("ug.dummyScale") : ComHorses.comLevel(def) / Math.max(1.0, def.comLevelEffective());   // race.comScale などの設定を反映(地下は ug.dummyScale)
             for (DummyHorse d : Dummies.pick(dummies, def, surf, target - field.size(), rng, usedNames)) {
                 usedNames.add(d.name);
                 field.add(d.toEntrant(strength, rng, def.comLevelEffective()));
             }
         }
         while (field.size() < target) field.add(ComHorses.generate(def, surf, def.distance, rng, lib, usedNames));
-        // 馬番の抽選(全頭シャッフル)
+        // 馬番の抽選(侵略馬以外をシャッフル。侵略馬はいちばん後ろの馬番)
+        int others = field.size();
+        for (int i = 0; i < invN; i++) { Entrant iv = invaders.get(i); iv.invader = true; field.add(iv); }
         List<Integer> idx = new ArrayList<>();
         for (int i = 0; i < field.size(); i++) idx.add(i);
-        Collections.shuffle(idx, new Random(rng.nextLong()));
+        Collections.shuffle(idx.subList(0, others), new Random(rng.nextLong()));
+        if (invN > 1) Collections.shuffle(idx.subList(others, field.size()), new Random(rng.nextLong()));
         int n = field.size();
         List<Entrant> ordered = new ArrayList<>(Collections.nCopies(n, (Entrant) null));
         for (int k = 0; k < n; k++) {
@@ -206,6 +222,8 @@ public final class RaceFactory {
         p.forecast = Forecast.run(spec, p.field, lib, forecastSims, 0x5EED);
         // 売上プール
         p.pool = new Betting.Pool(n);
+        int inv = 0; for (Entrant e : p.field) if (e.invader) inv++;
+        p.pool.betSize = Math.max(0, n - inv);   // 侵略馬は馬券の対象外(馬番がいちばん後ろ)
         Rng prng = Rng.derive(inst.seed, 0xB37);
         Betting.addPublicMoney(p.pool, p.forecast, publicMoney, prng);
         if (tickets != null) for (Betting.Ticket t : tickets) p.pool.add(t.type, t.picks, t.amount);

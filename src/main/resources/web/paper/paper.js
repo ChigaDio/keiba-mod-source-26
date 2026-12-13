@@ -24,7 +24,7 @@
   var bs = { type: 'horse', period: 'daily', offset: 0, age: '', sex: 'colt' }, bdata = null, bseq = 0;
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function api(path) { return fetch('/v/api/' + path).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+  function api(path) { var h = {}; try { var t = localStorage.getItem('keiba.v.token'); if (t) h['X-Session'] = t; } catch (e) { /* 保存できない環境 */ } return fetch('/v/api/' + path, { headers: h }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
   function list(j) { return (j && (j.items || j.articles)) || []; }
   function p2(n) { return (n < 10 ? '0' : '') + n; }
   function ago(ms) {

@@ -57,6 +57,11 @@ public final class EventSlot {
         if (dayMask == 0 && onceMs <= 0) return "曜日か、単発の日時を決めてください";
         if (leadMin < 5 || leadMin > 7 * 24 * 60) return "登録を開く時間は5分〜7日前にしてください";
         if (bonusPrize < 0) return "スポンサー賞が不正です";
+        if (enabled && Ops.active()) {   // 開催は、営業時間の中だけ(単発は別の日でもよい)
+            if (dayMask == 0) { if (!Ops.startOk(onceMs, 0)) return "単発の開催日時は、" + Ops.startRuleText() + "にしてください(別の日でもかまいません)"; }
+            else if (!Ops.minuteStartOk(Math.floorMod(minuteOfDay - zone() + TradeSettings.i("ops.zoneOffsetMin"), 1440)))
+                return "毎週の開催時刻は、" + Ops.startRuleText() + "にしてください";
+        }
         return null;
     }
 

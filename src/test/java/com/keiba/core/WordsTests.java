@@ -37,7 +37,7 @@ public class WordsTests {
         GameData data = new GameData(store); data.load();
         List<String> dn = new ArrayList<>(); for (DummyHorse d : data.dummies.values()) dn.add(d.name);
         long curated = dn.stream().filter(pool::contains).count();
-        check(dn.size() == 700 && new HashSet<>(dn).size() == 700, "ダミー馬700体の名前は全部ちがう");
+        check(dn.size() == 800 && new HashSet<>(dn).size() == 800, "ダミー馬800体(通常700+地下100)の名前は全部ちがう");
         check(curated >= 350, "ダミー馬の名前の半分以上は考えた名前: " + curated);
         long distinctKinds = dn.stream().map(n -> n.length()).distinct().count();
         check(distinctKinds >= 6, "名前の長さがばらばら(" + distinctKinds + "通り)");

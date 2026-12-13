@@ -9,7 +9,9 @@ final class KpiApi {
     private final GameData data;
     private final Economy eco;
 
-    KpiApi(GameData data, Economy eco) { this.data = data; this.eco = eco; }
+    private final KpiInsights insights;
+
+    KpiApi(GameData data, Economy eco) { this.data = data; this.eco = eco; this.insights = new KpiInsights(data, eco); }
 
     private Kpi kpi() { return data.kpi; }
 
@@ -37,6 +39,10 @@ final class KpiApi {
                 int lim = Math.max(1, Math.min(500, qi(query, "limit", 100)));
                 return Json.map("items", new ArrayList<Object>(idx.subList(0, Math.min(lim, idx.size()))), "total", (long) idx.size());
             }
+            case "ops": return insights.ops(Math.max(1, Math.min(60, qi(query, "days", 14))), now);
+            case "retention": return insights.retention(now);
+            case "economy": return insights.economy(Math.max(1, Math.min(90, qi(query, "days", 14))), now);
+            case "raceStats": return insights.raceStats(Math.max(1, Math.min(90, qi(query, "days", 14))), now);
             case "export": return export(q(query, "kind"), Math.max(1, Math.min(400, qi(query, "days", 30))), now);
             case "settings": {
                 if (post) {
@@ -109,7 +115,7 @@ final class KpiApi {
         long accounts = data.store.ids(Store.NS_ACCOUNTS).size();
         long recent = 0; for (Map<String, Object> u : uds) if (now - Json.l(u, "lastSeen", 0) < 3600_000L) recent++;
         Map<String, Object> live = Json.map("horsesAlive", alive, "horsesDead", dead, "racing", racing, "retired", retired, "pregnant", pregnant, "studsPublic", studs,
-                "moneyTotal", money, "wallets", wallets, "accounts", accounts, "trackedUsers", (long) uds.size(), "activeLastHour", recent);
+                "moneyTotal", money, "wallets", wallets, "ops", Ops.status(now), "accounts", accounts, "trackedUsers", (long) uds.size(), "activeLastHour", recent);
         return Json.map("now", now, "days", (long) days, "settings", settings(), "types", new LinkedHashMap<String, Object>(Kpi.TYPES), "series", series, "totals", new LinkedHashMap<String, Object>(totals),
                 "sumTotals", new LinkedHashMap<String, Object>(sumTotals), "periodActive", (long) allActive.size(),
                 "today", Json.map("counts", Json.obj(today, "counts"), "sums", Json.obj(today, "sums"), "active", (long) Json.list(today, "users").size(), "newUsers", Json.l(today, "newUsers", 0)),

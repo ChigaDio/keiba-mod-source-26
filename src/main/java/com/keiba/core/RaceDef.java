@@ -8,8 +8,8 @@ import java.util.Map;
 
 /** レース定義(管理画面で作る)。出走条件・賞金・栄光などを持つ。 */
 public final class RaceDef {
-    public enum VenueType { CENTRAL, LOCAL, OVERSEAS }
-    public enum SexRule { ALL, FILLY_ONLY }
+    public enum VenueType { CENTRAL, LOCAL, OVERSEAS, UNDERGROUND, CUSTOM }
+    public enum SexRule { ALL, FILLY_ONLY, COLT_ONLY }
 
     public String id;
     public String name;
@@ -56,6 +56,21 @@ public final class RaceDef {
     public boolean debutOnly = false;
     /** requiredWins を満たさないとき表示する説明(空なら既定の文) */
     public String requiredWinsNote = "";
+    /** 出走に必要な累計賞金の上限(G)。0なら制限なし(カスタムレース用) */
+    public long maxEarnings = 0;
+    /** CPUオーナーの馬・CPU馬も出られるか(カスタムレースで選べる)。既定は出られる */
+    public boolean cpuOk = true;
+    /** キャリーオーバー付きの大型レース(ジャックポット)。featured の券種に的中者(実際に買った人)が出なければ、積み立てが次回に持ち越される */
+    public boolean jackpot = false;
+    /** ジャックポットの毎回の元手(G)。持ち越しに毎回これが足される */
+    public long jackpotSeed = 0;
+    /** ジャックポットの対象の券種 */
+    public BetType jackpotType = BetType.TRIFECTA;
+    /** カスタムレースの予約ID。空なら公式のレース。空でないものは G1 などの実績・称号・ライバル枠には数えない */
+    public String customId = "";
+
+    /** 実績(G1勝ち数・称号・ニュースの重賞扱い・ライバルの場面)に使うグレード。カスタムレースは、どのクラスでもオープン扱い。 */
+    public Grade officialGrade() { return customId == null || customId.isEmpty() ? grade : (grade.rank < Grade.OPEN.rank ? Grade.OPEN : grade); }
 
     public int comLevelEffective() {
         if (comLevel > 0) return comLevel;
@@ -76,7 +91,9 @@ public final class RaceDef {
                 "onceInLifetime", onceInLifetime, "setsSenior", setsSenior, "prize", prize, "prizeShare", ps, "entryFee", entryFee,
                 "minField", minField, "maxField", maxField, "gloryTitle", gloryTitle, "winSkillPoints", winSkillPoints,
                 "description", description, "rainBias", rainBias, "comLevel", comLevel,
-                "auto", auto, "autoIntervalMin", autoIntervalMin, "debutOnly", debutOnly, "requiredWinsNote", requiredWinsNote);
+                "auto", auto, "autoIntervalMin", autoIntervalMin, "debutOnly", debutOnly, "requiredWinsNote", requiredWinsNote,
+                "maxEarnings", maxEarnings, "cpuOk", cpuOk, "customId", customId,
+                "jackpot", jackpot, "jackpotSeed", jackpotSeed, "jackpotType", jackpotType.name());
     }
 
     public static RaceDef fromMap(Map<String, Object> m) {
@@ -108,6 +125,8 @@ public final class RaceDef {
         r.comLevel = Json.i(m, "comLevel", 0);
         r.auto = Json.b(m, "auto", false); r.autoIntervalMin = Json.d(m, "autoIntervalMin", 30); r.debutOnly = Json.b(m, "debutOnly", false);
         r.requiredWinsNote = Json.str(m, "requiredWinsNote", "");
+        r.maxEarnings = Json.l(m, "maxEarnings", 0); r.cpuOk = Json.b(m, "cpuOk", true); r.customId = Json.str(m, "customId", "");
+        r.jackpot = Json.b(m, "jackpot", false); r.jackpotSeed = Json.l(m, "jackpotSeed", 0); r.jackpotType = Json.en(m, "jackpotType", BetType.class, BetType.TRIFECTA);
         return r;
     }
 
@@ -117,6 +136,7 @@ public final class RaceDef {
         if (distance < 800 || distance > 4500) return "距離は800〜4500mにしてください";
         if (minField < 2 || maxField < minField || maxField > 18) return "出走頭数は2〜18頭の範囲にしてください";
         if (auto && (autoIntervalMin < 1 || autoIntervalMin > 24 * 60)) return "自動処理レースの開催間隔は1〜1440分にしてください";
+        if (jackpotSeed < 0) return "ジャックポットの元手は0以上にしてください";
         double sum = 0; for (double d : prizeShare) sum += d;
         if (sum <= 0.0 || sum > 1.001) return "賞金配分の合計は100%以下にしてください";
         return null;

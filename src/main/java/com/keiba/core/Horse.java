@@ -203,7 +203,7 @@ public final class Horse {
     /** ゲーム内年齢(年、小数)。yearMs=馬の1年に当たる実時間ms */
     public double ageYears(long nowMs, long yearMs) {
         long t = deceased && diedMs > 0 ? Math.min(nowMs, diedMs) : nowMs;
-        return Math.max(0, (t - birthMs) / (double) yearMs);
+        return Math.max(0, Ops.elapsed(birthMs, t) / (double) yearMs);   // 営業時間を使っているときは、サーバーが止まっている間は年を取らない
     }
 
     /** この馬の寿命(年)。 */

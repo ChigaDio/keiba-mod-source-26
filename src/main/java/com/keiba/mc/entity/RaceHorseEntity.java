@@ -65,6 +65,9 @@ public class RaceHorseEntity extends AbstractHorse {
     /** メンコのコード("柄:地色:柄色")。空 = 着けない。 */
     public static final EntityDataAccessor<String> DATA_MENKO = SynchedEntityData.defineId(RaceHorseEntity.class,
             EntityDataSerializers.STRING);
+    /** 地下のダミー馬の見た目("dragon#2" など。空 = ふつうの馬)。 */
+    public static final EntityDataAccessor<String> DATA_LOOK = SynchedEntityData.defineId(RaceHorseEntity.class,
+            EntityDataSerializers.STRING);
     public static final EntityDataAccessor<Float> DATA_AGE_YEARS = SynchedEntityData.defineId(RaceHorseEntity.class,
             EntityDataSerializers.FLOAT);
 
@@ -101,6 +104,7 @@ public class RaceHorseEntity extends AbstractHorse {
         builder.define(DATA_RACE_NUMBER, 0);
         builder.define(DATA_AGE_YEARS, 2.0F);
         builder.define(DATA_MENKO, "");
+        builder.define(DATA_LOOK, "");
     }
 
     @Override
@@ -225,6 +229,14 @@ public class RaceHorseEntity extends AbstractHorse {
 
     public int getSilks() {
         return this.entityData.get(DATA_SILKS);
+    }
+
+    public String getLook() {
+        return this.entityData.get(DATA_LOOK);
+    }
+
+    public void setLook(String look) {
+        this.entityData.set(DATA_LOOK, look == null ? "" : look);
     }
 
     /** メンコ(空 = なし)。 */
@@ -559,6 +571,7 @@ public class RaceHorseEntity extends AbstractHorse {
         output.putInt("KeibaSilks", getSilks());
         output.putInt("KeibaNumber", getRaceNumber());
         output.putString("KeibaMenko", getMenko());
+        output.putString("KeibaLook", getLook());
         output.putString("KeibaName", baseName);
         output.putBoolean("KeibaRaceScript", isRaceScript());
     }
@@ -575,6 +588,7 @@ public class RaceHorseEntity extends AbstractHorse {
         this.entityData.set(DATA_SILKS, input.getIntOr("KeibaSilks", getSilks()));
         this.entityData.set(DATA_RACE_NUMBER, input.getIntOr("KeibaNumber", getRaceNumber()));
         this.entityData.set(DATA_MENKO, input.getStringOr("KeibaMenko", getMenko()));
+        this.entityData.set(DATA_LOOK, input.getStringOr("KeibaLook", getLook()));
         this.baseName = input.getStringOr("KeibaName", "");
         this.defaultsChecked = !this.entityData.get(DATA_COAT).isEmpty() || !isUnbound();
         updateNameTag();
@@ -584,5 +598,10 @@ public class RaceHorseEntity extends AbstractHorse {
             this.setNoGravity(false);
         }
         this.entityData.set(DATA_RACE_SCRIPT, Boolean.FALSE);
+    }
+
+    /** 溶岩・炎で燃えない(地下競馬場の対策)。UNVERIFIED: @Override を付けない(シグネチャが違っても無害にするため)。 */
+    public boolean fireImmune() {
+        return true;
     }
 }

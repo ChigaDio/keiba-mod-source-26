@@ -30,7 +30,7 @@ public final class Exchange {
 
     public static boolean enabled() { return TradeSettings.l("exchange.enabled") != 0; }
 
-    static long dayOf(long now) { return Math.floorDiv(now + TradeSettings.l("cpu.zoneOffsetMin") * 60_000L, 86_400_000L); }
+    static long dayOf(long now) { if (Ops.active()) return Ops.dayIndex(now); return Math.floorDiv(now + TradeSettings.l("cpu.zoneOffsetMin") * 60_000L, 86_400_000L); }
 
     /** その日の相場(1.0=基準)。日付とアイテム種で決まる(誰が見ても同じ)。 */
     public static double swing(String kind, long now) {

@@ -72,6 +72,7 @@ public final class SaleHallPlan {
         sp("blk_in", -22, 18, -6);        // 入ったときの位置
         sp("blk_out", -28, 19, -6);       // 出口の棚(ブロックの位置)
         sp("blk_shop", -22, 22, -6);      // 怪しい商人
+        sp("ug_door", -16, 18, -6);       // 地下競馬場へ続く特別な扉(黒曜石の枠・ランク3以上の裏パスポートを持って右クリック)
     }
     public static Spot spot(String name) { return SPOTS.get(name); }
     public static Collection<Spot> spots() { return SPOTS.values(); }

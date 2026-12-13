@@ -113,7 +113,7 @@ public final class Viewers {
         }
         long relief = TradeSettings.l("viewer.relief");
         if (relief > 0 && give > 0 && eco.balance(uuid) + give < relief) give = relief - eco.balance(uuid);   // 足りない分は補う
-        if (give > 0) { eco.deposit(uuid, give); data.store.putMap(NS, uuid, d); }
+        if (give > 0) { eco.deposit(uuid, give); data.store.putMap(NS, uuid, d); try { data.kpi.log("viewer_income", uuid, "", null, give, "", "sys", now); } catch (RuntimeException ignored) { /* 記録の失敗で止めない */ } }
         long nextAt = Json.l(d, "lastIncome", now) + interval;
         accrueDue.put(uuid, interval <= 0 ? now + 60_000L : periods > 0 && give == 0 ? now + 10_000L : Math.min(Math.max(nextAt, now + 1000L), now + 60_000L));
         return give;
@@ -127,7 +127,7 @@ public final class Viewers {
 
     // ------------------------------------------------------------------ 応援(演出だけ。馬の強さには影響しない)
 
-    private long dayIndex(long now) { return now / (TradeSettings.l("viewer.dayHours") * 3600_000L); }
+    private long dayIndex(long now) { return Ops.active() && TradeSettings.l("viewer.dayHours") == 24 ? Ops.dayIndex(now) : now / (TradeSettings.l("viewer.dayHours") * 3600_000L); }   // 営業時間を使っているときの「1日」は営業日
 
     public synchronized int cheersLeft(String uuid, long now) {
         Map<String, Object> d = data.store.getMap(NS, uuid);

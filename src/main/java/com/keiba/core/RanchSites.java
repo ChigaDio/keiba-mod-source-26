@@ -76,6 +76,11 @@ public final class RanchSites {
     public static double hourNow(long nowMs) {
         if (clockHour >= 0)
             return clockHour % 24;
+        if (Ops.active()) {   // 営業時間のあいだに、牧場の1日(朝6時→翌朝)がひと巡りする
+            long open = Ops.dayStart(Ops.dayIndex(nowMs));
+            double f = Math.max(0, Math.min(1, (nowMs - open) / (double) Ops.windowMs()));
+            return (6.0 + 24.0 * f) % 24.0;
+        }
         java.time.ZonedDateTime t = java.time.Instant.ofEpochMilli(nowMs).atZone(java.time.ZoneId.systemDefault());
         return t.getHour() + t.getMinute() / 60.0;
     }
@@ -185,7 +190,13 @@ public final class RanchSites {
         return Ranch.Res.ok("牧場の建設を受け付けました。まもなく建ちます");
     }
 
-    public synchronized Ranch.Res requestUpgrade(String uuid, long now) {
+    /** 「土地だけ広げる」改築に対応した建築側か(対応していない版では false にする) */
+    public static volatile boolean expandSupported = true;
+
+    public synchronized Ranch.Res requestUpgrade(String uuid, long now) { return requestUpgrade(uuid, now, false); }
+
+    /** expandOnly=true: 建物はいまの見た目のまま、土地だけ広げる(施設のレベルは上がる)。false: 建物も新しいレベルの見た目に建て直す。 */
+    public synchronized Ranch.Res requestUpgrade(String uuid, long now, boolean expandOnly) {
         ensureLoaded();
         RanchSite s = cache.get(uuid);
         if (s == null)
@@ -199,6 +210,7 @@ public final class RanchSites {
         if (!eco.withdraw(uuid, cost))
             return Ranch.Res.fail("所持金が足りません(" + Money.fmt(cost) + ")");
         s.targetLevel = next;
+        s.expandOnly = expandOnly && expandSupported;
         s.state = RanchSite.P_UPGRADE;
         s.paid = cost;
         s.requestedMs = now;
@@ -244,7 +256,7 @@ public final class RanchSites {
         s.prevY = s.y;
         s.prevZ = s.z;
         s.prevRot = s.rot;
-        s.prevLevel = s.level;
+        s.prevLevel = s.appearance();
         s.dim = dim;
         s.x = px;
         s.z = pz;
@@ -297,8 +309,12 @@ public final class RanchSites {
             data.store.delete(Store.NS_RANCH_SITES, uuid);
             return;
         }
-        if (RanchSite.P_UPGRADE.equals(st))
+        if (RanchSite.P_UPGRADE.equals(st)) {
+            int ap = s.appearance();
             s.level = s.targetLevel;
+            s.visLevel = s.expandOnly && ap < s.level ? ap : 0;
+            s.expandOnly = false;
+        }
         if (RanchSite.P_BUILD.equals(st) || RanchSite.P_MOVE.equals(st)) {
             s.y = y;
             s.builtMs = now;
@@ -371,7 +387,7 @@ public final class RanchSites {
     private void updateHorseHome(RanchSite s) {
         if (!s.placed())
             return;
-        int[] yard = RanchBlueprint.build(s.level).spot1("yard");
+        int[] yard = RanchBlueprint.build(s.appearance()).spot1("yard");
         if (yard == null)
             return;
         int[] w = s.world(yard[0], yard[1], yard[2]);
@@ -420,8 +436,8 @@ public final class RanchSites {
         m.put("rot", s.rot);
         m.put("moves", s.moves);
         m.put("message", s.message);
-        m.put("stalls", RanchBlueprint.STALLS[RanchBlueprint.clamp(s.level)]);
-        m.put("paddocks", RanchBlueprint.PADDOCKS[RanchBlueprint.clamp(s.level)]);
+        m.put("stalls", RanchBlueprint.STALLS[RanchBlueprint.clamp(s.appearance())]);
+        m.put("paddocks", RanchBlueprint.PADDOCKS[RanchBlueprint.clamp(s.appearance())]);
         m.put("size", RanchBlueprint.width(s.level) + "×" + RanchBlueprint.depth(s.level));
         m.put("features", new ArrayList<Object>(RanchBlueprint.features(s.level)));
         boolean idle = s.built();

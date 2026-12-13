@@ -18,6 +18,9 @@ public final class Trade {
     public volatile TriConsumer<Horse, String, String> onMoved = (h, a, b) -> {};
     /** コンピューター馬主の管理(買う側の頭数上限の確認に使う)。 */
     public CpuOwners cpus;
+    /** レースとの突き合わせに使う(売買に出す馬の出走登録を外す・レース中の馬の売買を止める)。 */
+    public volatile Scheduler scheduler;
+    public volatile AutoRaces autos;
 
     /** 取引が成立したとき(売り手, 買い手, 馬, 値段, 種類 sale/market/direct, 時刻)。生産牧場の友好度などが使う。 */
     public volatile DealListener dealHook = (a, b, h, p, k, n) -> {};
@@ -53,6 +56,33 @@ public final class Trade {
         if (CpuOwner.isCpu(uuid) && cpus != null) { CpuOwner o = cpus.get(uuid.substring(CpuOwner.PREFIX.length())); return o == null ? uuid : o.name; }
         return Players.nameOf(data, uuid);
     }
+
+    // ------------------------------------------------------------------ レースとの排他
+
+    /**
+     * レースに出ているため売買できない馬なら、その理由。出走登録が「受付中(締め切り前)」だけなら null(出品するとき自動で取り消す)。
+     * 出走が確定した・走っている・自動レースの締め切りが過ぎた、のどれかなら理由を返す。
+     */
+    public String raceBusy(Horse h, long now) {
+        if (h == null) return null;
+        Scheduler s = scheduler; AutoRaces a = autos;
+        if (s != null) { String r = s.releaseEntries(h, now, false); if (r != null) return r; }
+        if (a != null) { String r = a.releaseEntry(h, now, false); if (r != null) return r; }
+        return null;
+    }
+
+    /** 売買に出す馬の出走登録を、受付中のものだけ取り消す(登録料は返金)。取り消せない登録があれば、何も取り消さずに理由を返す。 */
+    public String releaseFromRaces(Horse h, long now) {
+        String busy = raceBusy(h, now);
+        if (busy != null) return busy;
+        Scheduler s = scheduler; AutoRaces a = autos;
+        if (s != null) { String r = s.releaseEntries(h, now, true); if (r != null) return r; }
+        if (a != null) { String r = a.releaseEntry(h, now, true); if (r != null) return r; }
+        return null;
+    }
+
+    /** 売買に出した馬の区分(引退・種付け/繁殖入りなど)が変わったときの扱い。true=出品を自動で取り下げる / false=そのまま売買を続ける。 */
+    public static boolean cancelOnLifeChange() { return TradeSettings.i("trade.lifeCancel") == 1; }
 
     // ------------------------------------------------------------------ 頭数
 

@@ -57,6 +57,13 @@ public final class ClientSetup {
                     g -> RaceHud.render(g, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false)));
         }
 
+        /** 観戦の黒帯(シネマスコープ風)。HUD・チャット・画面の「背面」に描くので、既存のUIに重ならない。 */
+        @SubscribeEvent
+        public static void barLayers(RegisterHudLayersEvent e) {
+            e.registerBelowAll(net.minecraft.resources.Identifier.fromNamespaceAndPath(KeibaMod.MOD_ID, "race_bars"),
+                    g -> RaceCamera.renderBars(g));
+        }
+
         @SubscribeEvent
         public static void keys(RegisterKeyMappingsEvent e) {
             e.register(KEY_TERMINAL);
@@ -98,6 +105,8 @@ public final class ClientSetup {
         @SubscribeEvent
         public static void logout(ClientPlayerNetworkEvent.LoggingOut e) {
             CoatTextureFactory.clear();
+            LookTextureFactory.clear();
+            VanillaTextureFactory.clear();
             NpcSkinFactory.clear();
             RaceCamera.reset();
             RaceHud.reset();
@@ -105,6 +114,10 @@ public final class ClientSetup {
 
         @SubscribeEvent
         public static void commands(RegisterClientCommandsEvent e) {
+            e.getDispatcher().register(net.minecraft.commands.Commands.literal("keiba_bars")
+                    .then(net.minecraft.commands.Commands.literal("off").executes(c -> { RaceCamera.setBars(0); c.getSource().sendSuccess(() -> Component.literal("観戦の黒帯: なし"), false); return 1; }))
+                    .then(net.minecraft.commands.Commands.literal("drama").executes(c -> { RaceCamera.setBars(1); c.getSource().sendSuccess(() -> Component.literal("観戦の黒帯: ドラマカメラのときだけ"), false); return 1; }))
+                    .then(net.minecraft.commands.Commands.literal("all").executes(c -> { RaceCamera.setBars(2); c.getSource().sendSuccess(() -> Component.literal("観戦の黒帯: すべてのカメラで出す"), false); return 1; })));
             e.getDispatcher().register(net.minecraft.commands.Commands.literal("keiba_ui")
                     .then(net.minecraft.commands.Commands.literal("help")
                             .executes(c -> {

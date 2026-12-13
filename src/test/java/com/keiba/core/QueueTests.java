@@ -27,6 +27,7 @@ public class QueueTests {
         TradeSettings.reset();
         Store store = new JsonFileStore(java.nio.file.Files.createTempDirectory("keiba-queue"));
         GameData data = new GameData(store); data.load();
+        TradeSettings.set("quest.enabled", 0);   // クエストの報酬で残高が変わらないように
         Venue v = VenueTemplates.createVenue(VenueTemplates.get("tokyo"), "tokyo", "東京競馬場");
         v.rotation = DefaultRaces.defaultRotation(v.type, data.racesList()); data.saveVenue(v);
         // 条件を緩める(年齢・勝ち数・称号)

@@ -26,10 +26,12 @@ const ICON = {
   sale: 'M4 20h16M7 20V9l5-5 5 5v11M10 13h4',
   market: 'M3 9l2-5h14l2 5M3 9v11h18V9M3 9h18M9 20v-6h6v6',
   black: 'M5 4c1 3 2 4 4 5M19 4c-1 3-2 4-4 5M12 21c-4 0-7-3-7-7 0-3 2-5 4-5h6c2 0 4 2 4 5 0 4-3 7-7 7zM9 14h.01M15 14h.01M10 17c1 1 3 1 4 0',
+  mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
+  bill: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   set: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L5.5 8.5 3.5 8l-1 3 2 1v2l-2 1 1 3 2-.5 1.5 1.5-.5 2 3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z'
 };
 const NAV_BLACK = ['black', '闇市', 'black'];
-const NAV = [['home', 'ホーム', 'home'], ['stable', '厩舎', 'stable'], ['races', '出走', 'race'], ['bet', '馬券', 'bet'], ['breeding', '種付け', 'breed'], ['sales', 'セール', 'sale'], ['market', '売買', 'market'], ['farms', '生産', 'farm'], ['farm', '牧場', 'farm'], ['exchange', '換金所', 'shop'], ['stocks', '株', 'market'], ['tipsters', '勝負師', 'bet'], ['company', '上場', 'farm'], ['shop', 'ショップ', 'shop'], ['livery', '勝負服', 'result'], ['results', '結果', 'result'], ['settings', '設定', 'set'], ['paper', 'ターフスポーツ', 'book'], ['docs', 'マイページドキュメント', 'book']];
+const NAV = [['home', 'ホーム', 'home'], ['stable', '厩舎', 'stable'], ['races', '出走', 'race'], ['custom', 'カスタムレース', 'race'], ['bet', '馬券', 'bet'], ['breeding', '種付け', 'breed'], ['sales', 'セール', 'sale'], ['market', '売買', 'market'], ['farms', '生産', 'farm'], ['syndicate', 'シンジケート', 'market'], ['quests', 'クエスト', 'result'], ['badges', 'バッジ', 'result'], ['letters', 'ファンレター', 'mail'], ['invoices', '請求書', 'bill'], ['farm', '牧場', 'farm'], ['exchange', '換金所', 'shop'], ['stocks', '株', 'market'], ['tipsters', '勝負師', 'bet'], ['company', '上場', 'farm'], ['shop', 'ショップ', 'shop'], ['livery', '勝負服', 'result'], ['results', '結果', 'result'], ['settings', '設定', 'set'], ['paper', 'ターフスポーツ', 'book'], ['docs', 'マイページドキュメント', 'book']];
 const BK_SHAPE = { PASSPORT: 'M6 3h12v18H6zM9 8h6M9 12h6', FEED: 'M12 6c-4-3-9 0-7 6 1 4 4 8 7 6 3 2 6-2 7-6 2-6-3-9-7-6zM12 6V3', COAT: 'M9 3h6v3l3 4v9a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-9l3-4z', SEX: 'M12 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 13v8M9 18h6', AGE: 'M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9', BREED: 'M12 20C4 14 3 9 6 6c2-2 5-1 6 1 1-2 4-3 6-1 3 3 2 8-6 14z', BOOST: 'M12 3l7 9h-4v9H9v-9H5z', TUNE: 'M9 3h6v5l4 10a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3l4-10z', SABOTAGE: 'M12 3c5 0 8 4 8 8 0 3-2 4-3 5v3H7v-3c-1-1-3-2-3-5 0-4 3-8 8-8zM9 11h.01M15 11h.01', WARD: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z' };
 // 説明の行(「効果: ……」)を、ラベルと本文に分けて読みやすく並べる
 const bkLines = it => (it.lines && it.lines.length ? it.lines : String(it.text || '').split('\n')).map(l => { const k = l.indexOf(':'); return k > 0 && k < 8 ? `<div class="bk-line"><b class="${l.startsWith('注意') ? 'warn' : ''}">${esc(l.slice(0, k))}</b><span>${esc(l.slice(k + 1).trim())}</span></div>` : `<div class="bk-line"><span>${esc(l)}</span></div>`; }).join('');
@@ -52,6 +54,8 @@ function cd(remainMs) { return `<span class="cd num" data-end="${Date.now() + re
 function when(t) { const d = new Date(t); const p = n => String(n).padStart(2, '0'); const today = new Date().toDateString() === d.toDateString(); return (today ? '' : `${d.getMonth() + 1}/${d.getDate()} `) + `${p(d.getHours())}:${p(d.getMinutes())}`; }
 function hue(id) { let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 360; }
 function silk(id) { const h = hue(id); return `background:linear-gradient(180deg,hsl(${h} 55% 38%) 0 50%,hsl(${(h + 150) % 360} 60% 58%) 50% 100%)`; }
+const jpOn = r => !!(r && r.jp && r.jp.on);
+const jpBanner = (jp, big) => !jp || !jp.on ? '' : `<div class="jp-banner${big ? ' big' : ''}"><div class="jp-lead"><span class="jp-mark">◆</span> キャリーオーバー　${esc(jp.typeLabel)}の的中者で山分け</div><div class="jp-pot"><small>ジャックポット</small><b>${esc(jp.potText)}</b></div><div class="jp-sub">${jp.carried > 0 ? `<span class="jp-chain">${jp.carried}回持ち越し中</span>` : `<span>初回の元手 ${esc(jp.seedText)}</span>`}${big ? `<span>1着賞金 ${esc(jp.prizeText)}</span>` : ''}${big && jp.hits > 0 ? `<span>これまでの最高額 ${esc(jp.biggestText)}</span>` : ''}${big && jp.lastHitMs > 0 ? `<span>前回の的中 ${esc(jp.lastHitText)}(${(jp.lastHitNames || []).map(esc).join('・')})</span>` : ''}</div></div>`;
 const gradeChip = (g, l) => `<span class="chip ${esc(g)}">${esc(l || g)}</span>`;
 const STAT = ['スピード', 'スタミナ', 'パワー', '賢さ', '柔軟'];
 const gateOf = (n, total) => { if (total <= 8) return n; const base = Math.floor(total / 8), rem = total % 8; let idx = 0; for (let g = 1; g <= 8; g++) { const c = base + (g > 8 - rem ? 1 : 0); if (n <= idx + c) return g; idx += c; } return 8; };
@@ -82,20 +86,75 @@ function radar(h) {
 // 管理人からの全体通知(バナー)。閉じたものは、この端末に覚えておく
 const BC_KIND = { info: 'お知らせ', event: 'イベント', warn: '注意', maint: 'メンテナンス' };
 function bcSeen() { try { return JSON.parse(localStorage.getItem('keiba.bc.seen') || '[]'); } catch (e) { return []; } }
+function ugBanner() {
+  const e = ME && ME.ugev; if (!e) return '';
+  if (!fastMs || fastMs > 8000) fastMs = 8000;
+  const tone = { RAID: 'raid', SEIZE: 'tax', GANG: 'gang', INFORMANT: 'inf', TYCOON: 'tyc', BROKER: 'brk', ORGANIZER: 'org' }[e.kind] || 'raid';
+  const detail = e.kind === 'RAID' ? '地下の馬券・出走登録は止まっています(手を回した人は除く)'
+    : e.kind === 'SEIZE' ? `対象レースの払戻から ${e.seizePct}% が特捜に押収されます` : e.kind === 'GANG' ? `対象レースの賞金の ${e.gangPct}% を持っていかれます`
+    : e.kind === 'ORGANIZER' ? (e.host && e.host.can ? `お金を払えば、地下の悪魔の侵略をいますぐ開催できます(1日${e.host.limit}回まで)` : esc((e.host && e.host.why) || '')) : e.kind === 'BROKER' ? `闇市の品が ${e.discountPct}% 引き` : e.kind === 'TYCOON' ? `優勝馬の馬主に祝儀 ${esc(e.bonusText)}` : (e.tipBought ? '' : '対象レースの有力馬を教えてくれます');
+  const btn = e.canBribe ? `<button class="btn pri" data-act="ugbribe">手を回す(${esc(e.bribeText || '')})</button>` : e.bribed ? '<span class="chip ok">手を回し済み</span>' : '';
+  const btnH = e.kind === 'ORGANIZER' && e.host && e.host.can ? `<button class="btn pri" data-act="worldhost">侵略を開催する(${esc(e.host.feeText || '')})</button>` : '';
+  const btn2 = e.canBuyTip ? `<button class="btn pri" data-act="ugtip">情報を買う(${esc(e.tipText || '')})</button>` : '';
+  const tip = e.tipBought ? `<div class="ugtip">${e.tip ? esc(e.tip) : '出走表が決まるまでお待ちください。決まるとここに表示されます。'}</div>` : '';
+  return `<div class="ugev ${tone}" role="status"><span class="ugi">${esc(e.icon)}</span><div class="ugt"><b>${esc(e.label)}${e.race ? `<small>「${esc(e.race)}」</small>` : ''}</b><span>${esc(e.headline)}</span><span class="ugd">${detail}</span>${tip}</div><div class="ugr"><span class="cd" data-end="${Date.now() + e.remainingMs}">${ms(e.remainingMs)}</span>${btn}${btn2}${btnH}</div></div>`;
+}
+// 世界イベントのバナー(ホームは大きく、ほかの画面は細く)
+function worldBanner(big) {
+  const w = ME && ME.world; if (!w || !w.enabled) return '';
+  const a = w.active, n = w.next;
+  if (!a && !n) return '';
+  if (!fastMs || fastMs > 20000) fastMs = 20000;
+  if (a) {
+    const left = Math.max(0, a.remainingMs - (Date.now() - (ME._at || Date.now())));
+    const lines = (a.lines || []).map(x => `<li>${esc(x)}</li>`).join('');
+    const by = a.mode === 'player' ? `${esc(a.byName || 'だれか')}が闇開催人に頼んで開催` : a.mode === 'admin' ? '管理者が開催' : a.mode === 'reserved' ? '予約どおりに開催' : '自動で開催';
+    return `<div class="wev ${a.kind.toLowerCase()}${big ? ' big' : ''}" style="--wc:${esc(a.color)}" role="status"><span class="wi">${esc(a.icon)}</span><div class="wt"><b>開催中: ${esc(a.label)}</b><span class="ws">${esc(a.summary)}${big ? '' : ''}</span>${big ? `<ul class="wl">${lines}</ul><span class="wby">${by}</span>` : ''}</div><div class="wr"><span>残り <span class="cd" data-end="${Date.now() + left}">${ms(left)}</span></span>${a.kind === 'INVASION' && a.invaded ? `<span class="wby">これまでに${a.invaded}頭が侵略</span>` : ''}</div></div>`;
+  }
+  const inMs = Math.max(0, n.inMs - (Date.now() - (ME._at || Date.now())));
+  return `<div class="wev next${big ? ' big' : ''}" style="--wc:${esc(n.color)}" role="status"><span class="wi">${esc(n.icon)}</span><div class="wt"><b>開催予定: ${esc(n.label)}</b><span class="ws">もうすぐ始まります。準備はいいですか</span></div><div class="wr"><span>開始まで <span class="cd" data-end="${Date.now() + inMs}">${ms(inMs)}</span></span></div></div>`;
+}
 function bcBanner() {
   const seen = bcSeen();
   return (ME.announce || []).filter(a => !seen.includes(a.id)).map(a => `<div class="bcast ${esc(a.kind)}" role="status"><span class="bk">${esc(BC_KIND[a.kind] || 'お知らせ')}</span><div class="bt">${a.title ? `<b>${esc(a.title)}</b> ` : ''}${esc(a.text).replace(/\n/g, '<br>')}</div><button class="x" data-bc="${a.id}" aria-label="閉じる">×</button></div>`).join('');
 }
 document.addEventListener('click', e => {
+  const gh = e.target.closest && e.target.closest('.rail .grp > .gh');
+  if (gh) { const g = gh.parentElement, set = navOpenSet(), n = g.dataset.g; const o = !g.classList.contains('open'); g.classList.toggle('open', o); gh.setAttribute('aria-expanded', o); if (o) set.add(n); else set.delete(n); navSave(set); return; }
   const b = e.target.closest && e.target.closest('[data-bc]');
   if (!b) return;
   try { const s = bcSeen(); s.push(+b.dataset.bc); localStorage.setItem('keiba.bc.seen', JSON.stringify(s.slice(-100))); } catch (x) { }
   b.closest('.bcast').remove();
 });
+const NAV_GROUPS = [
+  ['', null, ['home']],
+  ['育成・出走', 'race', ['stable', 'races', 'custom', 'bet', 'results', 'livery']],
+  ['繁殖・売買', 'market', ['breeding', 'sales', 'market', 'farms', 'syndicate']],
+  ['牧場', 'farm', ['farm']],
+  ['お金・まち', 'shop', ['exchange', 'stocks', 'company', 'shop', 'black', 'tipsters']],
+  ['記録・連絡', 'result', ['quests', 'badges', 'letters', 'invoices']],
+  ['読みもの', 'book', ['paper', 'docs']],
+  ['', null, ['settings']]
+];
+function navOpenSet() { try { return new Set(JSON.parse(localStorage.getItem('keiba.nav.open') || '[]')); } catch (e) { return new Set(); } }
+function navSave(set) { try { localStorage.setItem('keiba.nav.open', JSON.stringify([...set])); } catch (e) { } }
 function shell(route, title, body) {
-  const nav = (ME && ME.blackEver ? NAV.slice(0, 13).concat([NAV_BLACK], NAV.slice(13)) : NAV).map(([r, l, ic]) => `<a class="nav ${route === r ? 'on' : ''}" href="#/${r}">${svg(ic)}<span>${l.replace('マイページドキュメント', 'マイページ<br>ドキュメント')}</span></a>`).join('');
+  const all = ME && ME.blackEver ? NAV.concat([NAV_BLACK]) : NAV;
+  const by = {}; all.forEach(n => { by[n[0]] = n; });
+  const opened = navOpenSet();
+  const item = ([r, l, ic]) => `<a class="nav ${route === r ? 'on' : ''}" href="#/${r}">${svg(ic)}<span>${l.replace('マイページドキュメント', 'マイページ<br>ドキュメント')}</span>${(r === 'letters' && ME.lettersUnread > 0) || (r === 'invoices' && ME.invoicesPending > 0) ? '<i class="nbang">!</i>' : ''}</a>`;
+  const prevScroll = (document.querySelector('.rail .navs') || {}).scrollTop || 0;
+  const nav = '<div class="navs">' + NAV_GROUPS.map(([gn, , ids]) => {
+    const items = ids.filter(r => by[r]).map(r => by[r]);
+    if (!items.length) return '';
+    if (!gn) return `<div class="grp solo open"><div class="gb"><div class="gi">${items.map(item).join('')}</div></div></div>`;
+    const has = items.some(n => n[0] === route), open = has || opened.has(gn);
+    const bang = items.some(n => (n[0] === 'letters' && ME.lettersUnread > 0) || (n[0] === 'invoices' && ME.invoicesPending > 0));
+    return `<div class="grp ${open ? 'open' : ''} ${has ? 'has-on' : ''}" data-g="${gn}"><button type="button" class="gh" aria-expanded="${open}"><span class="gn">${gn}</span>${bang ? '<i class="nbang" style="position:static">!</i>' : ''}<i class="gc">${items.length}</i><span class="gv"></span></button><div class="gb"><div class="gi">${items.map(item).join('')}</div></div></div>`;
+  }).join('') + '</div>';
   app.innerHTML = `<div class="shell"><aside class="rail"><div class="brand"><b>マイ厩舎</b><span>競馬MOD</span></div>${nav}<div class="who"><b>${esc(ME.name)}</b>Minecraft ID</div></aside>
-  <main class="main">${bcBanner()}<div class="topbar"><h2>${title}</h2><div class="purse" title="所持金"><b class="num">${G(ME.balance)}</b><span>G</span></div></div>${body}</main></div>`;
+  <main class="main">${ugBanner()}${worldBanner(route === 'home')}${bcBanner()}<div class="topbar"><h2>${title}</h2><div class="purse" title="所持金"><b class="num">${G(ME.balance)}</b><span>G</span></div></div>${body}</main></div>`;
+  { const nv = document.querySelector('.rail .navs'); if (nv) { nv.style.scrollBehavior = 'auto'; nv.scrollTop = prevScroll; const on = nv.querySelector('a.nav.on'); if (on) { const r = on.getBoundingClientRect(), q = nv.getBoundingClientRect(); if (r.top < q.top || r.bottom > q.bottom) nv.scrollTop += (r.top - q.top) - q.height / 3; } nv.style.scrollBehavior = ''; } }
 }
 function showLogin(msg) {
   clearInterval(timer);
@@ -135,7 +194,7 @@ async function vHome() {
     <div class="panel"><div class="small muted">いま馬券を買えるレース</div><div style="font-family:var(--serif);font-size:30px;font-weight:800" class="num">${(bt.items || []).length}<small style="font-size:14px;font-weight:400"> 件</small></div><div class="small muted"><a href="#/bet">馬券売り場へ</a></div></div>
   </div>
   <div class="grid g2" style="margin-top:16px">
-    <div><div class="panel"><h3>発売中のレース</h3>${bl.length ? bl.map(r => `<div class="row sb" style="padding:7px 0;border-top:1px dashed var(--line)"><div>${gradeChip(r.grade, r.gradeLabel)} <a href="#/bet/${esc(r.instance)}"><b>${esc(r.race)}</b></a><div class="small muted">${esc(r.venue)} ・ ${esc(r.conditions)}</div></div><div class="small">${esc(r.state)} 残り${cd(r.remainingMs)}</div></div>`).join('') : '<div class="empty"><b>発売中のレースはありません</b>次のレースの出走表ができるとここに出ます。</div>'}</div>
+    <div><div class="panel"><h3>発売中のレース</h3>${bl.length ? bl.map(r => `<div class="row sb${jpOn(r) ? ' jp-line' : ''}" style="padding:7px 0;border-top:1px dashed var(--line)"><div>${gradeChip(r.grade, r.gradeLabel)} <a href="#/bet/${esc(r.instance)}"><b>${esc(r.race)}</b></a>${jpOn(r) ? ` <span class="chip jp">◆ ${esc(r.jp.potText)}</span>` : ''}<div class="small muted">${esc(r.venue)} ・ ${esc(r.conditions)}</div></div><div class="small">${esc(r.state)} 残り${cd(r.remainingMs)}</div></div>`).join('') : '<div class="empty"><b>発売中のレースはありません</b>次のレースの出走表ができるとここに出ます。</div>'}</div>
     <div class="panel"><h3>出走登録中</h3>${entered.length ? entered.map(({ r, x }) => `<div class="row sb" style="padding:6px 0;border-top:1px dashed var(--line)"><div><b>${esc(x.name)}</b> <span class="small muted">→ ${esc(r.race)}</span></div><div class="small">${r.auto ? '結果まで ' : '受付残り '}${cd(r.remainingMs)}</div></div>`).join('') : '<div class="empty"><b>登録中の馬はいません</b><a href="#/races">出走できるレースを見る</a></div>'}</div></div>
     <div><div class="panel"><h3>気にかけたい馬</h3>${care.length ? care.slice(0, 8).map(([h, t, k]) => `<div class="row sb" style="padding:6px 0;border-top:1px dashed var(--line)"><a href="#/horse/${esc(h.id)}"><b>${esc(h.name)}</b></a><span class="chip ${k}">${esc(t)}</span></div>`).join('') : '<div class="empty"><b>みんな元気です</b></div>'}</div>
     <div class="panel"><h3>お知らせ</h3>${noticeList((nt.items || []).slice(0, 6))}</div></div>
@@ -188,6 +247,7 @@ async function vHorse(id) {
     <div class="row" style="margin-top:12px"><button class="btn" data-act="vet" data-id="${esc(h.id)}" ${can.VET ? 'disabled' : ''}>獣医に診てもらう(${G(can.VET_FEE)}G)</button><span class="small muted">${can.VET ? esc(can.VET) : '健康と疲労が回復。怪我の療養が早まります'}</span></div></div>
   <div class="panel"><h3>エサ <small>ショップで買ったエサを与えます</small></h3>
     ${stock.length ? `<div class="row">${stock.map(i => `<button class="btn" ${can.FEED ? 'disabled' : ''} data-act="feed" data-id="${esc(h.id)}" data-f="${esc(i.id)}">${esc(i.label)} ×${i.stock}</button>`).join('')}</div>${can.FEED ? `<div class="small muted" style="margin-top:6px">${esc(can.FEED)}</div>` : ''}` : '<div class="small muted">エサの在庫がありません。<a href="#/shop">ショップで買う</a></div>'}</div>
+  <div class="panel" style="margin-top:16px"><h3>おすすめのレース <small>登録受付中で、この馬が出られるもの</small></h3>${(h.recommend || []).length ? h.recommend.map(r => `<div class="entry-row"><div style="flex:1"><b>[${esc(r.gradeLabel)}] ${esc(r.race)}</b> <small class="muted">${esc(r.surface)}${r.distance}m ・ ${esc(r.note)}</small></div><button class="btn pri sm" data-act="enterRec" data-i="${esc(r.instance)}" data-id="${esc(h.id)}" data-st="${esc(h.bestStyle || 'SENKO')}">出走登録</button></div>`).join('') : `<div class="small muted">${h.registered ? 'すでにレースに登録されています' : 'いま出られるレースはありません'}</div>`}</div>
   ${(h.rivals || []).length ? `<div class="panel" style="margin-top:16px"><h3>ライバル <small>同じレースで実力も着順も近かった相手</small></h3>${h.rivals.map(r => `<div class="entry-row" style="align-items:flex-start"><div style="flex:1"><b>${esc(r.otherName)}</b> <small class="muted">${esc(r.otherOwner)}</small><div class="small" style="color:var(--green,#1d6b4a)">「${esc(r.title)}」</div></div><div class="small num" style="text-align:right">通算${r.meets}度の対戦<br>${r.myWins}勝${r.otherWins}敗</div></div>`).join('')}</div>` : ''}
   <div class="grid g2" style="margin-top:16px"><div class="panel"><h3>スキル <small>SP ${h.skillPoints}</small></h3>${h.skills.length ? h.skills.map(s => `<div class="skill"><span class="nm ${esc(s.rarity)}">${esc(s.name)}</span><span class="ds">${esc(s.desc)}</span></div>`).join('') : '<div class="small muted">まだスキルを覚えていません</div>'}
     <details style="margin-top:10px"><summary>覚えられるスキル(${h.learnable.length})</summary>${h.learnable.slice(0, 40).map(s => `<div class="skill"><span class="nm ${esc(s.rarity)}">${esc(s.name)}</span><span class="ds">${esc(s.desc)}${s.hint ? ' ・ ヒントで割引' : ''}</span><button class="btn sm" data-act="skill" data-id="${esc(h.id)}" data-s="${esc(s.id)}" ${h.skillPoints < s.cost ? 'disabled' : ''}>${s.cost}SP</button></div>`).join('')}</details></div>
@@ -244,7 +304,7 @@ function ranchPanel(r) {
     <div class="small">${esc(pos)} ・ 敷地 ${esc(r.size)} ・ 厩舎 ${r.stalls}頭分 ・ 放牧場 ${r.paddocks}か所</div>
     <ul class="feat">${r.features.map(f => `<li>${esc(f)}</li>`).join('')}</ul>${nxt}${busy}${r.message ? `<div class="small" style="color:var(--bad)">前回の工事: ${esc(r.message)}</div>` : ''}
     <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
-      ${r.upgradeCost < 0 ? '<span class="chip ok">最高レベル</span>' : `<button class="btn ${r.canUpgrade ? 'pri' : ''}" data-act="rupgrade" ${r.canUpgrade ? '' : 'disabled'}>Lv${r.level + 1}へ改築 ${G(r.upgradeCost)}G</button>`}
+      ${r.upgradeCost < 0 ? '<span class="chip ok">最高レベル</span>' : `<button class="btn ${r.canUpgrade ? 'pri' : ''}" data-act="rupgrade" ${r.canUpgrade ? '' : 'disabled'}>Lv${r.level + 1}へ改築(見た目も新しく) ${G(r.upgradeCost)}G</button> <button class="btn" data-act="rexpand" ${r.canUpgrade ? '' : 'disabled'}>土地だけ広げる(建物はそのまま)</button>`}
       <button class="btn" data-act="rmove" ${r.canMove ? '' : 'disabled'}>引っ越し ${G(r.moveFee)}G</button>
       ${r.moveLeftMs > 0 ? `<span class="small muted">引っ越しはあと ${esc(r.moveLeftText)}</span>` : ''}
     </div>${lvTable}</div>`;
@@ -356,7 +416,7 @@ async function vBlack() {
     const sel = hostile ? `<select data-role="bkt-${esc(it.id)}">${targets.length ? targets.map(t => `<option value="${esc(t.horseId)}">${esc(t.name)}(${esc(t.owner)}・${esc(t.race)})${t.ward ? ' 🛡' : ''}</option>`).join('') : '<option value="">いま狙える馬がいません</option>'}</select>`
       : `<select data-role="bkh-${esc(it.id)}">${horses.map(h => `<option value="${esc(h.id)}">${esc(h.name)}(${esc(h.sex)}・${h.age}歳${h.retired ? '・引退' : ''})${it.raceRelated && h.locked ? ' 出走確定' : ''}</option>`).join('')}</select>`;
     return `<div class="panel bk-card ${hostile ? 'hostile' : ''}">${bkIcon(it)}<div class="bk-body"><div class="nm">${esc(it.name)} <span class="small muted">×${it.count}　ランク${it.rank}</span></div><div class="bk-lines">${bkLines(it)}</div>
-      ${passport ? '' : s.useViaUi === false ? `<div class="row" style="gap:6px;margin-top:6px"><button class="btn sm" disabled>${hostile ? '妨害する' : '使う'}</button><span class="small muted">いまは、ここからは使えません。馬を右クリックして出る画面から使えます</span></div>` : `<div class="row" style="gap:6px;margin-top:6px">${sel}<button class="btn pri sm" data-act="${hostile ? 'bksab' : 'bkuse'}" data-i="${esc(it.id)}">${hostile ? '妨害する' : '使う'}</button></div>`}</div></div>`;
+      ${passport ? '' : hostile ? `<div class="small muted" style="margin-top:6px">妨害は、実物を手に持って、相手の馬を直接右クリックして使います(「取り出す」で実物にできます)</div>` : s.useViaUi === false ? `<div class="row" style="gap:6px;margin-top:6px"><button class="btn sm" disabled>${hostile ? '妨害する' : '使う'}</button><span class="small muted">いまは、ここからは使えません。馬を右クリックして出る画面から使えます</span></div>` : `<div class="row" style="gap:6px;margin-top:6px">${sel}<button class="btn pri sm" data-act="${hostile ? 'bksab' : 'bkuse'}" data-i="${esc(it.id)}">${hostile ? '妨害する' : '使う'}</button></div>`}</div></div>`;
   }).join('');
   const hv = horses.filter(h => (h.fx || []).length).map(h => `<div class="panel"><b>${esc(h.name)}</b> <span class="small muted">${esc(h.sex)}・${h.age}歳${h.locked ? '・出走確定ずみ' : ''}</span><div class="small">${h.fx.map(f => `<span class="bk-fx ${f.hostile ? 'bad' : ''}">${f.hostile ? '妨害: ' : ''}${esc(f.label)}　${esc(f.effect)}${f.left ? '(' + esc(f.left) + ')' : ''}</span>`).join('')}</div></div>`).join('');
   shell('black', '闇市', `<div class="panel bk-head"><h3>裏パスポート　ランク${s.rank} / ${s.maxRank}</h3>
@@ -368,14 +428,20 @@ async function vBlack() {
   ${hv ? `<h3 style="margin:16px 0 8px">馬にかかっている効果</h3><div class="grid g-auto">${hv}</div>` : ''}`);
 }
 
+function entrantBlock(r) {
+  const l = r.entrantList || [];
+  if (!l.length) return `<div class="small muted" style="margin:4px 0">まだ登録している馬はいません。</div>`;
+  return `<details class="entrants" ${l.length <= 6 ? 'open' : ''}><summary class="small">いま登録されている馬(${l.length}頭)</summary><div class="chips">${l.map(e => `<span class="chip ${e.mine ? 'ok' : ''}" title="馬主 ${esc(e.owner)}">${esc(e.name)}<span class="small muted"> ${esc(e.owner)} ・ ${esc(e.style)}</span></span>`).join('')}</div></details>`;
+}
 function raceCard(r) {
   raceIdx[r.instance] = r;
   const ok = r.horses.filter(h => h.ok), entered = r.horses.filter(h => h.entered), ng = r.horses.filter(h => !h.ok && !h.entered);
   const formOpts = ok.map(h => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('');
   const styleOpts = h => h ? h.styles.map(s => `<option value="${s.style}" ${s.style === h.best ? 'selected' : ''}>${s.label}(${s.apt})</option>`).join('') : '';
-  return `<div class="panel race" data-inst="${esc(r.instance)}"><div class="row sb"><h3>${gradeChip(r.grade, r.gradeLabel)} ${esc(r.race)}</h3><div class="small muted">${r.auto ? '結果まで' : '受付残り'}</div></div>
+  return `<div class="panel race${jpOn(r) ? ' jackpot' : ''}" data-inst="${esc(r.instance)}"><div class="row sb"><h3>${gradeChip(r.grade, r.gradeLabel)} ${esc(r.race)}${r.ug ? ' <span class="chip ug">地下</span>' : ''}</h3><div class="small muted">${r.auto ? '結果まで' : '受付残り'}</div></div>${jpBanner(r.jp, true)}
   <div class="row sb"><div class="meta">${esc(r.venue)} ・ ${esc(r.surface)}${r.distance}m ・ ${esc(r.age)} ・ 賞金 ${G(r.prize)}G ・ 登録料 ${G(r.fee)}G ・ ${r.entries}/${r.max}頭</div>${cd(r.remainingMs)}</div>
   ${r.desc ? `<div class="small muted" style="margin-bottom:6px">${esc(r.desc)}</div>` : ''}
+  ${entrantBlock(r)}
   ${entered.map(h => `<div class="entry-row"><span class="chip ok">登録済み</span><b>${esc(h.name)}</b><span class="why"></span>${r.auto || r.state === 'REGISTRATION' ? `<button class="btn sm" data-act="cancel" data-i="${esc(r.instance)}" data-h="${esc(h.id)}">取り消す</button>` : ''}</div>`).join('')}
   ${ok.length ? `<div class="entry-row"><select data-role="horse" aria-label="馬">${formOpts}</select><select data-role="style" aria-label="脚質">${styleOpts(ok[0])}</select><button class="btn pri sm" data-act="enter" data-i="${esc(r.instance)}">出走登録</button></div>` : ''}
   ${ng.length ? `<details style="margin-top:6px"><summary class="small muted">出走できない馬(${ng.length})</summary>${ng.map(h => `<div class="entry-row"><b>${esc(h.name)}</b><span class="why">${esc(h.reason)}</span></div>`).join('')}</details>` : ''}
@@ -388,14 +454,112 @@ async function vRaces() {
   <div class="grid g2">${s.auto.length ? s.auto.map(raceCard).join('') : '<div class="panel empty"><b>自動開催のレースはありません</b></div>'}</div>
   <h3 style="margin:24px 0 10px">競馬場のレース <small class="muted" style="font-family:var(--sans);font-weight:400;font-size:13px">受付中のものに登録できます。出走するとゲーム内で観戦・馬券もできます</small></h3>
   <div class="grid g2">${s.registration.length ? s.registration.map(raceCard).join('') : '<div class="panel empty"><b>いま受付中のレースはありません</b>次のレースが開くとここに出ます。</div>'}</div>
-  ${s.live.length ? `<div class="panel" style="margin-top:16px"><h3>開催中</h3>${s.live.map(l => `<div class="row sb entry-row"><div>${gradeChip(l.grade, l.gradeLabel)} <b>${esc(l.race)}</b> <span class="small muted">${esc(l.venue)}</span>${l.mine ? ' <span class="chip warn">あなたの馬が出走</span>' : ''}</div><div class="small">${esc(l.state)} ${cd(l.remainingMs)} ${l.watch ? `<a class="btn sm pri" href="#/watch/${esc(l.instance)}">実況を見る</a>` : ''} ${l.bet ? `<a href="#/bet/${esc(l.instance)}">馬券</a>` : ''}</div></div>`).join('')}</div>` : ''}
+  ${s.live.length ? `<div class="panel" style="margin-top:16px"><h3>開催中</h3>${s.live.map(l => `<div class="row sb entry-row${jpOn(l) ? ' jp-line' : ''}"><div>${gradeChip(l.grade, l.gradeLabel)} <b>${esc(l.race)}</b>${jpOn(l) ? ` <span class="chip jp">◆ ${esc(l.jp.potText)}</span>` : ''} <span class="small muted">${esc(l.venue)}</span>${l.mine ? ' <span class="chip warn">あなたの馬が出走</span>' : ''}</div><div class="small">${esc(l.state)} ${cd(l.remainingMs)} ${l.watch ? `<a class="btn sm pri" href="#/watch/${esc(l.instance)}">実況を見る</a>` : ''} ${l.bet ? `<a href="#/bet/${esc(l.instance)}">馬券</a>` : ''}</div></div>`).join('')}</div>` : ''}
   ${s.rotation.length ? `<div class="panel"><h3>このあとの予定</h3>${s.rotation.map(v => `<div class="entry-row"><b>${esc(v.venue)}</b><span class="small muted">${v.next.map(n => esc(n.race)).join(' → ')}</span></div>`).join('')}</div>` : ''}`);
+}
+
+
+// ---------------------------------------------------------------- カスタムレース
+let customTab = 'list';
+function cuConditions(r) { return (r.conditions || []).map(c => `<span class="chip">${esc(c)}</span>`).join(' '); }
+function cuCard(r) {
+  const ok = (r.horses || []).filter(h => h.ok), entered = (r.horses || []).filter(h => h.entered), ng = (r.horses || []).filter(h => !h.ok && !h.entered);
+  const styleOpts = h => h ? h.styles.map(s => `<option value="${s.style}" ${s.style === h.best ? 'selected' : ''}>${s.label}(${s.apt})</option>`).join('') : '';
+  const host = r.mine ? `<div class="cu-host"><div class="small"><b>あなたが開くレースです</b>。登録が定員(${r.field}頭)より多いときは、出す馬を先に決められます(ユーザーの馬が優先で、決めなければ抽選)。</div>
+    ${(r.entrantList || []).length ? `<div class="cu-picks">${r.entrantList.map(e => `<label class="chip pickchip"><input type="checkbox" data-role="pick" value="${esc(e.horseId)}" ${e.picked ? 'checked' : ''}> ${esc(e.horseName)}<span class="small muted"> ${esc(e.owner)}${e.cpu ? '(CPU)' : ''}</span></label>`).join('')}</div>
+    <div class="row" style="gap:8px;margin-top:6px"><button class="btn sm" data-act="cupicks" data-id="${esc(r.id)}">この馬を先に出走させる</button><button class="btn sm bad" data-act="cucancel" data-id="${esc(r.id)}">レースを取り消す</button></div>` : `<div class="row" style="margin-top:6px"><button class="btn sm bad" data-act="cucancel" data-id="${esc(r.id)}">レースを取り消す</button></div>`}</div>` : '';
+  return `<div class="panel race" data-inst="${esc(r.instId)}"><div class="row sb"><h3>${gradeChip(r.grade, r.gradeLabel)} ${esc(r.name)}</h3><div class="small muted">登録は ${esc(r.closeText)} まで</div></div>
+  <div class="meta">主催 ${esc(r.host)} ・ 発走 <b>${esc(r.startText)}</b> ・ ${esc(r.surfaceLabel)}${r.distance}m ・ ${r.field}頭立て ・ 登録料 ${r.entryFee ? G(r.entryFee) + 'G' : '無料'}</div>
+  <div class="meta">総賞金 <b>${G(r.prize)}G</b>(登録料が集まるほど増えます。1着〜5着に配られます) ・ 登録 ${r.entrants}頭${r.over ? ' <span class="chip warn">定員超え</span>' : ''}</div>
+  <div style="margin:6px 0">${cuConditions(r)}</div>${host}
+  ${entered.map(h => `<div class="entry-row"><span class="chip ok">登録済み</span><b>${esc(h.name)}</b><span class="why"></span>${r.registrationOpen ? `<button class="btn sm" data-act="cancel" data-i="${esc(r.instId)}" data-h="${esc(h.id)}">取り消す</button>` : ''}</div>`).join('')}
+  ${r.registrationOpen && ok.length ? `<div class="entry-row"><select data-role="horse" aria-label="馬">${ok.map(h => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('')}</select><select data-role="style" aria-label="脚質">${styleOpts(ok[0])}</select><button class="btn pri sm" data-act="enter" data-i="${esc(r.instId)}">出走登録</button></div>` : ''}
+  ${ng.length ? `<details style="margin-top:6px"><summary class="small muted">出走できない馬(${ng.length})</summary>${ng.map(h => `<div class="entry-row"><b>${esc(h.name)}</b><span class="why">${esc(h.reason)}</span></div>`).join('')}</details>` : ''}</div>`;
+}
+// 営業時間の中で、開催できる時刻か(営業時間を使っていなければ常に true)。ms は実時刻
+function cuOk(o, ms) {
+  if (!o.opsActive) return true;
+  const DAY = 1440, rel = (((Math.floor(ms / 60000) + o.opsZoneMin - o.opsOpenMin) % DAY) + DAY) % DAY;
+  return rel < o.opsWinMin && rel + o.opsHoldMin <= o.opsWinMin;
+}
+// ms 以降で、最初に開催できる時刻(10分きざみ)
+function cuFirstOk(o, ms) {
+  let t = Math.ceil(ms / 600000) * 600000;
+  for (let i = 0; i < 6 * 24 * 3 && !cuOk(o, t + 20 * 60000) ; i++) t += 600000;   // 受付の準備ぶん(20分)も同じ営業の中におさめる
+  return t;
+}
+function cuForm(o) {
+  const man = n => Math.round(n / 10000);
+  const d0 = new Date(cuFirstOk(o, Date.now() + (o.minLeadMin + 30) * 60000));
+  const pad = n => String(n).padStart(2, '0');
+  const dv = `${d0.getFullYear()}-${pad(d0.getMonth() + 1)}-${pad(d0.getDate())}`, tv = `${pad(d0.getHours())}:${pad(Math.ceil(d0.getMinutes() / 10) % 6 * 10)}`;
+  const sel = (id, arr, def) => `<select id="${id}">${arr.map(x => `<option value="${esc(x.id)}" ${x.id === def ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>`;
+  const fields = []; for (let n = o.fieldMin; n <= o.fieldMax; n++) fields.push(n);
+  return `<div class="panel cu-form"><h3>開催するレースを決める</h3>
+  <div class="cu-grid">
+   <label>レース名<input id="cu-name" maxlength="20" placeholder="例: 湖畔ステークス"></label>
+   <label>コース${sel('cu-surface', o.surfaces, 'TURF')}</label>
+   <label>距離<select id="cu-dist">${o.distances.map(d => `<option value="${d}" ${d === 1600 ? 'selected' : ''}>${d}m</option>`).join('')}</select></label>
+   <label>クラス<select id="cu-grade">${o.classes.map(c => `<option value="${c.id}" ${c.id === 'OPEN' ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
+   <label>出走頭数<select id="cu-field">${fields.map(n => `<option value="${n}" ${n === 12 ? 'selected' : ''}>${n}頭</option>`).join('')}</select></label>
+   <label>出走登録料(万G)<input id="cu-fee" type="number" min="0" max="${man(o.entryFeeMax)}" value="0"></label>
+   <label>開催日<input id="cu-date" type="date" value="${dv}"></label>
+   <label>開催時刻<input id="cu-time" type="time" step="600" value="${tv}"></label>
+  </div>
+  ${o.opsActive ? `<div class="small muted" style="margin-top:6px">開催できるのは、${esc(o.opsRule)}だけです(別の日でもかまいません)。</div><div class="small" id="cu-opswarn" style="color:#c0392b;margin-top:2px"></div>` : ''}
+  <h4 style="margin:14px 0 6px">出走できる馬の条件</h4>
+  <div class="cu-grid">
+   <label>年齢${sel('cu-age', o.ages, 'THREE_UP')}</label>
+   <label>性別${sel('cu-sex', o.sexes, 'ALL')}</label>
+   <label>勝利数(以上)<input id="cu-minw" type="number" min="0" value="0"></label>
+   <label>勝利数(以下・空欄で制限なし)<input id="cu-maxw" type="number" min="0" value=""></label>
+   <label>生涯獲得賞金(万G以上)<input id="cu-mine" type="number" min="0" value="0"></label>
+   <label>生涯獲得賞金(万G以下・0で制限なし)<input id="cu-maxe" type="number" min="0" value="0"></label>
+   <label class="cu-check"><input id="cu-cpu" type="checkbox" checked> CPUの馬も出走できる</label>
+  </div>
+  <div class="small muted" id="cu-preview" style="margin-top:10px"></div>
+  <div class="small muted">出走する馬が足りないときは、クラスに合うダミー馬が出ます。カスタムレースに出せるのは、1人につき自分の馬1頭だけです。出走時刻の${o.minLeadMin}分以上前から${o.maxLeadDays}日先まで予約でき、同時に${o.maxActive}つまで開けます。登録は発走の約16分前に締め切られます。</div>
+  <div class="row" style="margin-top:10px"><button class="btn pri" data-act="cucreate">このレースを開催する</button></div></div>`;
+}
+async function vCustom() {
+  const j = await api('custom');
+  const o = j.options; window.__cuo = o;
+  const tabs = `<div class="tabs">${[['list', '開催レース予定'], ['make', '開催カスタムレース']].map(([k, l]) => `<button class="${customTab === k ? 'on' : ''}" data-act="cutab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const note = j.built ? '' : '<div class="panel warn small">カスタム競馬場がまだワールドに建てられていません。建てられるまで、予約はできません。</div>';
+  let body;
+  if (customTab === 'make') body = !o.enabled ? '<div class="panel empty"><b>いま、新しいカスタムレースは受け付けていません</b></div>' : cuForm(o);
+  else body = `<div class="small muted" style="margin-bottom:10px">予約されたレースに、自分の馬を登録できます(受付が終わる前なら取り消しもできます)。同じ時間帯に走る別のレースに出ている馬は、先にそちらの登録を取り消してください。</div>
+    <div class="grid g2">${j.upcoming.length ? j.upcoming.map(cuCard).join('') : '<div class="panel empty"><b>開催予定のカスタムレースはありません</b>「開催カスタムレース」から、日時と条件を決めて予約できます。</div>'}</div>
+    ${j.past.length ? `<div class="panel" style="margin-top:16px"><h3>最近のあなたのレース</h3>${j.past.map(p => `<div class="entry-row"><b>${esc(p.name)}</b><span class="small muted">${esc(p.startText)}</span><span class="chip ${p.status === 'DONE' ? 'ok' : 'bad'}">${p.status === 'DONE' ? '開催済み' : '中止'}</span><span class="why">${esc(p.why)}</span></div>`).join('')}</div>` : ''}`;
+  shell('custom', 'カスタムレース', `${tabs}${note}${body}`);
+  cuPreview(o); cuWarn(o);
+}
+function cuWarn(o) {
+  const w = $('#cu-opswarn'); if (!w) return;
+  const spec = cuSpec();
+  w.textContent = spec.startMs && !cuOk(o, spec.startMs) ? 'この時刻は営業時間の外です。' + o.opsRule + 'にしてください。' : '';
+}
+function cuPreview(o) {
+  const g = $('#cu-grade'), pv = $('#cu-preview');
+  if (!g || !pv) return;
+  const c = o.classes.find(x => x.id === g.value);
+  pv.textContent = c ? `${c.label}クラス: システムが出す賞金 ${G(c.systemPrize)}G(+ 集まった登録料の${o.feeSharePct}%)。1着〜5着の配分は ${(c.places || []).map((x, i) => (i + 1) + '着 ' + G(x) + 'G').join(' / ')}(登録料が集まると増えます)。主催料は賞金の${c.hostPct}%で ${G(c.hostFee)}G、予約するときに払います(中止にすると${o.cancelRefundPct}%が戻ります)。` : '';
+}
+function cuSpec() {
+  const v = id => ($('#' + id) || {}).value;
+  const man = id => Math.max(0, Math.round(Number(v(id) || 0))) * 10000;
+  const date = v('cu-date'), time = v('cu-time');
+  const startMs = date && time ? new Date(`${date}T${time}:00`).getTime() : 0;
+  const mw = v('cu-maxw');
+  return { name: v('cu-name'), surface: v('cu-surface'), distance: Number(v('cu-dist')), grade: v('cu-grade'), field: Number(v('cu-field')), entryFee: man('cu-fee'),
+    ageRule: v('cu-age'), sexRule: v('cu-sex'), minWins: Number(v('cu-minw') || 0), maxWins: mw === '' || mw === undefined ? -1 : Number(mw), minEarnings: man('cu-mine'), maxEarnings: man('cu-maxe'),
+    cpuOk: !!($('#cu-cpu') || {}).checked, startMs };
 }
 
 async function vBet(inst) {
   if (!inst) {
     const b = await api('betting');
-    shell('bet', '馬券', b.items.length ? `<div class="grid g2">${b.items.map(r => `<a class="panel race" style="text-decoration:none;color:inherit" href="#/bet/${esc(r.instance)}"><h3>${gradeChip(r.grade, r.gradeLabel)} ${esc(r.race)}</h3><div class="meta">${esc(r.venue)} ・ ${esc(r.conditions)} ・ ${r.field}頭</div><div class="row sb"><span class="small">${esc(r.state)}</span>${cd(r.remainingMs)}</div><div class="small muted" style="margin-top:6px">${esc(r.headline)}</div></a>`).join('')}</div>` : '<div class="panel empty"><b>いま発売中のレースはありません</b>出走表が決まってから、レースが始まるまでの間だけ馬券を買えます。</div>');
+    shell('bet', '馬券', b.items.length ? `<div class="grid g2">${b.items.map(r => `<a class="panel race${jpOn(r) ? ' jackpot' : ''}" style="text-decoration:none;color:inherit" href="#/bet/${esc(r.instance)}"><h3>${gradeChip(r.grade, r.gradeLabel)} ${esc(r.race)}${r.ug ? ' <span class="chip ug">地下</span>' : ''}</h3>${jpBanner(r.jp)}<div class="meta">${esc(r.venue)} ・ ${esc(r.conditions)} ・ ${r.field}頭</div><div class="row sb"><span class="small">${esc(r.state)}</span>${cd(r.remainingMs)}</div><div class="small muted" style="margin-top:6px">${esc(r.headline)}</div></a>`).join('')}</div>` : '<div class="panel empty"><b>いま発売中のレースはありません</b>出走表が決まってから、レースが始まるまでの間だけ馬券を買えます。</div>');
     return;
   }
   const r = await api('betting/' + encodeURIComponent(inst));
@@ -405,7 +569,7 @@ async function vBet(inst) {
   const sum = r.nige + r.senko + r.sashi + r.oikomi || 1;
   const ordered = bt.ordered, lab = ordered ? betState.picks.join(' → ') : betState.picks.slice().sort((a, b) => a - b).join(' - ');
   shell('bet', '馬券', `<p class="small"><a href="#/bet">← 発売中のレース</a></p>
-  <div class="panel"><div class="row sb"><div><h3>${gradeChip(r.grade, r.gradeLabel)} ${esc(r.race)}</h3><div class="meta">${esc(r.venue)} ・ ${esc(r.conditions)} ・ ${total}頭 ・ 控除率${Math.round(r.takeout * 100)}%</div></div><div style="text-align:right"><div class="small muted">${esc(r.state)}</div>${cd(r.remainingMs)}</div></div>
+  <div class="panel${jpOn(r) ? ' jackpot' : ''}">${jpBanner(r.jp, true)}<div class="row sb"><div><h3>${gradeChip(r.grade, r.gradeLabel)} ${esc(r.race)}${r.ug ? ' <span class="chip ug">地下</span>' : ''}</h3><div class="meta">${esc(r.venue)} ・ ${esc(r.conditions)} ・ ${total}頭 ・ 控除率${Math.round(r.takeout * 100)}%</div></div><div style="text-align:right"><div class="small muted">${esc(r.state)}</div>${cd(r.remainingMs)}</div></div>
   <div style="font-family:var(--serif);font-size:17px">${esc(r.headline)}</div><div class="small muted">展開予想: ${esc(r.pace)} ・ 馬場: ${esc(r.trackNote)}</div>
   <div class="pace" title="逃げ${r.nige} 先行${r.senko} 差し${r.sashi} 追込${r.oikomi}"><i style="width:${r.nige / sum * 100}%;background:#C4313B"></i><i style="width:${r.senko / sum * 100}%;background:#E48A3A"></i><i style="width:${r.sashi / sum * 100}%;background:#4E7FB5"></i><i style="width:${r.oikomi / sum * 100}%;background:#2c6b53"></i></div><div class="small muted">脚質: 逃げ${r.nige} / 先行${r.senko} / 差し${r.sashi} / 追込${r.oikomi}</div></div>
   <div class="panel" style="margin-top:16px"><h3>出馬表・パドック <small>◎=本命 ▲=対抗 の印は新聞予想です</small></h3><div class="scroll"><table class="board"><thead><tr><th>枠</th><th>番</th><th></th><th>馬名</th><th>脚質</th><th>パドック</th><th>単勝</th><th>複勝</th><th>人気</th><th>評</th></tr></thead><tbody>
@@ -413,7 +577,7 @@ async function vBet(inst) {
   <div class="slip" style="margin-top:16px"><div class="grid g3" style="gap:12px"><div><label>券種</label><select data-role="bettype">${r.betTypes.map(t => `<option value="${t.type}" ${t.type === betState.type ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></div>
     <div><label>1枚の金額(${r.unit}G単位)</label><input type="number" data-role="amount" min="${r.unit}" step="${r.unit}" max="${r.maxBet}" value="${betState.amount}"></div><div><label>所持金</label><span class="total num">${G(r.balance)}G</span></div></div>
     <div style="margin:12px 0 6px;font-size:13px;color:#9BB8A8">${esc(bt.label)}: ${bt.count}頭を${ordered ? '着順に' : ''}選んでください</div>
-    <div class="picks">${r.entrants.map(e => `<button type="button" data-act="pick" data-n="${e.number}" class="${betState.picks.includes(e.number) ? 'sel' : ''}" aria-pressed="${betState.picks.includes(e.number)}" aria-label="${e.number}番 ${esc(e.name)}">${e.number}</button>`).join('')}</div>
+    ${r.entrants.some(e => e.invader) ? '<div class="small" style="color:#E7867F;margin-bottom:6px">👹 地下から侵略してきた馬(うすい番号)は、馬券を買えません。複勝・ワイドなどの的中にも数えません。</div>' : ''}<div class="picks">${r.entrants.map(e => e.invader ? `<button type="button" disabled class="inv" title="地下の侵略馬(馬券は買えません)" aria-label="${e.number}番 ${esc(e.name)} 侵略馬(馬券は買えません)">${e.number}</button>` : `<button type="button" data-act="pick" data-n="${e.number}" class="${betState.picks.includes(e.number) ? 'sel' : ''}" aria-pressed="${betState.picks.includes(e.number)}" aria-label="${e.number}番 ${esc(e.name)}">${e.number}</button>`).join('')}</div>
     <div class="row sb" style="margin-top:14px"><div>買い目: <b class="num" style="font-size:18px;color:#F3DA90">${lab || '—'}</b></div><div class="row"><button class="btn sm" data-act="clearpick">選び直す</button><button class="btn pri" data-act="bet" ${betState.picks.length === bt.count && r.open ? '' : 'disabled'}>購入する</button></div></div></div>
   <div class="panel" style="margin-top:16px"><h3>このレースの自分の馬券</h3>${r.tickets.length ? `<div class="tkgrid" style="margin-top:12px">${r.tickets.map(t => t.face ? window.ticketHtml(t.face) : `<div class="entry-row"><b>${esc(t.label)}</b><span class="num">${G(t.amount)}G</span></div>`).join('')}</div>` : '<div class="small muted">まだ買っていません</div>'}</div>`);
 }
@@ -427,6 +591,157 @@ async function vResults() {
   <div class="panel" style="margin-top:16px"><h3>お知らせ</h3>${noticeList(nt.items || [])}</div>`);
 }
 
+// ---------------------------------------------------------------- シンジケート(種牡馬の共同保有)
+const manG = v => Math.round(Number(v) * 10000);
+function synCard(o, own) {
+  const sell = Math.max(1, o.total - o.ownerKeep), pct = Math.round(o.sold / sell * 100), m = o.mine || {};
+  const listRows = (o.listings || []).map(l => `<div class="row sb small" style="padding:4px 0;border-top:1px dashed var(--line)"><span>${esc(l.seller)} ${l.n}口 ・ 1口 ${esc(l.priceText)}</span>${l.mine ? `<button class="btn sm" data-act="synunlist" data-id="${esc(o.id)}" data-l="${esc(l.id)}">取り下げる</button>` : (m.owner ? '' : `<button class="btn sm pri" data-act="synbl" data-id="${esc(o.id)}" data-l="${esc(l.id)}">1口買う</button>`)}</div>`).join('');
+  const spare = (m.shares || 0) - (m.listed || 0);
+  return `<div class="panel syn-card"><div class="row sb"><h3>${esc(o.horseName)}${m.owner ? ' <span class="chip ok">あなたが馬主</span>' : ''}${m.shares > 0 ? ` <span class="chip warn">${m.shares}口 出資中</span>` : ''}${o.state !== 'ACTIVE' ? ' <span class="chip">終了</span>' : ''}</h3><div class="small muted">${esc(o.ownerName)}</div></div>
+  <div class="meta">1口 <b>${esc(o.priceText)}</b> ・ 全${o.total}口(合計 ${esc(o.valueText)}) ・ 種付け料 ${G(o.studFee)}G ・ 産駒の勝利 ${o.wins}(G1 ${o.g1}) ・ 種付け ${o.matings}回 ・ 配当の累計 ${G(o.paid)}G</div>
+  <div class="bar" style="height:8px;background:var(--line);border-radius:4px;margin:8px 0"><i style="display:block;height:100%;width:${pct}%;background:var(--gold);border-radius:4px"></i></div>
+  <div class="small muted">売り出し ${o.sold}/${sell}口 ・ 出資者 ${o.holderCount}人 ・ 出資者の種付け料 ${Math.round(o.discountPct)}%引き ・ 種付け料の${Math.round(o.feeSharePct)}%を配当${m.shares > 0 ? ` ・ あなたの配当 ${G(m.earned)}G` : ''}</div>
+  ${o.state === 'ACTIVE' && !m.owner && o.available > 0 ? `<div class="row" style="margin-top:8px;gap:8px"><input type="number" id="synq-${esc(o.id)}" min="1" max="${Math.max(1, Math.min(o.available, o.maxHold - (m.shares || 0)))}" value="1" style="width:70px"><button class="btn pri" data-act="synbuy" data-id="${esc(o.id)}">口を買う(${esc(o.priceText)}/口)</button></div>` : ''}
+  ${m.shares > 0 && o.state === 'ACTIVE' && spare > 0 ? `<div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><input type="number" id="synln-${esc(o.id)}" min="1" max="${spare}" value="1" style="width:60px">口を1口<input type="number" id="synlp-${esc(o.id)}" min="1" value="${Math.round(o.price / 10000)}" style="width:100px">万Gで<button class="btn" data-act="synlist" data-id="${esc(o.id)}">転売に出す</button></div>` : ''}
+  ${listRows ? `<div style="margin-top:8px"><div class="small muted">口の掲示板</div>${listRows}</div>` : ''}
+  ${m.owner && o.state === 'ACTIVE' && o.sold === 0 ? `<div style="margin-top:8px"><button class="btn" data-act="syndis" data-id="${esc(o.id)}">解散する</button></div>` : ''}</div>`;
+}
+async function vSyndicate() {
+  const d = await api('syndicate'), lim = d.limits || {};
+  const stal = (d.stallions || []).map(s => s.ok ? `<div class="row sb entry-row" style="gap:8px;flex-wrap:wrap"><div><b>${esc(s.name)}</b> <span class="small muted">産駒の勝利 ${s.wins}(G1 ${s.g1}) ・ 種付け料の目安 ${G(s.suggest.fair)}G</span></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap">口数<input type="number" id="syot-${esc(s.id)}" min="2" max="${lim.maxShares}" value="${s.suggest.total}" style="width:60px">1口<input type="number" id="syop-${esc(s.id)}" min="1" value="${Math.round(s.suggest.price / 10000)}" style="width:90px">万G<button class="btn pri" data-act="synopen" data-h="${esc(s.id)}">シンジケートを組む</button></div></div>`
+    : `<div class="small muted" style="padding:4px 0">${esc(s.name)}: ${esc(s.why)}</div>`).join('');
+  shell('syndicate', 'シンジケート', `<p class="small muted" style="margin:0 0 10px">引退した種牡馬の「口」を、みんなで持つ仕組みです。種付けがあるたびに種付け料の${Math.round(lim.feeSharePct)}%が口数に応じて出資者へ配当され、出資者はその種付け料が${Math.round(lim.discountPct)}%安くなります。視聴者の人も口を買えます。馬主は最低${Math.round(lim.keepPct)}%の口を持ちます。口の転売には手数料${Math.round(lim.tradeFeePct)}%がかかります。</p>
+  ${d.enabled ? '' : '<div class="panel empty"><b>シンジケートは、いまお休み中です</b></div>'}
+  <div class="panel"><h3>種牡馬でシンジケートを組む</h3>${stal || '<div class="empty"><b>引退した牡馬がいません</b>引退した牡馬(種牡馬)を持つと、ここから口を売り出せます。</div>'}</div>
+  ${d.mine.length ? `<h3 style="margin:16px 0 8px">あなたのシンジケート</h3><div class="grid g2">${d.mine.map(o => synCard(o)).join('')}</div>` : ''}
+  ${d.holdings.length ? `<h3 style="margin:16px 0 8px">あなたの出資</h3><div class="grid g2">${d.holdings.map(o => synCard(o)).join('')}</div>` : ''}
+  <h3 style="margin:16px 0 8px">出資できるシンジケート</h3>${d.open.length ? `<div class="grid g2">${d.open.map(o => synCard(o)).join('')}</div>` : '<div class="panel empty"><b>いまはありません</b></div>'}`);
+}
+// ---------------------------------------------------------------- クエスト(日替わり・週替わり)
+function questItem(q) {
+  const pct = Math.min(100, Math.round(q.progress / Math.max(1, q.target) * 100));
+  return `<li class="qst t${q.tier}${q.done ? ' done' : ''}"><div class="qst-head"><span class="qst-tier">${esc(q.tierLabel)}</span><b>${esc(q.title.replace(/^【[^】]*】/, ''))}</b></div>
+  <div class="qst-bar"><i style="width:${pct}%"></i></div><div class="qst-foot"><span class="num">${q.done ? '達成!' : esc(q.progressText)}</span><span>${q.done ? '受け取り済み ' : '報酬 '}<b>${esc(q.rewardText)}</b></span></div></li>`;
+}
+async function vQuests() {
+  fastMs = 8000;
+  const d = await api('quests');
+  if (!d.enabled) { shell('quests', 'クエスト', '<div class="panel empty"><b>クエストは、いまお休み中です</b></div>'); return; }
+  shell('quests', 'クエスト', `<p class="small muted" style="margin:0 0 10px">日替わり${d.poolDaily}種・週替わり${d.poolWeekly}種の中から、あなた用に毎日・毎週、自動で選ばれます。達成すると報酬がすぐ入り、全部達成するとボーナスがあります。</p>
+  <div class="grid g2" style="margin-bottom:12px"><div class="panel"><div class="small muted">全達成の連続</div><b class="num" style="font-size:22px">${d.streak}日</b></div><div class="panel"><div class="small muted">達成した合計 / 日替わり全達成 / 週替わり全達成</div><b class="num" style="font-size:18px">${d.stats.done}個 / ${d.stats.allDays}日 / ${d.stats.allWeeks}週</b></div></div>
+  <div class="panel"><div class="row sb"><h3>きょうのクエスト ${d.dailyDone}/${d.daily.length}</h3><div class="small muted">入れ替わりまで ${cd(d.dayResetMs)}</div></div><ul class="qst-list">${d.daily.map(questItem).join('')}</ul><div class="small muted">全部達成のボーナス ${esc(d.dailyBonusText)}(連続するほど増えます)</div></div>
+  <div class="panel" style="margin-top:12px"><div class="row sb"><h3>今週のクエスト ${d.weeklyDone}/${d.weekly.length}</h3><div class="small muted">入れ替わりまで ${cd(d.weekResetMs)}</div></div><ul class="qst-list">${d.weekly.map(questItem).join('')}</ul><div class="small muted">全部達成のボーナス ${esc(d.weeklyBonusText)}</div></div>`);
+}
+// ---------------------------------------------------------------- ファンレター
+let ltOpen = '';
+const LT_TIER = ['', '★', '★★', '★★★', '★★★★'];
+async function vLetters() {
+  fastMs = 20000;
+  const d = await api('letters');
+  ME.lettersUnread = d.unread;
+  if (!d.enabled) { shell('letters', 'ファンレター', '<div class="panel empty"><b>ファンレターは、いまお休み中です</b></div>'); return; }
+  const rows = d.items.slice().sort((a, b) => b.ms - a.ms).map(m => {
+    const open = ltOpen === m.id, hasGift = (m.gifts || []).length > 0;
+    const tag = !hasGift ? '' : m.claimed ? '<span class="chip">受取済</span>' : `<span class="chip warn">贈り物 ${LT_TIER[m.tier] || ''}</span>`;
+    const body = open ? `<div class="lt-body"><p>${esc(m.text).replace(/\n/g, '<br>')}</p>${hasGift ? `<div class="lt-gift"><b>贈り物</b> ${esc(m.giftText)}${m.claimed ? '' : `<div class="small muted">${m.giftSlots > 0 ? `持ち物に空きが ${m.giftSlots} スロット以上ないと受け取れません(ゲームにログインしている必要があります)` : '闇市のアイテムなので、持ち物の空きは要りません'} ・ 保管あと ${Math.ceil(m.remainingMs / 86400000)}日</div><button class="btn pri" data-act="ltclaim" data-id="${esc(m.id)}">贈り物を受け取る</button>`}</div>` : `<div class="small muted">この手紙は ${Math.ceil(m.remainingMs / 86400000)}日後に片付けられます</div>`}</div>` : '';
+    return `<li class="lt ${m.read ? '' : 'new'} ${open ? 'open' : ''}"><button class="lt-head" data-act="ltopen" data-id="${esc(m.id)}">${m.read ? '' : '<span class="bang" title="未読">!</span>'}<b>${esc(m.title)}</b>${tag}<span class="small muted">${esc(when(m.ms))}</span></button>${body}</li>`;
+  }).join('');
+  shell('letters', 'ファンレター', `<p class="small muted" style="margin:0 0 10px">あなたや、あなたの馬(幼駒・種牡馬・繁殖牝馬も)を見ているファンから、ときどき手紙が届きます。手紙は ${G(d.total)} 通りの組み合わせから自動で作られ、贈り物がついていることもあります。</p>
+  <div class="panel"><div class="row sb"><h3>手紙 ${d.items.length}通 <small>未読 ${d.unread} ・ 贈り物の未受取 ${d.unclaimed}</small></h3><button class="btn" data-act="ltall" ${d.unread ? '' : 'disabled'}>すべて既読にする</button></div>
+  ${d.mc ? '' : '<div class="small muted" style="margin-bottom:8px">※このサーバーではマイクラの鉱石やブロックの贈り物は受け取れません(闇市のアイテムのみ)</div>'}
+  ${rows ? `<ul class="lt-list">${rows}</ul>` : '<div class="empty"><b>まだ手紙は届いていません</b>しばらくすると、ファンから届きます。</div>'}</div>`);
+}
+// ---------------------------------------------------------------- 請求書
+const inv = { tab: 'pay', to: '', toName: '', money: '', lines: [], found: null, foundKind: '' };
+const invSum = m => (m.summary || '');
+const invState = s => ({ PAID: '支払い済み', DECLINED: '断られた', CANCELED: '取り下げ', EXPIRED: '期限切れ' }[s] || '未払い');
+async function vInvoices() {
+  fastMs = 10000;
+  const d = await api('invoices');
+  ME.invoicesPending = d.pending;
+  if (!d.enabled) { shell('invoices', '請求書', '<div class="panel empty"><b>請求書は、いまお休み中です</b></div>'); return; }
+  const tabs = `<div class="row" style="margin-bottom:12px">${[['pay', `支払う${d.inbox.pending.length ? ' (' + d.inbox.pending.length + ')' : ''}`], ['make', '請求する'], ['sent', '請求した一覧']].map(([k, l]) => `<button class="btn ${inv.tab === k ? 'pri' : ''}" data-act="invtab" data-t="${k}">${l}</button>`).join('')}<span class="small muted" style="margin-left:auto">所持金 <b class="num">${G(d.balance)}</b> G</span></div>`;
+  let body = '';
+  if (inv.tab === 'pay') {
+    const hist = d.inbox.history.slice(0, 10).map(h => `<li class="small muted">${esc(h.fromName)} ${esc(invSum(h))} [${invState(h.state)}]</li>`).join('');
+    body = (d.inbox.pending.length ? d.inbox.pending.map(v => `<div class="panel inv ${v.canPay ? '' : 'blocked'}"><div class="row sb"><h3>${esc(v.fromName)} さんから <small>あと ${Math.max(1, Math.floor(v.remainingMs / 3600000))}時間</small></h3></div>
+      <ul class="inv-lines">${v.money > 0 ? `<li class="${v.moneyOk ? 'ok' : 'ng'}">${v.moneyOk ? '✔' : '✘'} お金 <b class="num">${esc(v.moneyText)}</b></li>` : ''}${(v.lines || []).map(l => `<li class="${l.ok ? 'ok' : 'ng'}">${l.ok ? '✔' : '✘'} ${esc(l.name)} ×${l.n}${l.k === 'sp' ? '(闇市)' : ''} <span class="small muted">持っている: ${l.have < 0 ? '?' : l.have}</span></li>`).join('')}</ul>
+      ${v.note ? `<div class="small muted">メモ: ${esc(v.note)}</div>` : ''}${v.blockReason ? `<div class="small" style="color:var(--bad)">${esc(v.blockReason)}</div>` : ''}
+      <div class="row" style="margin-top:8px"><button class="btn pri" data-act="invpay" data-id="${esc(v.id)}" ${v.canPay ? '' : 'disabled'}>支払う</button><button class="btn" data-act="invdecline" data-id="${esc(v.id)}">断る</button></div></div>`).join('') : '<div class="panel empty"><b>請求されているものはありません</b></div>')
+      + (hist ? `<div class="panel" style="margin-top:12px"><h3>これまで</h3><ul class="inv-hist">${hist}</ul></div>` : '');
+  } else if (inv.tab === 'sent') {
+    const hist = d.sent.history.slice(0, 15).map(h => `<li class="small muted">${esc(h.toName)} さんへ ${esc(invSum(h))} [${invState(h.state)}]</li>`).join('');
+    body = `<div class="panel"><h3>未払いの請求</h3>${d.sent.pending.length ? `<ul class="inv-hist">${d.sent.pending.map(v => `<li class="row sb"><span>${esc(v.toName)} さんへ ${esc(invSum(v))} <span class="small muted">あと${Math.max(1, Math.floor(v.remainingMs / 3600000))}時間</span></span><button class="btn sm" data-act="invcancel" data-id="${esc(v.id)}">取り下げ</button></li>`).join('')}</ul>` : '<div class="small muted">ありません</div>'}</div>${hist ? `<div class="panel" style="margin-top:12px"><h3>これまで</h3><ul class="inv-hist">${hist}</ul></div>` : ''}`;
+  } else {
+    const nearby = (d.nearby || []).map(n => `<button class="btn sm" data-act="invto" data-u="${esc(n.uuid)}" data-n="${esc(n.name)}">近く: ${esc(n.name)}</button>`).join(' ');
+    let found = '';
+    if (inv.found) found = inv.foundKind === 'player'
+      ? `<div class="inv-found">${inv.found.length ? inv.found.map(f => `<button class="btn sm" data-act="invto" data-u="${esc(f.uuid)}" data-n="${esc(f.name)}">${esc(f.name)}${f.online ? '(オンライン)' : ''}</button>`).join(' ') : '<span class="small muted">見つかりませんでした</span>'}</div>`
+      : `<div class="inv-found">${inv.found.length ? inv.found.map((f, i) => `<div class="row"><span>${esc(f.name)}</span><button class="btn sm" data-act="invadd" data-i="${i}" data-n="1">+1</button><button class="btn sm" data-act="invadd" data-i="${i}" data-n="16">+16</button><button class="btn sm" data-act="invadd" data-i="${i}" data-n="64">+64</button></div>`).join('') : '<span class="small muted">見つかりませんでした</span>'}</div>`;
+    body = `<div class="panel"><h3>1. 請求する相手 <small>${inv.toName ? esc(inv.toName) + ' さん' : 'まだ選んでいません'}</small></h3>
+      <div class="row">${nearby || '<span class="small muted">近くにプレイヤーはいません</span>'}</div>
+      <div class="row" style="margin-top:8px"><input type="text" id="inv-q" placeholder="名前・アイテム名(日本語 or 英語)で検索" style="flex:1;min-width:180px"><button class="btn" data-act="invsearch" data-k="player">相手を探す</button><button class="btn" data-act="invsearch" data-k="item">アイテムを探す</button></div>${found}</div>
+      <div class="panel" style="margin-top:12px"><h3>2. 請求する内容 <small>お金とアイテムは同時にできます</small></h3>
+      <label class="row">お金 <input type="number" id="inv-money" min="0" value="${esc(inv.money)}" style="width:140px"> 万G</label>
+      ${inv.lines.length ? `<ul class="inv-lines" style="margin-top:8px">${inv.lines.map((l, i) => `<li class="row sb"><span>${esc(l.name)} ×<input type="number" class="inv-n" data-i="${i}" min="1" value="${l.n}" style="width:80px"></span><button class="btn sm" data-act="invdel" data-i="${i}">消す</button></li>`).join('')}</ul>` : '<div class="small muted" style="margin-top:6px">アイテムは、上の「アイテムを探す」から追加します(マイクラの全アイテムと、闇市のアイテム)</div>'}
+      <label class="row" style="margin-top:8px">メモ <input type="text" id="inv-note" maxlength="60" placeholder="(なくてもOK)" style="flex:1"></label>
+      <div class="row" style="margin-top:10px"><button class="btn pri" data-act="invsend">請求書を送る</button></div>
+      ${d.mc ? '' : '<div class="small muted" style="margin-top:6px">※このサーバーではマイクラのアイテムは請求できません(お金と闇市のアイテムのみ)</div>'}</div>`;
+  }
+  shell('invoices', '請求書', `${tabs}${body}`);
+}
+// ---------------------------------------------------------------- 左下のログ(時間が経つと消える)
+let logLast = 0, logBusy = false;
+async function pollLog() {
+  if (!ME || document.hidden || logBusy) return;
+  logBusy = true;
+  try {
+    const r = await fetch('/my/api/logs?since=' + logLast);
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j.last != null) logLast = Math.max(logLast, j.last);
+    const box = $('#logbox');
+    (j.items || []).slice(-5).forEach(it => {
+      const el = document.createElement('div');
+      el.className = 'lg ' + (it.kind || 'info'); el.textContent = it.text;
+      box.appendChild(el);
+      while (box.children.length > 6) box.firstChild.remove();
+      setTimeout(() => el.classList.add('out'), 8000);
+      setTimeout(() => el.remove(), 9500);
+    });
+  } catch (e) { } finally { logBusy = false; }
+}
+// ---------------------------------------------------------------- バッジ・プロフィールカード
+let badgeGroup = '', badgeOnly = false, cardVer = 0;
+const BTIER = ['', 'ブロンズ', 'シルバー', 'ブルー', 'パープル', 'ゴールド'];
+const cardUrl = name => '/v/api/profile/' + encodeURIComponent(name) + '.svg';
+const profileUrl = name => location.origin + '/app/#/u/' + encodeURIComponent(name);
+function badgeTile(b, pinned) {
+  const got = b.at != null, pct = Math.min(100, Math.round(b.value / b.need * 100));
+  return `<li class="bd t${b.tier}${got ? ' got' : ' lock'}${pinned ? ' pin' : ''}" title="${esc(b.desc)}"><span class="bd-ico">${esc(b.icon)}</span><b>${esc(b.name)}</b><small>${esc(b.desc)}</small>
+  ${got ? `<small class="bd-meta">${esc(when(b.at))} 獲得</small>` : `<span class="bd-bar"><i style="width:${pct}%"></i></span><small class="bd-meta num">${G(b.value)} / ${G(b.need)}</small>`}
+  <small class="bd-rare">${BTIER[b.tier]}・獲得 ${b.rarity}%</small>${got ? `<button class="btn sm ${pinned ? 'pri' : ''}" data-act="bdpin" data-id="${esc(b.id)}">${pinned ? 'カードに表示中' : 'カードに載せる'}</button>` : ''}</li>`;
+}
+async function vBadges() {
+  fastMs = 60000;
+  const d = await api('badges');
+  const pins = d.pin || [];
+  window.__badgePins = pins;
+  const items = d.items.filter(b => (!badgeGroup || b.group === badgeGroup) && (!badgeOnly || b.at != null));
+  const typing = document.activeElement && document.activeElement.id === 'bd-bio';
+  shell('badges', 'バッジ・プロフィールカード', `<div class="grid g2" style="margin-bottom:12px">
+    <div class="panel"><h3>プロフィールカード</h3>
+      <label class="small">ひとこと(40字まで)<input id="bd-bio" maxlength="40" value="${esc(d.bio || '')}" placeholder="例: 牧場を育てています" style="width:100%"></label>
+      <label class="small" style="display:block;margin:8px 0"><input type="checkbox" id="bd-pub" ${d.pub ? 'checked' : ''}> プロフィールを公開する(オフの間は、あなた以外に見えません)</label>
+      <div class="small muted">公開されるのは、名前・ひとこと・載せたバッジ・獲得数・成績だけです。残高や馬券の中身は出ません。</div>
+      <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn pri" data-act="bdsave">保存</button><button class="btn" data-act="bdlink">リンクをコピー</button><button class="btn" data-act="bdpng">画像を保存</button></div></div>
+    <div class="panel" style="display:grid;place-items:center">${d.pub ? `<img src="${cardUrl(ME.name)}?v=${cardVer}" alt="プロフィールカード" style="max-width:100%;border-radius:12px;border:1px solid var(--line)">` : '<div class="empty"><b>公開すると、ここにカードが出ます</b></div>'}</div></div>
+  <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="small muted">獲得 <b class="num">${d.earned} / ${d.total}</b></span>
+    <button class="btn sm ${badgeGroup === '' ? 'pri' : ''}" data-act="bdgrp" data-g="">すべて</button>${d.groups.map(g => `<button class="btn sm ${badgeGroup === g ? 'pri' : ''}" data-act="bdgrp" data-g="${esc(g)}">${esc(g)}</button>`).join('')}
+    <label class="small"><input type="checkbox" id="bd-only" ${badgeOnly ? 'checked' : ''}> 獲得済みだけ</label></div>
+  ${items.length ? `<ul class="bd-grid">${items.map(b => badgeTile(b, pins.includes(b.id))).join('')}</ul>` : '<div class="panel empty"><b>該当するバッジはまだありません</b></div>'}`);
+}
 async function vTipsters() {
   fastMs = 3600000;
   shell('tipsters', '勝負師横丁', `<p class="small muted" style="margin:0 0 10px">競馬場のモーテルにいる予想屋たちの窓口です。レースごとに料金を払うと、おすすめ馬券を教えてくれます。</p>
@@ -506,13 +821,53 @@ async function vCompany() {
 }
 
 // ---------------------------------------------------------------- actions
+function invKeep() { const m = $('#inv-money'); if (m) inv.money = m.value; document.querySelectorAll('.inv-n').forEach(e => { const l = inv.lines[+e.dataset.i]; if (l) l.n = Math.max(1, Math.min(2304, +e.value || 1)); }); }
 async function doAct(el) {
   const d = el.dataset, a = d.act;
   const run = async (path, body, after) => { const j = await api(path, body); if (j.balance !== undefined && ME) ME.balance = j.balance; toast(j.ok ? j.message : j.error, !j.ok); if (j.ok && after) after(j); await render(); };
   switch (a) {
     case 'rbuild': if (!confirm('牧場を建てますか?(ひとり1つ。場所は自動で決まります)')) return; return run('ranchsite/build', { rot: 0 });
     case 'rupgrade': if (!confirm('牧場を改築しますか?(家・厩舎・放牧場が大きくなります。家のチェストの中身は新しい家に移します)')) return; return run('ranchsite/upgrade', {});
+    case 'rexpand': if (!confirm('土地だけ広げますか?(建物はいまの見た目のまま、敷地が広がります。施設のレベルは上がります)')) return; return run('ranchsite/upgrade', { expand: true });
     case 'rmove': if (!confirm('引っ越しますか?(新しい場所に同じレベルの牧場を建て、古い牧場は取り壊します。家のチェストの中身と馬は新しい牧場に移ります)')) return; return run('ranchsite/move', { rot: 0 });
+    case 'synopen': return run('syndicate/open', { horse: d.h, total: Number($('#syot-' + d.h).value), price: manG($('#syop-' + d.h).value), keep: 0 });
+    case 'synbuy': return run('syndicate/buy', { syn: d.id, n: Number($('#synq-' + d.id).value) });
+    case 'synlist': return run('syndicate/list', { syn: d.id, n: Number($('#synln-' + d.id).value), price: manG($('#synlp-' + d.id).value) });
+    case 'synunlist': return run('syndicate/unlist', { syn: d.id, listing: d.l });
+    case 'synbl': return run('syndicate/buyListing', { syn: d.id, listing: d.l, n: 1 });
+    case 'syndis': if (!confirm('このシンジケートを解散しますか?')) return; return run('syndicate/dissolve', { syn: d.id });
+    case 'ltopen': ltOpen = ltOpen === d.id ? '' : d.id; if (ltOpen) await api('letters/read', { id: d.id }); return render();
+    case 'ltall': await api('letters/readall', {}); return render();
+    case 'ltclaim': return run('letters/claim', { id: d.id }, render);
+    case 'invtab': inv.tab = d.t; return render();
+    case 'invto': inv.to = d.u; inv.toName = d.n; return render();
+    case 'invdel': inv.lines.splice(+d.i, 1); return render();
+    case 'invadd': { const f = (inv.found || [])[+d.i]; if (!f) return; const ex = inv.lines.find(l => l.k === f.k && l.id === f.id); if (ex) ex.n += +d.n; else if (inv.lines.length < 8) inv.lines.push({ k: f.k, id: f.id, name: f.name, n: +d.n }); invKeep(); return render(); }
+    case 'invsearch': { invKeep(); const q = ($('#inv-q') || {}).value || ''; const j = await api('psearch?kind=' + d.k + '&q=' + encodeURIComponent(q)); inv.found = j.items || []; inv.foundKind = d.k; return render(); }
+    case 'invsend': { invKeep(); const j = await api('invoices/create', { to: inv.to, money: manG(inv.money || 0), lines: inv.lines.map(l => ({ k: l.k, id: l.id, n: l.n })), note: ($('#inv-note') || {}).value || '' }); toast(j.ok ? j.message : j.error, !j.ok); if (j.ok) { inv.to = ''; inv.toName = ''; inv.money = ''; inv.lines = []; inv.found = null; inv.tab = 'sent'; } return render(); }
+    case 'invpay': if (!confirm('この請求を支払いますか?')) return; return run('invoices/pay', { id: d.id }, render);
+    case 'invdecline': return run('invoices/decline', { id: d.id }, render);
+    case 'invcancel': return run('invoices/cancel', { id: d.id }, render);
+    case 'worldhost': { const j = await api('world/host', {}); toast(j.ok ? j.message : (j.error || j.message), !j.ok); return render(); }
+    case 'ugbribe': { const j = await api('ugevent/bribe', {}); toast(j.ok ? j.message : (j.error || j.message), !j.ok); return render(); }
+    case 'ugtip': { const j = await api('ugevent/tip', {}); toast(j.ok ? j.message : (j.error || j.message), !j.ok); return render(); }
+    case 'bdgrp': badgeGroup = d.g; return render();
+    case 'bdsave': { const j = await api('profile', { bio: $('#bd-bio').value, pub: $('#bd-pub').checked }); toast(j.ok === false ? j.error : '保存しました', j.ok === false); cardVer++; return render(); }
+    case 'bdpin': { const p = window.__badgePins || []; const next = p.includes(d.id) ? p.filter(x => x !== d.id) : p.concat([d.id]).slice(-3); const j = await api('profile', { pin: next }); toast(j.ok === false ? j.error : 'カードに反映しました', j.ok === false); cardVer++; return render(); }
+    case 'bdlink': { try { await navigator.clipboard.writeText(profileUrl(ME.name)); toast('リンクをコピーしました'); } catch (e) { toast(profileUrl(ME.name)); } api('share', {}); return; }
+    case 'bdpng': {
+      try {
+        const svgText = await (await fetch(cardUrl(ME.name))).text(); const img = new Image(); const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
+        await new Promise((ok, ng) => { img.onload = ok; img.onerror = ng; img.src = url; });
+        const cv = document.createElement('canvas'); cv.width = 1200; cv.height = 630; cv.getContext('2d').drawImage(img, 0, 0, 1200, 630); URL.revokeObjectURL(url);
+        const a = document.createElement('a'); a.download = 'keiba-profile-' + ME.name + '.png'; a.href = cv.toDataURL('image/png'); a.click(); api('share', {});
+      } catch (e) { toast('画像にできませんでした。公開をオンにして、カードを長押し(右クリック)で保存してください', true); }
+      return;
+    }
+    case 'cutab': customTab = d.v; return render();
+    case 'cucreate': { const j = await api('custom/create', cuSpec()); toast(j.ok ? j.message : j.error, !j.ok); if (j.balance !== undefined && ME) ME.balance = j.balance; if (j.ok) customTab = 'list'; return render(); }
+    case 'cucancel': if (!confirm('このレースを取り消しますか?(登録した人には登録料を返し、主催料の一部が戻ります)')) return; return run('custom/cancel', { id: d.id });
+    case 'cupicks': { const ids = [...el.closest('.cu-host').querySelectorAll('[data-role=pick]:checked')].map(x => x.value); return run('custom/picks', { id: d.id, horses: ids }); }
     case 'filter': stableFilter = d.v; return render();
     case 'scope': resultScope = d.v; return render();
     case 'more': el.closest('.res').querySelectorAll('[data-more]').forEach(x => x.hidden = false); el.remove(); return;
@@ -560,6 +915,7 @@ async function doAct(el) {
     case 'bkuse': { const h = ($(`[data-role="bkh-${CSS.escape(d.i)}"]`) || {}).value; if (!h) { toast('馬を選んでください', true); return; } return run('black/use', { item: d.i, horse: h }); }
     case 'bksab': { const t = ($(`[data-role="bkt-${CSS.escape(d.i)}"]`) || {}).value; if (!t) { toast('狙う馬がいません', true); return; } if (!confirm('他の人の馬に妨害を仕掛けますか?(相手には誰がやったかは分かりません)')) return; return run('black/sabotage', { item: d.i, target: t }); }
     case 'buy': return run('shop/buy', { feed: d.f, count: parseInt($('#q-' + CSS.escape(d.f)).value, 10) || 1 });
+    case 'enterRec': return run('race/enter', { instance: d.i, horse: d.id, style: d.st });
     case 'enter': { const card = el.closest('.race'); return run('race/enter', { instance: d.i, horse: card.querySelector('[data-role=horse]').value, style: card.querySelector('[data-role=style]').value }); }
     case 'cancel': return run('race/cancel', { instance: d.i, horse: d.h });
     case 'pick': {
@@ -576,7 +932,7 @@ async function doAct(el) {
   }
 }
 app.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && !el.disabled) { e.preventDefault(); doAct(el).catch(x => { if (x.message !== 'login') toast(String(x.message || x), true); }); } });
-app.addEventListener('change', e => {
+app.addEventListener('change', e => { if (e.target && e.target.id === 'bd-only') { badgeOnly = e.target.checked; render(); return; } if (e.target && e.target.id === 'cu-grade' && window.__cuo) cuPreview(window.__cuo); if (e.target && (e.target.id === 'cu-date' || e.target.id === 'cu-time') && window.__cuo) cuWarn(window.__cuo);
   const t = e.target, role = t.dataset.role;
   if (role === 'bettype') { betState.type = t.value; betState.picks = []; render(); }
   else if (role === 'amount') { betState.amount = Math.max(100, parseInt(t.value, 10) || 100); }
@@ -666,7 +1022,7 @@ async function vMarket() {
       <div class="row" style="margin-top:8px"><button class="btn pri" data-act="mbuy" data-id="${esc(x.id)}" data-n="${esc(x.name)}" data-p="${x.price}">購入する</button></div></div>`).join('') || '<div class="panel empty"><b>買える馬がいません</b>出品されるとここに並びます。</div>';
   const myHs = j.myHorses || [];
   const sellHtml = `<div class="panel"><h3>馬を売る <small>手数料は売値の${j.commissionPct}%。売れたらお知らせします</small></h3>
-    ${myHs.length ? `<div class="row"><select data-role="mkhorse">${myHs.map(x => `<option value="${esc(x.horseId)}" ${x.busy ? 'disabled' : ''}>${esc(x.name)}(${esc(x.catLabel)}・相場${G(x.fair)}G)${x.busy ? ' ※移動中・登録中' : ''}</option>`).join('')}</select>
+    ${myHs.length ? `<div class="row"><select data-role="mkhorse">${myHs.map(x => `<option value="${esc(x.horseId)}" ${x.busy ? 'disabled' : ''}>${esc(x.name)}(${esc(x.catLabel)}・相場${G(x.fair)}G)${x.busy ? ' ※移動中・出走が決まっている' : x.entered ? ' ※出走登録は、出すと自動で取り消されます' : ''}</option>`).join('')}</select>
       <input type="number" min="10000" step="10000" value="${myHs[0].fair}" style="width:160px" data-role="advice" data-kind="market" data-horse="${esc(myHs[0].horseId)}" data-follow="mkhorse" id="mk-price" aria-label="売値">G</div>
       <div class="small adv" style="margin-top:6px"></div>
       <div class="row" style="margin-top:8px"><input id="mk-buyers" placeholder="特定の人にだけ売る場合: プレイヤー名(カンマ区切り。空なら誰でも)" style="min-width:300px;flex:1"><input type="number" id="mk-hours" min="1" max="720" placeholder="掲載時間(時間)" style="width:130px"><button class="btn pri" data-act="mlist">出品する</button></div>`
@@ -792,12 +1148,12 @@ async function render() {
   fastMs = 0;
   const [route, arg] = location.hash.replace(/^#\//, '').split('/');
   try {
-    ME = Object.assign(ME, await api('me'));
+    ME = Object.assign(ME, await api('me')); ME._at = Date.now();
     switch (route) {
-      case 'stable': await vStable(); break; case 'horse': await vHorse(decodeURIComponent(arg || '')); break; case 'races': await vRaces(); break;
+      case 'stable': await vStable(); break; case 'horse': await vHorse(decodeURIComponent(arg || '')); break; case 'races': await vRaces(); break; case 'custom': await vCustom(); break;
       case 'watch': await vWatch(decodeURIComponent(arg || '')); break; case 'bet': await vBet(arg ? decodeURIComponent(arg) : ''); break; case 'breeding': await vBreeding(); break; case 'farm': await vFarm(); break; case 'shop': await vShop(); break; case 'exchange': await vExchange(); break; case 'livery': await vLivery(); break;
       case 'sales': await vSales(); break; case 'sale': await vSale(decodeURIComponent(arg || '')); break; case 'market': await vMarket(); break; case 'farms': await vFarms(); break; case 'pfarm': await vPFarm(decodeURIComponent(arg || '')); break;
-      case 'black': await vBlack(); break; case 'results': await vResults(); break; case 'settings': await vSettings(); break; case 'paper': await vPaper(); break; case 'stocks': await vStocks(); break; case 'tipsters': await vTipsters(); break; case 'company': await vCompany(); break; case 'docs': await vDocs(); break; default: await vHome();
+      case 'syndicate': await vSyndicate(); break; case 'quests': await vQuests(); break; case 'letters': await vLetters(); break; case 'invoices': await vInvoices(); break; case 'badges': await vBadges(); break; case 'black': await vBlack(); break; case 'results': await vResults(); break; case 'settings': await vSettings(); break; case 'paper': await vPaper(); break; case 'stocks': await vStocks(); break; case 'tipsters': await vTipsters(); break; case 'company': await vCompany(); break; case 'docs': await vDocs(); break; default: await vHome();
     }
   } catch (x) { if (x.message !== 'login') { app.innerHTML = `<div class="main"><div class="panel empty"><b>読み込めませんでした</b>${esc(x.message || x)}<br><button class="btn" onclick="location.reload()">再読み込み</button></div></div>`; } }
   refreshAt = Date.now() + (fastMs || 15000);
@@ -812,7 +1168,7 @@ window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); }
 async function boot() {
   const r = await fetch('/my/api/me'); 
   if (r.status === 401) { showLogin(); return; }
-  ME = await r.json(); clearInterval(timer); timer = setInterval(tick, 1000); render();
+  ME = await r.json(); clearInterval(timer); timer = setInterval(tick, 1000); render(); logLast = ME.logLast || 0; setInterval(pollLog, 4000);
 }
 boot();
 })();

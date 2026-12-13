@@ -1,0 +1,122 @@
+package com.keiba.web;
+
+import com.keiba.core.*;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.util.*;
+
+/** 管理Webの「バベルの塔」API(場所・建築依頼・部屋の割り当て・チップ・権利書・景品)。 */
+public class BabelWebTests {
+    static int pass, fail;
+    static void check(boolean ok, String n) { if (ok) pass++; else { fail++; System.out.println("  FAIL: " + n); } }
+    static HttpClient http = HttpClient.newHttpClient();
+    static String base;
+    static final String TOKEN = "babel-admin-token";
+
+    static class Resp { int code; Map<String, Object> j; }
+
+    static Resp raw(String method, String path, Object body, String hdrName, String hdrVal) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base + path));
+        b.header("Content-Type", "application/json");
+        if (hdrName != null) b.header(hdrName, hdrVal);
+        if (!method.equals("GET")) b.header("X-Requested-With", "keiba");
+        b.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(Json.write(body)));
+        HttpResponse<String> r = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+        Resp o = new Resp(); o.code = r.statusCode();
+        try { o.j = Json.parseObject(r.body()); } catch (RuntimeException e) { o.j = new LinkedHashMap<>(); }
+        return o;
+    }
+    static Resp adm(String m, String p, Object b) throws Exception { return raw(m, "/api/" + p, b, "Authorization", "Bearer " + TOKEN); }
+
+    public static void main(String[] a) throws Exception {
+        try { run(); } catch (Throwable t) { t.printStackTrace(); fail++; }
+        System.out.println("passed " + pass + ", failed " + fail);
+        System.exit(fail == 0 ? 0 : 1);
+    }
+
+    @SuppressWarnings("unchecked") static Map<String, Object> mp(Object o) { return (Map<String, Object>) o; }
+
+    static void run() throws Exception {
+        TradeSettings.reset();
+        Store store = new JsonFileStore(Files.createTempDirectory("keiba-bw"));
+        GameData data = new GameData(store); data.load();
+        Economy eco = new Economy(store);
+        Scheduler sch = new Scheduler(data, eco);
+        sch.runWithoutPlayers = true;
+        WebAdmin web = new WebAdmin(data, sch, eco, TOKEN, 0);
+        AutoRaces ar = new AutoRaces(data, eco);
+        long now = System.currentTimeMillis();
+        ar.load(now); ar.tick(now);
+        web.setAutoRaces(ar);
+        TradeHub hub = new TradeHub(data, eco, sch, ar);
+        hub.load(now); hub.seedDefaults(now);
+        web.setTradeHub(hub);
+        check(web.start(), "起動");
+        base = "http://127.0.0.1:" + web.port();
+
+        check(raw("GET", "/api/babel", null, null, null).code == 401, "トークンなしは401");
+        Resp g = adm("GET", "babel", null);
+        check(g.code == 200 && g.j.get("tower") instanceof Map, "GET で状態が返る");
+        check(Json.list(g.j, "floors").size() == BabelPlan.FLOORS, "階の一覧は21階");
+        check(Json.list(g.j, "prizes").size() >= 10, "景品の標準が返る");
+        check(!Json.b(mp(g.j.get("tower")), "placed", true), "最初は場所なし");
+
+        Resp bad = adm("POST", "babel/build", Json.map());
+        check(!Json.b(bad.j, "ok", true), "場所がないと建築は依頼できない: " + Json.str(bad.j, "message", ""));
+        Resp bad2 = adm("POST", "babel/place", Json.map("dim", "minecraft:overworld", "x", 0, "y", 400, "z", 0));
+        check(!Json.b(bad2.j, "ok", true), "高すぎる場所は断る");
+        Resp pl = adm("POST", "babel/place", Json.map("dim", "minecraft:overworld", "x", 100, "y", 64, "z", -50, "build", true));
+        check(Json.b(pl.j, "ok", false), "場所を決めて建築を依頼");
+        Map<String, Object> t = mp(adm("GET", "babel", null).j.get("tower"));
+        check(Json.b(t, "placed", false) && Json.b(t, "buildRequested", false) && Json.i(t, "x", 0) == 100 && Json.i(t, "z", 0) == -50, "場所と依頼が記録される");
+        check(hub.babel.pendingBuild(), "建築待ちになる");
+
+        // 部屋の割り当て・チップ・権利書
+        Players.touch(store, "u-babel-1", "バベル太郎");
+        Resp as = adm("POST", "babel/assign", Json.map("number", 601, "name", "バベル太郎"));
+        check(Json.b(as.j, "ok", false), "空き部屋を割り当てられる: " + Json.str(as.j, "message", ""));
+        check(hub.babel.owns("u-babel-1", 601) && hub.babel.hasRight("u-babel-1"), "持ち主と権利書が付く");
+        Resp as2 = adm("POST", "babel/assign", Json.map("number", 601, "name", "バベル太郎"));
+        check(!Json.b(as2.j, "ok", true), "借りられている部屋には割り当てられない");
+        Resp as3 = adm("POST", "babel/assign", Json.map("number", 602, "name", "いない人"));
+        check(!Json.b(as3.j, "ok", true), "知らない名前は断る");
+        Resp ch = adm("POST", "babel/chips", Json.map("name", "バベル太郎", "delta", 5000));
+        check(Json.b(ch.j, "ok", false) && Json.l(ch.j, "chips", 0) == 5000, "チップを増やせる");
+        Resp ch2 = adm("POST", "babel/chips", Json.map("name", "バベル太郎", "delta", -99999));
+        check(Json.l(ch2.j, "chips", -1) == 0, "チップはマイナスにならない");
+        Resp gr = adm("POST", "babel/grant", Json.map("name", "バベル太郎", "passport", true));
+        check(Json.b(gr.j, "ok", false) && hub.babel.hasPassport("u-babel-1"), "パスポートを渡せる");
+        gr = adm("POST", "babel/grant", Json.map("name", "バベル太郎", "passport", false));
+        check(!hub.babel.hasPassport("u-babel-1"), "パスポートを外せる");
+        Map<String, Object> v = adm("GET", "babel", null).j;
+        check(Json.list(v, "rooms").size() == 1 && Json.i(mp(v.get("totals")), "rights", 0) == 1, "一覧と合計に反映される");
+        Resp rs = adm("POST", "babel/reset", Json.map("number", 601));
+        check(Json.b(rs.j, "ok", false) && hub.babel.needReset().contains(601), "初期化を依頼できる");
+        Resp rl = adm("POST", "babel/release", Json.map("number", 601));
+        check(Json.b(rl.j, "ok", false) && !hub.babel.owns("u-babel-1", 601), "管理者が空けられる");
+        Resp rl2 = adm("POST", "babel/release", Json.map("number", 601));
+        check(!Json.b(rl2.j, "ok", true), "空いている部屋は空けられない");
+
+        // 景品
+        List<Object> pz = new ArrayList<>(Json.list(adm("GET", "babel", null).j, "prizes"));
+        pz.add(Json.map("id", "x1", "name", "テスト景品", "item", "minecraft:apple", "count", 3, "chips", 7));
+        Resp sp = adm("POST", "babel/prizes", Json.map("prizes", pz));
+        check(Json.b(sp.j, "ok", false), "景品を保存: " + Json.str(sp.j, "message", ""));
+        check(Json.list(adm("GET", "babel", null).j, "prizes").size() == pz.size(), "保存した景品が返る");
+        List<Object> bad3 = new ArrayList<>(); bad3.add(Json.map("id", "e1", "name", "エメラルド", "item", "minecraft:emerald", "count", 1, "chips", 1));
+        Resp sp2 = adm("POST", "babel/prizes", Json.map("prizes", bad3));
+        check(!Json.b(sp2.j, "ok", true), "換金できる鉱物は景品にできない: " + Json.str(sp2.j, "message", ""));
+        Resp df = adm("POST", "babel/prizes-default", Json.map());
+        check(Json.b(df.j, "ok", false) && Json.list(adm("GET", "babel", null).j, "prizes").size() == Babel.defaultPrizes().size(), "標準に戻せる");
+
+        Resp rm = adm("POST", "babel/remove", Json.map());
+        check(Json.b(rm.j, "ok", false) && !Json.b(mp(adm("GET", "babel", null).j.get("tower")), "placed", true), "登録を消せる");
+        check(adm("POST", "babel/nothing", Json.map()).code == 404, "知らないAPIは404");
+        check(adm("DELETE", "babel/place", null).code == 405, "未対応のメソッドは405");
+        web.stop();
+    }
+}

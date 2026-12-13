@@ -164,6 +164,10 @@ public final class RanchBuilder {
                     return false;
                 case 25:
                     if (connect(deadline))
+                        phase = 26;
+                    return false;
+                case 26:
+                    if (tidyWater(deadline))
                         phase = 3;
                     return false;
                 case 3:
@@ -199,7 +203,7 @@ public final class RanchBuilder {
                 oldY = site.y;
                 oldZ = site.z;
                 oldRot = site.rot;
-                oldLevelNo = site.level;
+                oldLevelNo = site.appearance();
                 loadChunks(oldLevel, RanchSite.bounds(oldLevelNo, oldX, oldZ, oldRot, 1));
                 carried.addAll(takeItems(oldLevel, oldPlanSpots(), oldX, oldY, oldZ, oldRot));
                 saveCarried();
@@ -212,11 +216,13 @@ public final class RanchBuilder {
                 fail("そのディメンションがありません: " + site.dim, now);
                 return true;
             }
-            lv = RanchSite.P_UPGRADE.equals(kind) ? site.targetLevel : site.level;
+            // 建物の設計図のレベル: 改築で「土地だけ広げる」なら、いまの見た目のまま。それ以外は目標のレベル
+            lv = RanchSite.P_UPGRADE.equals(kind) ? (site.expandOnly ? site.appearance() : site.targetLevel) : site.appearance();
+            int landLv = RanchSite.P_UPGRADE.equals(kind) ? site.targetLevel : Math.max(lv, site.level); // 整地・芝を張る土地の広さ
             plan = RanchBlueprint.build(lv);
             cx = site.x;
             cz = site.z;
-            box = RanchSite.bounds(lv, cx, cz, site.rot, 1);
+            box = RanchSite.bounds(landLv, cx, cz, site.rot, 1);
             loadChunks(level, box);
             if (!site.placed() || RanchSite.P_MOVE.equals(kind) && site.y == Integer.MIN_VALUE) {
                 int[] safe = findSafeGround(level, cx, cz, lv, site.rot, site.dim, uuid);
@@ -231,7 +237,7 @@ public final class RanchBuilder {
                 site.x = cx;
                 site.z = cz;
                 site.y = safe[2];
-                box = RanchSite.bounds(lv, cx, cz, site.rot, 1);
+                box = RanchSite.bounds(landLv, cx, cz, site.rot, 1);
                 loadChunks(level, box);
             }
             ground = site.y;
@@ -252,7 +258,7 @@ public final class RanchBuilder {
                 oldY = site.y;
                 oldZ = site.z;
                 oldRot = site.rot;
-                oldLevelNo = site.level;
+                oldLevelNo = site.appearance();
                 carried.addAll(takeItems(oldLevel, oldPlanSpots(), oldX, oldY, oldZ, oldRot));
                 saveCarried();
             } else if (RanchSite.P_MOVE.equals(kind) && site.hasPrev) {
@@ -360,6 +366,41 @@ public final class RanchBuilder {
         }
 
         int fenceIdx;
+
+        // ---- 仕上げの水の掃除: 設計図に無い水(元の池・まわりから流れ込んだ水・古い水)を、敷地の中から取り除く
+        int tx, tz;
+        boolean tidyStarted;
+        Set<Long> waterPlan;
+
+        private boolean tidyWater(long deadline) {
+            if (!tidyStarted) {
+                tidyStarted = true;
+                waterPlan = new HashSet<>();
+                for (Object[] o : placing)
+                    if (!((BlockState) o[1]).getFluidState().isEmpty())
+                        waterPlan.add(((BlockPos) o[0]).asLong());
+                tx = box[0];
+                tz = box[1];
+            }
+            BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+            while (tx <= box[2]) {
+                while (tz <= box[3]) {
+                    for (int y = ground; y <= ground + 4; y++) {
+                        mp.set(tx, y, tz);
+                        if (waterPlan.contains(mp.asLong()))
+                            continue;
+                        if (!level.getBlockState(mp).getFluidState().isEmpty())
+                            set(level, mp, y == ground ? Blocks.GRASS_BLOCK.defaultBlockState() : Blocks.AIR.defaultBlockState());
+                    }
+                    tz++;
+                    if (System.nanoTime() > deadline)
+                        return false;
+                }
+                tz = box[1];
+                tx++;
+            }
+            return true;
+        }
 
         /** 置いたあと、柵・門・屋根の階段のつながりを近くのブロックから計算し直す(置くときは隣の更新を止めているので)。 */
         private boolean connect(long deadline) {
