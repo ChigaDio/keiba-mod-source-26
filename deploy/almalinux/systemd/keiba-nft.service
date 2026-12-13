@@ -1,0 +1,15 @@
+# /etc/systemd/system/keiba-nft.service — 防御ルール(keiba-guard.nft)を、起動のたびに入れる。firewalld の後に。
+[Unit]
+Description=keiba-guard nftables rules
+After=firewalld.service network-pre.target
+Wants=firewalld.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nftables/keiba-guard.nft
+ExecReload=/usr/sbin/nft -f /etc/nftables/keiba-guard.nft
+ExecStop=/usr/sbin/nft delete table inet keiba_guard
+
+[Install]
+WantedBy=multi-user.target

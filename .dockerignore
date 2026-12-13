@@ -1,0 +1,8 @@
+.git
+build
+.gradle
+data
+backups
+client/node_modules
+client/dist
+*.zip

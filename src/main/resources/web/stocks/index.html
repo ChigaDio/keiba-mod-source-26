@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ターフ株式市場</title>
+<link rel="stylesheet" href="stocks.css">
+</head>
+<body>
+<a class="skip" href="#main">チャートへ移動</a>
+<header class="top">
+  <div class="brand"><span class="brand-mark" aria-hidden="true"></span><h1>ターフ株式市場</h1><span class="brand-sub">ゲーム内の仮想の株です。現実のお金とは関係ありません</span></div>
+  <nav class="links" aria-label="ほかのページ"><a href="../app/">視聴者ページ</a><a href="../my/">マイページ</a><a href="../paper/">ターフスポーツ</a><a href="../history/">競馬ヒストリー</a><a href="../docs/">ドキュメント</a></nav>
+  <div class="who" id="who"></div>
+  <button class="chip" id="cj" type="button" title="上がったときの色を切り替えます"></button>
+</header>
+<div class="tape" aria-hidden="true"><div class="tape-run" id="ticker"></div></div>
+<div class="shell">
+  <aside class="side" aria-label="銘柄一覧">
+    <div class="side-h"><b>銘柄</b><span id="clock" class="mono"></span></div>
+    <ul class="list" id="list"></ul>
+  </aside>
+  <main id="main" class="main">
+    <section class="head" id="head"></section>
+    <section class="chart-card">
+      <div class="chart-bar" id="bar"></div>
+      <div class="chart-wrap" id="wrap"><canvas id="cv"></canvas><div class="tip" id="tip" hidden></div></div>
+    </section>
+    <section class="cols">
+      <div class="card trade" id="trade"></div>
+      <div class="card" id="hold"></div>
+      <div class="card" id="tapecard"></div>
+      <div class="card about" id="about" hidden></div>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="stocks.js"></script>
+</body>
+</html>

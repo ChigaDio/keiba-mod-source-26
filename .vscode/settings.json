@@ -1,0 +1,13 @@
+{
+  "java.configuration.updateBuildConfiguration": "automatic",
+  "java.jdt.ls.vmargs": "-Xmx2G",
+  "java.jdt.ls.java.home": "C:\\Users\\hetar\\.gradle\\jdks\\eclipse_adoptium-25-amd64-windows.2",
+  "java.import.gradle.java.home": "C:\\Users\\hetar\\.gradle\\jdks\\eclipse_adoptium-25-amd64-windows.2",
+  "java.compile.nullAnalysis.mode": "disabled",
+  "files.encoding": "utf8",
+  "files.eol": "\n",
+  "java.format.settings.url": "",
+  "editor.formatOnSave": false,
+  "files.exclude": { "**/.gradle": true, "**/build": true, "**/run": false },
+  "search.exclude": { "**/node_modules": true, "**/build": true, "client/dist": true }
+}

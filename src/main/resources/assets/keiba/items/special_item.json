@@ -1,0 +1,426 @@
+{
+ "model": {
+  "type": "minecraft:select",
+  "property": "minecraft:custom_model_data",
+  "index": 0,
+  "cases": [
+   {
+    "when": "feed:beetroot_soup",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/feed_beetroot_soup"
+    }
+   },
+   {
+    "when": "feed:mushroom_stew",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/feed_mushroom_stew"
+    }
+   },
+   {
+    "when": "feed:chorus_fruit",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/feed_chorus_fruit"
+    }
+   },
+   {
+    "when": "coat_chestnut",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/coat_chestnut"
+    }
+   },
+   {
+    "when": "coat_bay",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/coat_bay"
+    }
+   },
+   {
+    "when": "coat_darkbay",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/coat_darkbay"
+    }
+   },
+   {
+    "when": "coat_black",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/coat_black"
+    }
+   },
+   {
+    "when": "tune_mood",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/tune_mood"
+    }
+   },
+   {
+    "when": "age_up1",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/age_up1"
+    }
+   },
+   {
+    "when": "breed_s",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/breed_s"
+    }
+   },
+   {
+    "when": "boost_t1",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/boost_t1"
+    }
+   },
+   {
+    "when": "feed:glistering_melon_slice",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/feed_glistering_melon_slice"
+    }
+   },
+   {
+    "when": "feed:honey_block",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/feed_honey_block"
+    }
+   },
+   {
+    "when": "feed:golden_apple",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/feed_golden_apple"
+    }
+   },
+   {
+    "when": "coat_random",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/coat_random"
+    }
+   },
+   {
+    "when": "tune_fatigue",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/tune_fatigue"
+    }
+   },
+   {
+    "when": "sex_gelding",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/sex_gelding"
+    }
+   },
+   {
+    "when": "coat_palomino",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/coat_palomino"
+    }
+   },
+   {
+    "when": "coat_buckskin",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/coat_buckskin"
+    }
+   },
+   {
+    "when": "coat_roan",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/coat_roan"
+    }
+   },
+   {
+    "when": "coat_pinto",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/coat_pinto"
+    }
+   },
+   {
+    "when": "coat_dapple",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/coat_dapple"
+    }
+   },
+   {
+    "when": "sex_colt",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/sex_colt"
+    }
+   },
+   {
+    "when": "sex_filly",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/sex_filly"
+    }
+   },
+   {
+    "when": "boost_r1",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/boost_r1"
+    }
+   },
+   {
+    "when": "sab_tire",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/sab_tire"
+    }
+   },
+   {
+    "when": "ward_s",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/ward_s"
+    }
+   },
+   {
+    "when": "age_down1",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/age_down1"
+    }
+   },
+   {
+    "when": "tune_full",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/tune_full"
+    }
+   },
+   {
+    "when": "sab_mood",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/sab_mood"
+    }
+   },
+   {
+    "when": "boost_spd",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/boost_spd"
+    }
+   },
+   {
+    "when": "boost_sta",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/boost_sta"
+    }
+   },
+   {
+    "when": "boost_pow",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/boost_pow"
+    }
+   },
+   {
+    "when": "boost_int",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/boost_int"
+    }
+   },
+   {
+    "when": "boost_flx",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/boost_flx"
+    }
+   },
+   {
+    "when": "sab_c",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/sab_c"
+    }
+   },
+   {
+    "when": "boost_t2",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/boost_t2"
+    }
+   },
+   {
+    "when": "breed_m",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/breed_m"
+    }
+   },
+   {
+    "when": "sab_w1",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/sab_w1"
+    }
+   },
+   {
+    "when": "feed:enchanted_golden_apple",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/feed_enchanted_golden_apple"
+    }
+   },
+   {
+    "when": "coat_grey",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/coat_grey"
+    }
+   },
+   {
+    "when": "sab_wt",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/sab_wt"
+    }
+   },
+   {
+    "when": "boost_r2",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/boost_r2"
+    }
+   },
+   {
+    "when": "sab_w2",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/sab_w2"
+    }
+   },
+   {
+    "when": "ward_l",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/ward_l"
+    }
+   },
+   {
+    "when": "age_down2",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/age_down2"
+    }
+   },
+   {
+    "when": "breed_l",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/breed_l"
+    }
+   },
+   {
+    "when": "coat_white",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/coat_white"
+    }
+   },
+   {
+    "when": "boost_r3",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/boost_r3"
+    }
+   },
+   {
+    "when": "age_down3",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/age_down3"
+    }
+   },
+   {
+    "when": "kind:COAT",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/kind_coat"
+    }
+   },
+   {
+    "when": "kind:SEX",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/kind_sex"
+    }
+   },
+   {
+    "when": "kind:AGE",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/kind_age"
+    }
+   },
+   {
+    "when": "kind:BREED",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/kind_breed"
+    }
+   },
+   {
+    "when": "kind:BOOST",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/kind_boost"
+    }
+   },
+   {
+    "when": "kind:TUNE",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/kind_tune"
+    }
+   },
+   {
+    "when": "kind:SABOTAGE",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/kind_sabotage"
+    }
+   },
+   {
+    "when": "kind:WARD",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/kind_ward"
+    }
+   },
+   {
+    "when": "kind:FEED",
+    "model": {
+     "type": "minecraft:model",
+     "model": "keiba:item/black/kind_feed"
+    }
+   }
+  ],
+  "fallback": {
+   "type": "minecraft:model",
+   "model": "keiba:item/black/tune_mood"
+  }
+ }
+}

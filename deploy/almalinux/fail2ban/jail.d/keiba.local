@@ -1,0 +1,40 @@
+# /etc/fail2ban/jail.d/keiba.local — setup-almalinux.sh が @@ の値を置き換えて入れます。
+# banaction は nftables を使う(AlmaLinux 9 の標準)。ここでのBANは「ファイアウォールで、アプリに届く前に捨てる」ためです。
+[DEFAULT]
+backend   = auto
+banaction = nftables-multiport
+banaction_allports = nftables-allports
+bantime   = 1h
+findtime  = 10m
+maxretry  = 5
+# 自分のIP・管理者のIPは、間違ってBANしないよう必ず入れる(空白区切り)
+ignoreip  = 127.0.0.1/8 ::1 @@ADMIN_IPS@@
+
+# ---- SSH(総当たり)
+[sshd]
+enabled  = true
+port     = @@SSH_PORT@@
+maxretry = 4
+bantime  = 1d
+
+# ---- 競馬MODのguard.log: アプリが自分でBANしたIPは、Minecraftとウェブの両方のポートで止める
+[keiba-guard]
+enabled   = true
+filter    = keiba-guard
+logpath   = @@KEIBA_GUARD_LOG@@
+maxretry  = 1
+findtime  = 1d
+bantime   = 6h
+bantime.increment = true
+bantime.factor    = 2
+bantime.maxtime   = 4w
+port      = @@MC_PORT@@,80,443
+
+# ---- nginx: limit_req(1秒あたりの回数制限)に何度も引っかかるIP
+[nginx-limit-req]
+enabled  = true
+port     = 80,443
+logpath  = /var/log/nginx/error.log
+maxretry = 20
+findtime = 2m
+bantime  = 1h

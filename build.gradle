@@ -1,0 +1,69 @@
+plugins {
+    id 'java'
+    id 'idea'
+    id 'net.neoforged.moddev' version '2.0.150'
+}
+
+version = mod_version
+group = 'com.keiba'
+base { archivesName = mod_id }
+
+def selectedMinecraftVersion = (project.findProperty('minecraft_version') ?: '26.4').toString()
+def selectedJavaVersion = (project.findProperty('java_version') ?: (selectedMinecraftVersion.startsWith('26.') ? '25' : '21')).toString().toInteger()
+java.toolchain.languageVersion = JavaLanguageVersion.of(selectedJavaVersion)
+
+repositories {
+    mavenCentral()
+    // ApricityUI (任意依存)。座標・バージョンは配布元の案内に合わせて gradle.properties の apricityui_version を設定
+    maven { name = 'sighs'; url = 'https://maven.sighs.cc/repository/maven-public/' }
+}
+
+neoForge {
+    version = project.neo_version
+    parchment {
+        // 任意: 引数名つきマッピング。不要なら削除
+        // mappingsVersion = '2024.11.17'
+        // minecraftVersion = '1.21.1'
+    }
+    runs {
+        client { client(); systemProperty 'neoforge.enabledGameTestNamespaces', mod_id }
+        server { server(); programArgument '--nogui'; systemProperty 'neoforge.enabledGameTestNamespaces', mod_id }
+    }
+    mods {
+        "${mod_id}" { sourceSet sourceSets.main }
+    }
+}
+
+dependencies {
+    // ApricityUI は実行時の任意依存。リフレクションで呼ぶのでコンパイル時依存は不要。
+    // 開発環境で動作確認したい場合のみ有効化:
+    // if (apricityui_version) runtimeOnly "cc.sighs:apricityui-neoforge-1.21.1:${apricityui_version}"
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+}
+
+// 純Javaのコア・管理Webの自己テスト(JUnit不要)。`gradlew coreTests`
+tasks.register('coreTests', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.keiba.core.CoreTests'
+    jvmArgs '-Dstdout.encoding=UTF-8'
+}
+tasks.register('webTests', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.keiba.web.WebAdminTests'
+    jvmArgs '-Dstdout.encoding=UTF-8'
+}
+
+// テストは main() 方式の自己テスト(上の coreTests / webTests)なので、JUnit の test タスクは使わない。
+// Gradle 9 は「テストが見つからない」を失敗にするため、build が通るように無効化する。
+tasks.named('test') { enabled = false }
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+processResources {
+    var replaceProperties = [mod_id: mod_id, mod_name: mod_name, mod_version: mod_version, mod_license: mod_license,
+                             mod_authors: mod_authors, mod_description: mod_description, minecraft_version: minecraft_version]
+    inputs.properties replaceProperties
+    filesMatching(['META-INF/neoforge.mods.toml']) { expand replaceProperties }
+}

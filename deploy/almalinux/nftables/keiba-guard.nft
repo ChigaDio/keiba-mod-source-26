@@ -1,0 +1,77 @@
+#!/usr/sbin/nft -f
+# 競馬MOD サーバーの防御ルール(AlmaLinux 8/9・nftables)。firewalld とは別の「テーブル」として入れるので、共存できます。
+#   ・prerouting の raw 優先度で見るので、Docker/Podman で公開したポートにも効きます(Docker は firewalld を素通りするため)
+#   ・TCPの新規接続の頻度、同時接続数、SYNの洪水、ICMPの洪水、おかしなパケットを、アプリに届く前に捨てます
+#   ・fail2ban(または管理者)が、`add element inet keiba_guard banned { 203.0.113.5 timeout 1h }` で IP を追加するとその IP は全部捨てられます
+# 数字は setup-almalinux.sh が、環境変数の値(MC_PORT など)に置き換えて /etc/nftables/keiba-guard.nft に入れます。
+# このファイルは、そのまま `nft -c -f keiba-guard.nft` で文法チェックできます(@@ の置き換え前は 25565 など標準値)。
+
+table inet keiba_guard
+delete table inet keiba_guard
+
+table inet keiba_guard {
+    # ---- 捨てる IP の一覧(期限つき。fail2ban が入れる)
+    set banned4 { type ipv4_addr; flags timeout; size 65536; }
+    set banned6 { type ipv6_addr; flags timeout; size 65536; }
+    # ---- 絶対に通す IP(自宅・管理者・配信所など)。ここに入れると、下の制限を受けない
+    set trusted4 { type ipv4_addr; flags interval; elements = { 127.0.0.0/8 }; }
+    set trusted6 { type ipv6_addr; flags interval; elements = { ::1 }; }
+    # ---- 新規接続の頻度を数える(送信元IPごと)
+    set mc_rate4   { type ipv4_addr; flags dynamic,timeout; timeout 1m; size 65536; }
+    set mc_rate6   { type ipv6_addr; flags dynamic,timeout; timeout 1m; size 65536; }
+    set web_rate4  { type ipv4_addr; flags dynamic,timeout; timeout 1m; size 65536; }
+    set web_rate6  { type ipv6_addr; flags dynamic,timeout; timeout 1m; size 65536; }
+    # ---- 制限を超えた IP を、少しのあいだ自動で捨てる(アプリが処理する前に)
+    set penalty4 { type ipv4_addr; flags dynamic,timeout; timeout 5m; size 65536; }
+    set penalty6 { type ipv6_addr; flags dynamic,timeout; timeout 5m; size 65536; }
+
+    chain prerouting {
+        type filter hook prerouting priority raw; policy accept;
+
+        iif lo accept
+        ip  saddr @trusted4 accept
+        ip6 saddr @trusted6 accept
+
+        # BAN中・罰則中の IP は、全部捨てる
+        ip  saddr @banned4  drop
+        ip6 saddr @banned6  drop
+        ip  saddr @penalty4 drop
+        ip6 saddr @penalty6 drop
+
+        # おかしなパケット
+        tcp flags & (fin|syn|rst|psh|ack|urg) == 0x0 drop                       # NULLスキャン
+        tcp flags & (fin|syn) == fin|syn drop                                   # SYN+FIN
+        tcp flags & (syn|rst) == syn|rst drop                                   # SYN+RST
+        tcp flags & (fin|syn|rst|psh|ack|urg) == fin|psh|urg drop               # Xmas
+        tcp dport 0 drop
+        tcp sport 0 drop
+        ip frag-off & 0x1fff != 0 drop                                          # IPv4 の断片(この用途では不要)
+
+        # ICMP(ping)の洪水
+        ip  protocol icmp   limit rate over 20/second burst 40 packets drop
+        ip6 nexthdr  icmpv6 icmpv6 type { echo-request } limit rate over 20/second burst 40 packets drop
+
+        # Minecraft(25565): 1つのIPからの新規接続は、1秒に4回まで(超えたら5分間そのIPを捨てる)
+        tcp dport 25565 ct state new add @mc_rate4 { ip  saddr limit rate over 4/second burst 8 packets } add @penalty4 { ip  saddr } drop
+        tcp dport 25565 ct state new add @mc_rate6 { ip6 saddr limit rate over 4/second burst 8 packets } add @penalty6 { ip6 saddr } drop
+
+        # Web(80/443): 1つのIPからの新規接続は、1秒に30回まで
+        tcp dport { 80, 443 } ct state new add @web_rate4 { ip  saddr limit rate over 30/second burst 60 packets } add @penalty4 { ip  saddr } drop
+        tcp dport { 80, 443 } ct state new add @web_rate6 { ip6 saddr limit rate over 30/second burst 60 packets } add @penalty6 { ip6 saddr } drop
+    }
+
+    chain input {
+        type filter hook input priority filter - 10; policy accept;
+
+        ct state invalid drop
+
+        # 1つのIPからの同時接続数(Slowloris・接続の使い切り対策)。標準ポートごとに上限
+        tcp dport 25565 ct state new meter mc_conn4 { ip  saddr ct count over 6 } counter drop
+        tcp dport 25565 ct state new meter mc_conn6 { ip6 saddr ct count over 6 } counter drop
+        tcp dport { 80, 443 } ct state new meter web_conn4 { ip  saddr ct count over 100 } counter drop
+        tcp dport { 80, 443 } ct state new meter web_conn6 { ip6 saddr ct count over 100 } counter drop
+
+        # SYNの洪水: 全体で1秒に2000個を超えるSYNは捨てる(syncookies が働く前に、CPUを守る)
+        tcp flags syn tcp dport { 22, 80, 443, 25565 } limit rate over 2000/second burst 4000 packets counter drop
+    }
+}

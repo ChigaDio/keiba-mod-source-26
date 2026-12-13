@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{TITLE}}</title>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body data-kind="{{KIND}}">
+<header class="top">
+  <div class="name"><b>{{TITLE}}</b><span>{{SUB}}</span></div>
+  <nav class="others" aria-label="ほかのドキュメント">{{OTHERS}}</nav>
+</header>
+<div class="wrap">
+  <nav class="toc" aria-label="目次"><b>目次</b><ol><li><a href="#intro">はじめに</a></li><li><a href="#common">共通の使い方</a></li>{{TOC}}</ol></nav>
+  <main>
+{{BODY}}
+  </main>
+</div>
+</body>
+</html>

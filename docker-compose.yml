@@ -1,0 +1,56 @@
+# 使い方:
+#   Minecraft+MOD:      EULA=TRUE docker compose up -d --build minecraft
+#   Minecraftなしの版:  docker compose up -d --build standalone
+# 管理Webは標準では自分のPC(127.0.0.1)からだけ開けます。外に出す場合は docs/DOCKER.md の「公開するとき」を読んでください。
+# データは ./data 以下に残ります(コンテナを作り直しても消えません)。バックアップは ./backups に世代保存されます。
+services:
+  minecraft:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.minecraft
+      args:
+        NEO_VERSION: "21.1.172"
+    profiles: ["minecraft"]
+    restart: unless-stopped
+    stop_grace_period: 90s            # ワールドを保存して止まるまで待つ
+    environment:
+      EULA: "${EULA:-}"
+      MEMORY: "${MEMORY:-4G}"
+      KEIBA_TOKEN: "${KEIBA_TOKEN:-}"            # 空なら初回に自動生成してログに出す
+      KEIBA_PUBLIC_URL: "${KEIBA_PUBLIC_URL:-}"
+      KEIBA_ORIGINS: "${KEIBA_ORIGINS:-}"
+      KEIBA_TRUST_PROXY: "${KEIBA_TRUST_PROXY:-false}"
+      ONLINE_MODE: "${ONLINE_MODE:-true}"
+      TZ: "${TZ:-Asia/Tokyo}"
+    ports:
+      - "25565:25565"                              # Minecraft
+      - "127.0.0.1:${KEIBA_WEB_PORT:-8765}:8765"   # 管理Web・マイページ(標準は自分のPCからだけ)
+    volumes:
+      - ./data/minecraft:/srv/minecraft
+      - ./backups:/srv/minecraft/keiba-backups     # 世代バックアップ(ワールド+ゲームのデータ)。別のディスクに置くと安心
+    stdin_open: true
+    tty: true
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8765'"]
+      interval: 60s
+      timeout: 5s
+      retries: 5
+      start_period: 300s
+
+  standalone:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.standalone
+    profiles: ["standalone"]
+    restart: unless-stopped
+    environment:
+      KEIBA_TOKEN: "${KEIBA_TOKEN:-}"
+      KEIBA_SPEED: "${KEIBA_SPEED:-1}"
+      KEIBA_ORIGINS: "${KEIBA_ORIGINS:-}"
+      KEIBA_TRUST_PROXY: "${KEIBA_TRUST_PROXY:-false}"
+      TZ: "${TZ:-Asia/Tokyo}"
+    ports:
+      - "127.0.0.1:${KEIBA_WEB_PORT:-8765}:8765"
+    volumes:
+      - ./data/standalone:/data
+      - ./backups:/data/keiba-backups

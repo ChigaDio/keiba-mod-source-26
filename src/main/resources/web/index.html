@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>競馬MOD 管理コンソール</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">♞</span><div><b>競馬MOD</b><small>管理コンソール</small></div></div>
+  <nav id="tabs"></nav>
+  <div id="status"></div>
+</header>
+<main id="main"></main>
+<div id="toast"></div>
+<div id="login" class="hidden">
+  <form id="loginForm"><h2>トークンを入力</h2>
+    <p>ゲーム内で <code>/keiba web token</code> を実行すると確認できます。</p>
+    <input id="tokenInput" type="password" placeholder="管理トークン" autofocus>
+    <button class="primary">ログイン</button>
+  </form>
+</div>
+<script src="config.js"></script>
+<script src="api-shim.js"></script>
+<script src="trade-admin.js"></script>
+<script src="black-admin.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

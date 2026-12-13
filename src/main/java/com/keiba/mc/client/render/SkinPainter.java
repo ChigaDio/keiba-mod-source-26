@@ -1,0 +1,291 @@
+package com.keiba.mc.client.render;
+
+/**
+ * NPC のスキン(64x64 ARGB)を手続き生成する。Minecraft に依存しない純Java。
+ * 標準のプレイヤースキン配置(太い腕・64x64形式)に従う:
+ * <pre>
+ *  頭 (0,0)  帽子層 (32,0)  右脚 (0,16)  胴 (16,16)  右腕 (40,16)  左脚 (16,48)  左腕 (32,48)
+ *  各箱 w x h x d の展開図: TOP=(u+d,v,w,d) BOTTOM=(u+d+w,v) -X=(u,v+d,d,h) FRONT=(u+d,v+d,w,h) +X=(u+d+w,v+d,d,h) BACK=(u+2d+w,v+d,w,h)
+ * </pre>
+ * ロール: 0=厩務員(つなぎ+キャップ) 1=調教師(ジャケット+帽子) 2=騎手(勝負服+ヘルメット) 3=場内係員(ベスト+制帽)
+ *         4=受付(紺の制服+金のスカーフ) 5=店員(エプロン+バイザー) 6=厩舎員(ベスト+麦わら帽) 7=観客(シャツの色=silks)
+ */
+public final class SkinPainter {
+    private SkinPainter() {}
+
+    public static final int W = 64, H = 64;
+    public static final int GROOM = 0, TRAINER = 1, JOCKEY = 2, ATTENDANT = 3, RECEPTION = 4, CLERK = 5, STABLEHAND = 6, SPECTATOR = 7, EXCHANGER = 8, TIPSTER = 9;
+
+    private static final int TOP = 0, BOTTOM = 1, NEGX = 2, FRONT = 3, POSX = 4, BACK = 5;
+
+    /** 面ごとのピクセル色関数。0 を返すと塗らない(透明のまま)。 */
+    private interface Px { int at(int face, int lx, int ly); }
+
+    public static int[] paint(int role, int silks) { return paint(role, silks, null); }
+
+    /** design: 騎手の勝負服(柄・袖・帽子)。null なら silks の無地。 */
+    public static int[] paint(int role, int silks, com.keiba.core.Livery.Silks design) {
+        int[] px = new int[W * H];
+        final com.keiba.core.Livery.Silks d = role == JOCKEY ? design : null;
+        int rgbSilks = silks == 0 ? 0x2244AA : silks;
+        int skin = new int[]{0xE2B48C, 0xF0C8A0, 0xE8BE96, 0xD2A074}[role & 3];
+        int hair = new int[]{0x4A3322, 0x6A6A6A, 0x2A2018, 0x3A2A1C}[role & 3];
+
+        // ---- 頭(ベース) ----
+        box(px, 0, 0, 8, 8, 8, (f, x, y) -> head(f, x, y, skin, hair));
+        // ---- 帽子層 ----
+        box(px, 32, 0, 8, 8, 8, (f, x, y) -> hat(role, rgbSilks, d, f, x, y));
+        // ---- 胴 ----
+        box(px, 16, 16, 8, 12, 4, (f, x, y) -> body(role, rgbSilks, d, skin, f, x, y));
+        // ---- 腕 ----
+        Px arm = (f, x, y) -> arm(role, rgbSilks, d, skin, f, x, y);
+        box(px, 40, 16, 4, 12, 4, arm);
+        box(px, 32, 48, 4, 12, 4, arm);
+        // ---- 脚 ----
+        Px leg = (f, x, y) -> leg(role, rgbSilks, f, x, y);
+        box(px, 0, 16, 4, 12, 4, leg);
+        box(px, 16, 48, 4, 12, 4, leg);
+        return px;
+    }
+
+    // ================================================================ 展開図の走査
+    private static void box(int[] px, int u, int v, int w, int h, int d, Px p) {
+        rect(px, TOP, u + d, v, w, d, p);
+        rect(px, BOTTOM, u + d + w, v, w, d, p);
+        rect(px, NEGX, u, v + d, d, h, p);
+        rect(px, FRONT, u + d, v + d, w, h, p);
+        rect(px, POSX, u + d + w, v + d, d, h, p);
+        rect(px, BACK, u + 2 * d + w, v + d, w, h, p);
+    }
+
+    private static void rect(int[] px, int face, int x0, int y0, int fw, int fh, Px p) {
+        for (int y = 0; y < fh; y++) {
+            for (int x = 0; x < fw; x++) {
+                int c = p.at(face, x, y);
+                if (c != 0) {
+                    // 布の質感: 位置から決まる ±3% の明るさ揺らぎ
+                    float n = 0.97f + CoatPainter.hash(0x5EEDL, x0 + x, y0 + y, face) * 0.06f;
+                    px[(y0 + y) * W + x0 + x] = 0xFF000000 | CoatPainter.scale(c, n);
+                }
+            }
+        }
+    }
+
+    // ================================================================ 各部位
+    private static int head(int f, int x, int y, int skin, int hair) {
+        switch (f) {
+            case TOP:
+                return hair;
+            case BOTTOM:
+                return skin;
+            case BACK:
+                return y <= 5 ? hair : skin;
+            case NEGX:
+            case POSX:
+                return y <= 2 ? hair : skin;
+            default: // FRONT
+                if (y <= 1) return hair;
+                if (y == 2 && (x == 0 || x == 7)) return hair;
+                if (y == 3 && (x == 1 || x == 2 || x == 5 || x == 6)) return CoatPainter.lerp(skin, hair, .6f);   // 眉
+                if (y == 4) {
+                    if (x == 1 || x == 6) return 0xF4F4F4;
+                    if (x == 2 || x == 5) return 0x3A2C20;
+                }
+                if (y == 5 && (x == 3 || x == 4)) return CoatPainter.scale(skin, .92f);                          // 鼻
+                if (y == 6 && x >= 3 && x <= 4) return 0xA05A4A;                                                  // 口
+                return skin;
+        }
+    }
+
+    /** 帽子・ヘルメット(頭の外側レイヤー)。 */
+    private static int hat(int role, int silks, com.keiba.core.Livery.Silks d, int f, int x, int y) {
+        boolean sideRow = (f == NEGX || f == POSX || f == BACK || f == FRONT);
+        switch (role) {
+            case GROOM: {                                   // キャップ
+                int cap = 0x4A6FA5;
+                if (f == TOP) return cap;
+                if (sideRow && y <= 2) return cap;
+                if (f == FRONT && y == 3 && x >= 1 && x <= 6) return 0x2F4A73;   // つば
+                return 0;
+            }
+            case TRAINER: {                                 // 中折れ帽
+                int felt = 0x6B4A2B;
+                if (f == TOP) return felt;
+                if (sideRow && y <= 1) return felt;
+                if (sideRow && y == 2) return 0x2B2B2B;     // リボン
+                if (sideRow && y == 3) return 0x4E3720;     // つば
+                return 0;
+            }
+            case JOCKEY: {                                  // ヘルメット(勝負服の帽色)
+                if (d != null) {
+                    if (f == FRONT && y == 3) return 0x151515;
+                    if ((f == NEGX || f == POSX) && y >= 4 && y <= 6 && x == 3) return 0x151515;
+                    if (f == TOP) return d.capAt(x, y, 8, 8);
+                    if (sideRow && y <= 3) return d.capAt(x, y, 8, 4);
+                    return 0;
+                }
+                if (f == TOP) return silks;
+                if (sideRow && y <= 3 && !(f == FRONT && y == 3)) return silks;
+                if (f == FRONT && y == 3) return 0x151515;   // ひさし
+                if ((f == NEGX || f == POSX) && y >= 4 && y <= 6 && x == 3) return 0x151515;  // あご紐
+                return 0;
+            }
+            case RECEPTION: return 0;                       // 帽子なし
+            case CLERK: {                                   // 緑のバイザー
+                int visor = 0x2E7D4F;
+                if (f == TOP && y <= 3) return visor;
+                if (sideRow && y <= 1) return visor;
+                if (f == FRONT && y == 2 && x >= 1 && x <= 6) return 0x1F5A38;
+                return 0;
+            }
+            case STABLEHAND: {                              // 麦わら帽子
+                int straw = 0xD8C070;
+                if (f == TOP) return straw;
+                if (sideRow && y <= 1) return straw;
+                if (sideRow && y == 2) return 0xB89A4A;
+                return 0;
+            }
+            case TIPSTER: {                                 // 中折れ帽(勝負師の色)+金のバンド
+                if (f == TOP) return silks;
+                if (sideRow && y <= 1) return silks;
+                if (sideRow && y == 2) return 0xD8B45A;
+                if (sideRow && y == 3) return CoatPainter.scale(silks, .6f);
+                return 0;
+            }
+            case SPECTATOR: {                               // キャップ(silks色)
+                if (f == TOP) return silks;
+                if (sideRow && y <= 2) return silks;
+                if (f == FRONT && y == 3 && x >= 1 && x <= 6) return CoatPainter.scale(silks, .7f);
+                return 0;
+            }
+            default: {                                      // 係員の制帽
+                int cap = 0x1F2A44;
+                if (f == TOP) return cap;
+                if (sideRow && y <= 2) return cap;
+                if (f == FRONT && y == 3 && x >= 1 && x <= 6) return 0x141B2D;
+                if (f == FRONT && y == 1 && (x == 3 || x == 4)) return 0xD9B24A;   // 帽章
+                return 0;
+            }
+        }
+    }
+
+    private static int body(int role, int silks, com.keiba.core.Livery.Silks d, int skin, int f, int x, int y) {
+        switch (role) {
+            case GROOM: {                                   // 白シャツ+青いつなぎ
+                int shirt = 0xE9E1CF, overall = 0x3F63A6;
+                if (f == FRONT) {
+                    if (y <= 4) {
+                        if (x >= 1 && x <= 6) return (y == 4 && (x == 1 || x == 6)) ? 0xD9B24A : overall;
+                        return shirt;
+                    }
+                    return overall;
+                }
+                if (f == BACK) return y >= 4 ? overall : (x == 1 || x == 6 ? overall : shirt);
+                if (f == NEGX || f == POSX) return y >= 5 ? overall : shirt;
+                return shirt;
+            }
+            case TRAINER: {                                 // ジャケット+シャツ+ネクタイ
+                int jacket = 0x2F5D3B;
+                if (f == FRONT) {
+                    if (x >= 3 && x <= 4 && y <= 5) return (y >= 1) ? 0xA32A2A : 0xF2F2F2;
+                    if (x == 2 || x == 5) return y <= 4 ? CoatPainter.scale(jacket, .8f) : jacket;
+                    if (y == 7 || y == 9) return (x == 5) ? 0x1A1A1A : jacket;
+                    return jacket;
+                }
+                return jacket;
+            }
+            case JOCKEY: {                                  // 勝負服
+                if (d != null) {
+                    if (f == FRONT && y == 0 && x >= 2 && x <= 5) return 0xF2F2F2;  // 襟
+                    int fw = (f == NEGX || f == POSX) ? 4 : 8, fh = (f == TOP || f == BOTTOM) ? 4 : 12;
+                    return d.bodyAt(x, y, fw, fh);
+                }
+                int contrast = CoatPainter.luminance(silks) > 150 ? 0x202020 : 0xF2F2F2;
+                if (f == FRONT && y == 0 && x >= 2 && x <= 5) return 0xF2F2F2;  // 襟
+                if ((f == FRONT || f == BACK) && (y == 4 || y == 5)) return contrast;   // たすき状の帯
+                return silks;
+            }
+            case RECEPTION: {                               // 紺のジャケット+白ブラウス+金のスカーフ
+                int jacket = 0x1F2A44;
+                if (f == FRONT) {
+                    if (x >= 3 && x <= 4 && y <= 2) return 0xF2F2F2;
+                    if (x >= 2 && x <= 5 && y >= 3 && y <= 4) return 0xD9B24A;
+                    return jacket;
+                }
+                return jacket;
+            }
+            case CLERK: {                                   // 白シャツ+緑のエプロン
+                if (f == FRONT) return (x >= 1 && x <= 6 && y >= 3) ? 0x2E7D4F : 0xF2F2F2;
+                if (f == BACK) return y == 4 ? 0x2E7D4F : 0xF2F2F2;
+                return 0xF2F2F2;
+            }
+            case STABLEHAND: {                              // 生成りのシャツ+茶色のベスト
+                int shirt = 0xE2D4B0, vest = 0x6B4A2B;
+                if (f == FRONT) return (x >= 3 && x <= 4) ? shirt : vest;
+                if (f == BACK) return vest;
+                return y <= 3 ? shirt : vest;
+            }
+            case TIPSTER: {                                 // 羽織(勝負師の色)+白い襟+金の帯
+                if (f == FRONT && (x == 3 || x == 4) && y <= 2) return 0xF2F2F2;
+                if ((f == FRONT || f == BACK) && y == 7) return 0xD8B45A;
+                return silks;
+            }
+            case SPECTATOR: {                               // シャツ(silks色)+白い横帯
+                if ((f == FRONT || f == BACK) && y == 6) return 0xF2F2F2;
+                return silks;
+            }
+            default: {                                      // 白シャツ+蛍光ベスト
+                int shirt = 0xEDEDED, vest = 0xC9D43A;
+                if (f == FRONT) {
+                    if (x >= 3 && x <= 4) return 0x7A7A7A;  // ファスナー
+                    if (y == 5 || y == 9) return 0xD8D8D8;  // 反射帯
+                    return vest;
+                }
+                if (f == BACK) return (y == 5 || y == 9) ? 0xD8D8D8 : vest;
+                if (f == TOP || f == BOTTOM) return shirt;
+                return y <= 7 ? shirt : vest;
+            }
+        }
+    }
+
+    private static int arm(int role, int silks, com.keiba.core.Livery.Silks d, int skin, int f, int x, int y) {
+        if (f == BOTTOM) return role == JOCKEY ? 0xF2F2F2 : skin;
+        switch (role) {
+            case GROOM:
+                return y <= 6 ? 0xE9E1CF : skin;            // 袖まくり
+            case TRAINER:
+                if (y == 10) return 0xF2F2F2;
+                return y <= 9 ? 0x2F5D3B : skin;
+            case JOCKEY:
+                if (y >= 10) return 0xF2F2F2;               // 手袋
+                if (d != null) return d.sleeveAt(x, y, 4, 10);
+                if (y == 4) return CoatPainter.luminance(silks) > 150 ? 0x202020 : 0xF2F2F2;
+                return silks;
+            case RECEPTION: return y <= 9 ? 0x1F2A44 : skin;
+            case CLERK: return y <= 3 ? 0xF2F2F2 : skin;
+            case STABLEHAND: return y <= 4 ? 0xE2D4B0 : skin;
+            case SPECTATOR: return y <= 4 ? silks : skin;
+            case TIPSTER: return y <= 9 ? silks : skin;
+            default:
+                return y <= 3 ? 0xEDEDED : skin;            // 半袖
+        }
+    }
+
+    private static int leg(int role, int silks, int f, int x, int y) {
+        switch (role) {
+            case GROOM:
+                return y >= 9 ? 0x4A3320 : 0x3F63A6;        // 長靴+つなぎ
+            case TRAINER:
+                return y >= 10 ? 0x2A2018 : 0xB9A57A;
+            case JOCKEY:
+                return y >= 8 ? ((y == 8) ? 0x6B4A2B : 0x1A1A1A) : 0xF0F0F0;   // 白い乗馬ズボン+黒い長靴
+            case RECEPTION: return y >= 10 ? 0x111111 : 0x1F2A44;
+            case CLERK: return y >= 10 ? 0x1A1A1A : 0x333844;
+            case STABLEHAND: return y >= 9 ? 0x3A2A1C : 0x6B5236;
+            case SPECTATOR: return y >= 10 ? 0xEDEDED : 0x3A5A8C;
+            case TIPSTER: return y >= 10 ? 0x1A1410 : 0x2B2F45;
+            default:
+                return y >= 10 ? 0x111111 : 0x23304F;
+        }
+    }
+}

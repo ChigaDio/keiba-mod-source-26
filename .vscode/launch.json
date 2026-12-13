@@ -1,0 +1,49 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "request": "launch",
+      "name": "Client",
+      "presentation": {
+        "group": "Mod Development - keiba",
+        "order": 0
+      },
+      "projectName": "keiba-keiba-mod-source-26",
+      "mainClass": "net.neoforged.devlaunch.Main",
+      "args": [
+        "@D:\\Desk\\minecraft\\mod\\keiba\\keiba-mod-source-26\\build\\moddev\\clientRunProgramArgs.txt"
+      ],
+      "vmArgs": [
+        "@D:\\Desk\\minecraft\\mod\\keiba\\keiba-mod-source-26\\build\\moddev\\clientRunVmArgs.txt",
+        "-Dfml.modFolders\u003dkeiba%%D:\\Desk\\minecraft\\mod\\keiba\\keiba-mod-source-26\\bin\\main"
+      ],
+      "cwd": "${workspaceFolder}\\run",
+      "env": {},
+      "console": "internalConsole",
+      "shortenCommandLine": "none"
+    },
+    {
+      "type": "java",
+      "request": "launch",
+      "name": "Server",
+      "presentation": {
+        "group": "Mod Development - keiba",
+        "order": 1
+      },
+      "projectName": "keiba-keiba-mod-source-26",
+      "mainClass": "net.neoforged.devlaunch.Main",
+      "args": [
+        "@D:\\Desk\\minecraft\\mod\\keiba\\keiba-mod-source-26\\build\\moddev\\serverRunProgramArgs.txt"
+      ],
+      "vmArgs": [
+        "@D:\\Desk\\minecraft\\mod\\keiba\\keiba-mod-source-26\\build\\moddev\\serverRunVmArgs.txt",
+        "-Dfml.modFolders\u003dkeiba%%D:\\Desk\\minecraft\\mod\\keiba\\keiba-mod-source-26\\bin\\main"
+      ],
+      "cwd": "${workspaceFolder}\\run",
+      "env": {},
+      "console": "internalConsole",
+      "shortenCommandLine": "none"
+    }
+  ]
+}

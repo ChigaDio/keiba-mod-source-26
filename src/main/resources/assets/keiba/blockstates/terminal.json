@@ -1,0 +1,19 @@
+{
+ "variants": {
+  "facing=north": {
+   "model": "keiba:block/terminal"
+  },
+  "facing=east": {
+   "model": "keiba:block/terminal",
+   "y": 90
+  },
+  "facing=south": {
+   "model": "keiba:block/terminal",
+   "y": 180
+  },
+  "facing=west": {
+   "model": "keiba:block/terminal",
+   "y": 270
+  }
+ }
+}

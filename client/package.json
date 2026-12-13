@@ -1,0 +1,12 @@
+{
+  "name": "keiba-client",
+  "private": true,
+  "version": "1.0.0",
+  "description": "競馬MODの画面(視聴者・OBSオーバーレイ・マイページ/管理の追加機能)。別ホストの静的ホスティング、またはTauriで配信できる。",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch"
+  },
+  "dependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}

@@ -1,0 +1,26 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "MOD: バージョン指定してビルド", "type": "shell", "command": ".\\gradlew.bat build '-Pminecraft_version=${input:minecraftVersion}' '-Pneo_version=${input:neoForgeVersion}' '-Pjava_version=${input:javaVersion}'", "inputs": [
+      { "id": "minecraftVersion", "type": "promptString", "description": "Minecraft バージョン", "default": "26.4" },
+      { "id": "neoForgeVersion", "type": "promptString", "description": "NeoForge バージョン", "default": "26.4.0.16-beta" },
+      { "id": "javaVersion", "type": "promptString", "description": "Java バージョン", "default": "25" }
+    ], "group": { "kind": "build", "isDefault": true }, "problemMatcher": "$gradle", "detail": "Minecraft / NeoForge / Java を毎回指定してビルドします" },
+    { "label": "MOD: 26.4 プリセットでビルド", "type": "shell", "command": ".\\gradlew.bat build '-Pminecraft_version=26.4' '-Pneo_version=26.4.0.16-beta' '-Pjava_version=25'", "problemMatcher": "$gradle" },
+    { "label": "MOD: 1.21.1 プリセットでビルド", "type": "shell", "command": ".\\gradlew.bat build '-Pminecraft_version=1.21.1' '-Pneo_version=21.1.172' '-Pjava_version=21'", "problemMatcher": "$gradle" },
+    { "label": "MOD: バージョン指定してクライアント起動", "type": "shell", "command": ".\\gradlew.bat runClient '-Pminecraft_version=${input:runMinecraftVersion}' '-Pneo_version=${input:runNeoForgeVersion}' '-Pjava_version=${input:runJavaVersion}'", "inputs": [
+      { "id": "runMinecraftVersion", "type": "promptString", "description": "Minecraft バージョン", "default": "26.4" },
+      { "id": "runNeoForgeVersion", "type": "promptString", "description": "NeoForge バージョン", "default": "26.4.0.16-beta" },
+      { "id": "runJavaVersion", "type": "promptString", "description": "Java バージョン", "default": "25" }
+    ], "isBackground": true, "problemMatcher": [], "detail": "バージョン指定でクライアントを起動します" },
+    { "label": "MOD: 26.4 プリセットでクライアント起動", "type": "shell", "command": ".\\gradlew.bat runClient '-Pminecraft_version=26.4' '-Pneo_version=26.4.0.16-beta' '-Pjava_version=25'", "isBackground": true, "problemMatcher": [] },
+    { "label": "MOD: ビルド (jar を作る)", "type": "shell", "command": "./gradlew build", "windows": { "command": ".\\gradlew.bat build" }, "group": { "kind": "build" }, "problemMatcher": "$gradle" },
+    { "label": "MOD: クライアント起動 (runClient)", "type": "shell", "command": "./gradlew runClient", "windows": { "command": ".\\gradlew.bat runClient" }, "isBackground": true, "problemMatcher": [] },
+    { "label": "MOD: サーバー起動 (runServer)", "type": "shell", "command": "./gradlew runServer", "windows": { "command": ".\\gradlew.bat runServer" }, "isBackground": true, "problemMatcher": [] },
+    { "label": "MOD: クライアント起動 (デバッグ待ち 5005)", "type": "shell", "command": "./gradlew runClient --debug-jvm", "windows": { "command": ".\\gradlew.bat runClient --debug-jvm" }, "isBackground": true, "problemMatcher": [], "detail": "起動するとデバッガの接続を待ちます。続けて「デバッグ: 実行中のゲームに接続」を実行" },
+    { "label": "MOD: サーバー起動 (デバッグ待ち 5005)", "type": "shell", "command": "./gradlew runServer --debug-jvm", "windows": { "command": ".\\gradlew.bat runServer --debug-jvm" }, "isBackground": true, "problemMatcher": [] },
+    { "label": "テスト: 全部 (Minecraft不要)", "type": "shell", "command": "bash tools/run-tests.sh", "windows": { "command": "tools\\run-tests.bat" }, "group": "test", "problemMatcher": [] },
+    { "label": "単体起動: 管理Web+マイページ (Minecraft不要)", "type": "shell", "command": "bash tools/dev-standalone.sh", "windows": { "command": "tools\\dev-standalone.bat" }, "isBackground": true, "problemMatcher": [] },
+    { "label": "Gradle: 同期し直す", "type": "shell", "command": "./gradlew --refresh-dependencies build -x test", "windows": { "command": ".\\gradlew.bat --refresh-dependencies build -x test" }, "problemMatcher": [] }
+  ]
+}

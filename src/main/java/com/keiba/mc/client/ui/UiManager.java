@@ -1,0 +1,47 @@
+package com.keiba.mc.client.ui;
+
+import com.keiba.core.Json;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+
+import java.util.Map;
+
+/** サーバーから届いた画面データの受け口。通常はバニラの ViewScreen。 */
+public final class UiManager {
+    private UiManager() {
+    }
+
+    /** true: ApricityUI のHTMLを(利用可能なら)追加で書き出して試す。既定は false(操作はバニラ画面)。 */
+    public static boolean useApricity = false;
+    private static ViewScreen current;
+
+    public static void clearCurrent(ViewScreen screen) {
+        if (screen == null || screen == current)
+            current = null;
+    }
+
+    public static void onOpen(String screen, String json) {
+        Map<String, Object> vm;
+        try {
+            vm = Json.parseObject(json);
+        } catch (RuntimeException e) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (useApricity && !screen.equals("livery") && !screen.startsWith("black") && !screen.equals("horsecard") && ApricityBridge.isAvailable()) { // 勝負服の編集は操作が要るのでバニラ画面
+            String path = HtmlScreens.write(screen, vm);
+            if (path != null && ApricityBridge.openScreen(path))
+                return;
+        }
+        // current は「いま画面に出ているときだけ」有効。閉じ方によっては onClose が呼ばれず current が残るので、
+        // 実際に表示中か(mc.gui.screen() == current。26.2 以降 Minecraft#screen は Gui#screen() に移った)を必ず確かめる。これを怠ると、閉じた後に同じ画面を開こうとしても
+        // 更新だけして何も表示しない(牧場の受付台が「2回目から開かない」原因)。
+        if (current != null && mc.gui.screen() == current && current.screenId().equals(screen)) {
+            current.update(vm);
+            return;
+        }
+        current = null;
+        current = new ViewScreen(screen, vm);
+        mc.setScreenAndShow(current);
+    }
+}

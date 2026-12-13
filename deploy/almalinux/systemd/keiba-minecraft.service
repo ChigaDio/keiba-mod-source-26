@@ -1,0 +1,36 @@
+# /etc/systemd/system/keiba-minecraft.service — Minecraft(NeoForge)+競馬MODを、専用ユーザーで・弱い権限で動かす。
+# ExecStart は、NeoForge のインストーラーが作る run.sh を使う想定です(setup-almalinux.sh が @@ を置き換えます)。
+[Unit]
+Description=Minecraft server (NeoForge + keiba mod)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=minecraft
+Group=minecraft
+WorkingDirectory=@@MC_DIR@@
+ExecStart=@@MC_DIR@@/run.sh nogui
+# 止めるときは SIGTERM → NeoForge が自分でワールドを保存して終わります(TimeoutStopSec まで待つ)
+Restart=on-failure
+RestartSec=15
+SuccessExitStatus=0 143
+TimeoutStopSec=120
+LimitNOFILE=65536
+TasksMax=4096
+
+# ---- 権限を絞る(乗っ取られても、サーバーのフォルダ以外に書けない)
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+ReadWritePaths=@@MC_DIR@@
+
+[Install]
+WantedBy=multi-user.target

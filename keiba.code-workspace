@@ -1,0 +1,15 @@
+{
+  "folders": [ { "path": "." } ],
+  "settings": {
+    "java.configuration.updateBuildConfiguration": "automatic"
+  },
+  "launch": {
+    "version": "0.2.0",
+    "configurations": [
+      { "type": "java", "name": "デバッグ: 実行中のゲームに接続 (5005)", "request": "attach", "hostName": "localhost", "port": 5005, "projectName": "keiba" },
+      { "type": "java", "name": "デバッグ: コア・Webのテストを1つ実行", "request": "launch", "mainClass": "${input:testClass}", "projectName": "keiba", "vmArgs": "-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8" },
+      { "type": "java", "name": "デバッグ: 単体起動 (Minecraftなし)", "request": "launch", "mainClass": "com.keiba.web.StandaloneMain", "args": "dev-data 8765 demo 10", "projectName": "keiba", "vmArgs": "-Dfile.encoding=UTF-8" }
+    ],
+    "inputs": [ { "id": "testClass", "type": "promptString", "description": "テストのクラス名(例: com.keiba.core.LiveryTests)", "default": "com.keiba.core.CoreTests" } ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+ "variants": {
+  "facing=north": {
+   "model": "keiba:block/newspaper_stand"
+  },
+  "facing=east": {
+   "model": "keiba:block/newspaper_stand",
+   "y": 90
+  },
+  "facing=south": {
+   "model": "keiba:block/newspaper_stand",
+   "y": 180
+  },
+  "facing=west": {
+   "model": "keiba:block/newspaper_stand",
+   "y": 270
+  }
+ }
+}
