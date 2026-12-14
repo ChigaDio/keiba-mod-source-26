@@ -760,8 +760,8 @@ async function vGang() {
         <div class="gg-meta"><span>経験 ${n.xp}/${n.need}<i class="gg-xp"><b style="width:${ex}%"></b></i></span><span>給料 ${G(n.wage)}/日</span><span>信頼 ${n.trust}${ggBar(n.trust, 100, n.trust < 30 ? '#c55' : '#6fbf8a')}</span>${n.unpaid ? '<b class="gg-bad">未払い' + n.unpaid + '日</b>' : ''}</div>
         <div class="gg-body">${ggRadar(n.ab, d.abil, gc)}<div class="gg-abs">${ab}</div></div>
         <div class="gg-skills"><span class="gg-lab">スキル ${n.skills.length}/${n.slots}</span> ${sk}</div>
-        <div class="gg-meta gg-rec"><span>賭け ${n.bets}回(当たり${n.wins})</span><span>お使い ${n.errands}回</span><span>襲撃 ${n.raids}回</span><span>稼ぎ ${G(n.earned)} G</span></div>
-        ${ggUI.tab === 'npc' ? `<div class="gg-seg">${tasks}</div>${can.train ? `<div class="row" style="margin-top:6px"><select id="gg-sk-${n.id}" ${n.task === 'TRAIN' ? 'disabled' : ''}>${skillOpts(n) || '<option value="">(覚えられるスキルなし)</option>'}</select><button class="btn sm" data-act="gg" data-op="trainsel" data-npc="${n.id}">スキルを訓練</button></div>` : ''}${can.hire ? `<div class="row" style="margin-top:6px"><button class="btn sm danger" data-act="gg" data-op="fire" data-npc="${n.id}" data-sure="${esc(n.name)} を辞めさせますか?">辞めさせる</button></div>` : ''}` : ''}</div></article>`;
+        <div class="gg-meta gg-rec"><span title="賭ける額・買える券種・給料に効きます">役職 ${esc(n.rankName)}(ランク${n.rank})</span><span>賭け額 ${G(n.stake)}・券種${n.betTier}段階・目利き${n.sense}%</span>${n.watching ? `<b>${n.arrived ? '競馬場で観戦中' : '競馬場へ移動中'}</b>` : ''}<span>賭け ${n.bets}回(当たり${n.wins})</span><span>お使い ${n.errands}回</span><span>襲撃 ${n.raids}回</span><span>稼ぎ ${G(n.earned)} G</span></div>
+        ${ggUI.tab === 'npc' ? `<div class="gg-seg">${tasks}</div><div class="row" style="margin-top:6px"><span class="small muted">役職</span><button class="btn sm" data-act="gg" data-op="rank" data-npc="${n.id}" data-rank="${n.rank - 1}" ${can.assign && n.rank > 1 ? '' : 'disabled'}>▼ ${esc(n.rank > 1 ? ['見習い','下っ端','兄貴分','若頭','右腕'][n.rank - 2] : '-')}</button><button class="btn sm" data-act="gg" data-op="rank" data-npc="${n.id}" data-rank="${n.rank + 1}" ${can.assign && n.rank < 5 ? '' : 'disabled'} title="${n.rank < 5 ? 'レベル' + n.rankNeedLv + 'から' : ''}">▲ ${esc(n.rank < 5 ? ['見習い','下っ端','兄貴分','若頭','右腕'][n.rank] : '-')}${n.rank < 5 && !n.canRankUp ? '(Lv' + n.rankNeedLv + '〜)' : ''}</button></div>${can.train ? `<div class="row" style="margin-top:6px"><select id="gg-sk-${n.id}" ${n.task === 'TRAIN' ? 'disabled' : ''}>${skillOpts(n) || '<option value="">(覚えられるスキルなし)</option>'}</select><button class="btn sm" data-act="gg" data-op="trainsel" data-npc="${n.id}">スキルを訓練</button></div>` : ''}${can.hire ? `<div class="row" style="margin-top:6px"><button class="btn sm danger" data-act="gg" data-op="fire" data-npc="${n.id}" data-sure="${esc(n.name)} を辞めさせますか?">辞めさせる</button></div>` : ''}` : ''}</div></article>`;
     };
     if (ggUI.tab === 'npc') body = o.npcs.length ? o.npcs.map(card).join('') : '<div class="panel empty"><b>手下はまだいません</b><div class="small muted">「雇う」から、候補を雇いましょう</div></div>';
     else {
@@ -1231,7 +1231,7 @@ async function doAct(el) {
       const op = d.op, v = id => { const e = document.getElementById(id); return e ? e.value : ''; };
       if (d.sure && !confirm(d.sure)) return;
       const body = {};
-      for (const k of ['id', 'uuid', 'role', 'npc', 'task', 'what', 'idx']) if (d[k] !== undefined) body[k] = k === 'idx' ? Number(d[k]) : d[k];
+      for (const k of ['id', 'uuid', 'role', 'npc', 'task', 'what', 'idx', 'rank']) if (d[k] !== undefined) body[k] = (k === 'idx' || k === 'rank') ? Number(d[k]) : d[k];
       let path = op;
       if (op === 'create') body.name = v('gg-name');
       else if (op === 'invite') body.name = v('gg-inv');

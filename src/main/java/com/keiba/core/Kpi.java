@@ -51,6 +51,9 @@ public final class Kpi {
             {"custom_create", "カスタムレース作成"}, {"debut", "競走馬デビュー"}, {"silks", "勝負服の変更"}, {"admin_setting", "管理: 設定変更"}, {"admin_skip", "管理: レース進行"},
             {"admin_open", "管理: 画面を開く"}, {"admin_money", "管理: お金の操作"},
             {"babel_right", "バベル: 住人の権利書"}, {"babel_room", "バベル: 部屋を借りる"}, {"babel_release", "バベル: 部屋を手放す"}, {"casino_chip_buy", "カジノ: チップを買う"}, {"casino_chip_sell", "カジノ: チップを戻す"},
+            {"train_GATE", "訓練: ゲート反応"}, {"train_SPRINT", "訓練: 坂路ダッシュ"}, {"train_RHYTHM", "訓練: リズム騎乗"}, {"train_MASH", "訓練: 追い比べ"}, {"train_POSTS", "訓練: ポスト巡り"},
+            {"train_MENU", "訓練: 調教メニュー判断"}, {"train_EYE", "訓練: 馬体チェック"}, {"train_BLEND", "訓練: 飼葉ブレンド"}, {"train_GROWTH", "訓練: 成長の見極め"}, {"train_CARE", "訓練: ケアの手順"},
+            {"admin_sweep", "管理: 掃除"}, {"admin_heal", "管理: 馬の回復"},
             {"casino_big", "カジノ: 大当たり"}, {"casino_prize", "カジノ: 景品交換"}, {"casino_passport", "カジノ: パスポート"}
         };
         for (String[] x : more) TYPES.putIfAbsent(x[0], x[1]);

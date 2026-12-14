@@ -303,7 +303,7 @@ async function renderRankings() {
 
 // ---------------------------------------------------------------- KPI
 let kpiSub = 'summary', kpiDays = 14, kpiOpen = null;
-const KPI_SUBS = [['summary', '概要'], ['ops', '営業'], ['retention', '定着'], ['economy', '経済'], ['rstats', 'レース分析'], ['users', 'ユーザー'], ['events', '行動ログ'], ['races', 'レース記録'], ['settings', '保存・出力']];
+const KPI_SUBS = [['summary', '概要'], ['ops', '営業'], ['retention', '定着'], ['economy', '経済'], ['rstats', 'レース分析'], ['users', 'ユーザー'], ['events', '行動ログ'], ['races', 'レース記録'], ['casino', 'カジノ'], ['bank', '銀行'], ['train', '訓練ミニゲーム'], ['settings', '保存・出力']];
 const n0 = x => (x || 0).toLocaleString('ja-JP');
 const mins = ms => ms >= 3600000 ? Math.floor(ms / 3600000) + '時間' + Math.floor(ms % 3600000 / 60000) + '分' : Math.round(ms / 60000) + '分';
 const kdt = ms => ms ? new Date(ms).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
@@ -332,7 +332,7 @@ const dl = (kind, days) => h('a', { class: 'ghost', style: 'padding:7px 12px;bor
 async function renderKpi() {
   const root = h('div', {});
   root.append(h('div', { class: 'bar', style: 'margin:0 0 14px' }, KPI_SUBS.map(([k, l]) => h('button', { class: k === kpiSub ? '' : 'ghost', onclick: () => { kpiSub = k; kpiOpen = null; go('kpi'); } }, l))));
-  const fn = { summary: kpiSummary, ops: kpiOps, retention: kpiRetention, economy: kpiEconomy, rstats: kpiRaceStats, users: kpiUsers, events: kpiEvents, races: kpiRaces, settings: kpiSettings }[kpiSub];
+  const fn = { summary: kpiSummary, ops: kpiOps, retention: kpiRetention, economy: kpiEconomy, rstats: kpiRaceStats, users: kpiUsers, events: kpiEvents, races: kpiRaces, casino: kpiCasino, bank: kpiBank, train: kpiTrain, settings: kpiSettings }[kpiSub];
   root.append(await fn());
   return root;
 }
@@ -530,7 +530,7 @@ async function kpiSettings() {
 }
 
 // ---------------------------------------------------------------- 起動
-const TABS = [['dashboard', 'ダッシュボード'], ['races', 'レース'], ['coverage', '出走の穴'], ['venues', '競馬場'], ['stallions', '種牡馬'], ['cpu', 'CPU馬'], ['dummies', 'ダミー馬'], ['titles', '異名・称号'], ['crowns', '三冠・栄光'], ['skills', 'スキル'], ['auto', '自動レース'], ['horses', '馬'], ['players', 'プレイヤー'], ['owners', 'CPU馬主'], ['farms', '生産牧場'], ['salevenues', 'セール会場'], ['trademon', 'セール・売買'], ['exchange', '換金所'], ['babel', 'バベルの塔'], ['stocks', '株'], ['tipsters', '勝負師'], ['black', '闇市'], ['world', '世界イベント'], ['ops', '営業時間'], ['tradeset', '取引の設定'], ['broadcast', '全体通知'], ['guard', '荒らし対策'], ['backup', 'バックアップ'], ['kpi', 'KPI'], ['rankings', 'ランキング・殿堂'], ['paper', 'スポーツ紙・ライバル'], ['settings', '設定'], ['docs', '管理ドキュメント']];
+const TABS = [['dashboard', 'ダッシュボード'], ['races', 'レース'], ['coverage', '出走の穴'], ['venues', '競馬場'], ['stallions', '種牡馬'], ['cpu', 'CPU馬'], ['dummies', 'ダミー馬'], ['titles', '異名・称号'], ['crowns', '三冠・栄光'], ['skills', 'スキル'], ['auto', '自動レース'], ['horses', '馬'], ['players', 'プレイヤー'], ['owners', 'CPU馬主'], ['farms', '生産牧場'], ['salevenues', 'セール会場'], ['trademon', 'セール・売買'], ['exchange', '換金所'], ['babel', 'バベルの塔'], ['casino', 'カジノ'], ['bank', '銀行'], ['jobs', 'ジョブ・訓練場'], ['wild', '野生馬'], ['gang', 'ギャング'], ['concierge', 'コンシェルジュ・倉庫番'], ['racectl', 'レース進行'], ['raceresults', 'レース結果'], ['stocks', '株'], ['tipsters', '勝負師'], ['black', '闇市'], ['world', '世界イベント'], ['ops', '営業時間'], ['tradeset', '取引の設定'], ['broadcast', '全体通知'], ['guard', '荒らし対策'], ['backup', 'バックアップ'], ['kpi', 'KPI'], ['rankings', 'ランキング・殿堂'], ['paper', 'スポーツ紙・ライバル'], ['settings', '設定'], ['docs', '管理ドキュメント']];
 async function go(t) {
   tab = t;
   $('#tabs').replaceChildren(...TABS.map(([k, l]) => h('button', { class: k === tab ? 'on' : '', onclick: () => go(k) }, l)));
@@ -538,7 +538,7 @@ async function go(t) {
   try {
     META = await api('GET', 'meta');
     META.races = Object.fromEntries((await api('GET', 'races')).items.map(r => [r.id, r.name]));
-    const view = t === 'dashboard' ? await renderDashboard() : t === 'venues' ? await renderVenues() : t === 'settings' ? await renderSettings() : t === 'horses' ? await renderHorses() : t === 'players' ? await renderPlayers() : t === 'auto' ? await renderAuto() : t === 'rankings' ? await renderRankings() : t === 'kpi' ? await renderKpi() : t === 'owners' ? await renderOwners() : t === 'farms' ? await renderFarms() : t === 'salevenues' ? await renderSaleVenues() : t === 'trademon' ? await renderTradeMon() : t === 'tradeset' ? await renderTradeSet() : t === 'coverage' ? await renderCoverage() : t === 'stocks' ? await renderStocks() : t === 'tipsters' ? await renderTipsters() : t === 'black' ? await renderBlack() : t === 'ops' ? await renderOps() : t === 'world' ? await renderWorld() : t === 'exchange' ? await renderExchange() : t === 'babel' ? await renderBabel() : t === 'broadcast' ? await renderBroadcast() : t === 'guard' ? await renderGuard() : t === 'backup' ? await renderBackup() : t === 'dummies' ? await renderDummies() : t === 'docs' ? await renderDocs() : t === 'paper' ? await renderPaper() : await renderCollection(t);
+    const view = t === 'dashboard' ? await renderDashboard() : t === 'venues' ? await renderVenues() : t === 'settings' ? await renderSettings() : t === 'horses' ? await renderHorses() : t === 'players' ? await renderPlayers() : t === 'auto' ? await renderAuto() : t === 'rankings' ? await renderRankings() : t === 'kpi' ? await renderKpi() : t === 'owners' ? await renderOwners() : t === 'farms' ? await renderFarms() : t === 'salevenues' ? await renderSaleVenues() : t === 'trademon' ? await renderTradeMon() : t === 'tradeset' ? await renderTradeSet() : t === 'coverage' ? await renderCoverage() : t === 'stocks' ? await renderStocks() : t === 'tipsters' ? await renderTipsters() : t === 'black' ? await renderBlack() : t === 'ops' ? await renderOps() : t === 'world' ? await renderWorld() : t === 'casino' ? await renderCasino() : ['bank', 'jobs', 'wild', 'gang', 'concierge'].includes(t) ? await renderWorld(t) : t === 'racectl' ? await renderRaceCtl() : t === 'raceresults' ? await renderRaceResults() : t === 'exchange' ? await renderExchange() : t === 'babel' ? await renderBabel() : t === 'broadcast' ? await renderBroadcast() : t === 'guard' ? await renderGuard() : t === 'backup' ? await renderBackup() : t === 'dummies' ? await renderDummies() : t === 'docs' ? await renderDocs() : t === 'paper' ? await renderPaper() : await renderCollection(t);
     main.replaceChildren(view);
   } catch (e) { main.replaceChildren(h('p', { class: 'err' }, e.message)); }
 }

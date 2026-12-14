@@ -14,6 +14,24 @@ import java.util.function.Supplier;
  */
 public final class Gang {
     public static final String[] ABIL = {"腕力", "敏捷", "器用", "知恵", "度胸"};
+    /** 手下の役職(役職ランク1〜5)。 */
+    public static final String[] NPC_RANKS = {"見習い", "下っ端", "兄貴分", "若頭", "右腕"};
+    public static final int MAX_RANK = 5;
+    public static String npcRankName(int r) { return NPC_RANKS[Math.max(1, Math.min(MAX_RANK, r)) - 1]; }
+    /** 役職ランクに上がるのに必要な手下のレベル。 */
+    public static int rankNeedLv(int rank) { return 1 + (Math.max(1, rank) - 1) * (int) TradeSettings.l("gang.rank.lvStep"); }
+    /** 役職ランクごとの、賭ける額の基本。 */
+    public static long rankStake(int rank) { int r = Math.max(1, Math.min(MAX_RANK, rank)); return TradeSettings.l(r == 1 ? "gang.bet.stake" : "gang.bet.stake.r" + r); }
+    /** 役職ランクごとの、賭けられる券種の上限(1〜4)。 */
+    public static int rankTier(int rank) { return (int) Math.max(1, Math.min(4, TradeSettings.l("gang.bet.tier.r" + Math.max(1, Math.min(MAX_RANK, rank))))); }
+    /** 券種の段階(1=単勝・複勝 / 2=馬連・ワイド / 3=馬単・三連複 / 4=三連単)。 */
+    public static final Enums.BetType[][] TIERS = {
+        {Enums.BetType.WIN, Enums.BetType.PLACE}, {Enums.BetType.QUINELLA, Enums.BetType.WIDE},
+        {Enums.BetType.EXACTA, Enums.BetType.TRIO}, {Enums.BetType.TRIFECTA}};
+    /** 券種の難しさ(組み合わせの段階。当たりやすさの減りに使う)。 */
+    public static int hardness(Enums.BetType t) {
+        switch (t) { case WIN: case PLACE: return 0; case QUINELLA: case WIDE: return 1; case EXACTA: case TRIO: return 2; default: return 3; }
+    }
 
     public enum Role {
         BOSS("ボス"), CAPTAIN("幹部"), MEMBER("組員");
@@ -117,6 +135,10 @@ public final class Gang {
     public static final class Npc {
         public String id = "", name = "", target = "", arg = "";
         public int look, lv = 1, trust, unpaid, errandsToday, betsToday;
+        /** 役職ランク(1〜5)。賭ける額と、賭けられる券種が変わる。ボス・幹部が決める。 */
+        public int rank = 1;
+        /** 観戦(賭け)で向かっている競馬場へ着く時刻(ms)。0=向かっていない。 */
+        public long arriveMs;
         public long xp, hiredMs, taskStart, taskEnd, bets, wins, raids, errands, earned;
         public int[] ab = new int[5];
         public final Map<String, Integer> skills = new LinkedHashMap<>();
@@ -131,7 +153,7 @@ public final class Gang {
             Map<String, Object> sm = new LinkedHashMap<>(); for (Map.Entry<String, Integer> e : skills.entrySet()) sm.put(e.getKey(), (long) e.getValue());
             return Json.map("id", id, "name", name, "look", (long) look, "lv", (long) lv, "xp", xp, "trust", (long) trust, "unpaid", (long) unpaid, "ab", a, "skills", sm, "task", task.name(), "target", target, "arg", arg,
                     "taskStart", taskStart, "taskEnd", taskEnd, "hiredMs", hiredMs, "bets", bets, "wins", wins, "raids", raids, "errands", errands, "earned", earned, "errandsToday", (long) errandsToday, "betsToday", (long) betsToday,
-                    "betRaces", new ArrayList<Object>(betRaces), "betPicks", new ArrayList<Object>(betPicks), "dayKey", dayKey);
+                    "betRaces", new ArrayList<Object>(betRaces), "betPicks", new ArrayList<Object>(betPicks), "dayKey", dayKey, "rank", (long) rank, "arriveMs", arriveMs);
         }
         @SuppressWarnings("unchecked")
         static Npc fromMap(Map<String, Object> m) {
@@ -142,6 +164,7 @@ public final class Gang {
             n.task = Json.en(m, "task", Task.class, Task.IDLE); n.target = Json.str(m, "target", ""); n.arg = Json.str(m, "arg", "");
             n.taskStart = Json.l(m, "taskStart", 0); n.taskEnd = Json.l(m, "taskEnd", 0); n.hiredMs = Json.l(m, "hiredMs", 0); n.bets = Json.l(m, "bets", 0); n.wins = Json.l(m, "wins", 0);
             n.raids = Json.l(m, "raids", 0); n.errands = Json.l(m, "errands", 0); n.earned = Json.l(m, "earned", 0); n.errandsToday = Json.i(m, "errandsToday", 0); n.betsToday = Json.i(m, "betsToday", 0);
+            n.rank = Math.max(1, Math.min(MAX_RANK, Json.i(m, "rank", 1))); n.arriveMs = Json.l(m, "arriveMs", 0);
             for (Object o : Json.list(m, "betRaces")) n.betRaces.add(String.valueOf(o)); for (Object o : Json.list(m, "betPicks")) n.betPicks.add(String.valueOf(o)); n.dayKey = Json.str(m, "dayKey", "");
             return n;
         }
@@ -202,7 +225,10 @@ public final class Gang {
     /** 賭けの窓口(Scheduler につなぐ)。 */
     public interface Bettor {
         List<Scheduler.OpenRace> open(long now);
-        String buy(String instId, String id, String name, int pick, long amount, long now);
+        /** 馬券を買う。成功なら null、失敗なら理由。 */
+        String buy(String instId, String id, String name, Enums.BetType type, int[] picks, long amount, long now);
+        /** そのレースのいま: 0=もう終わった(またはない) / 1=馬券を売っている / 2=売り終わって進行中 */
+        default int state(String instId, long now) { return 1; }
     }
 
     // ================================================================== 状態
@@ -213,6 +239,8 @@ public final class Gang {
     /** ゲーム側が設定: いまオンラインか・安全な場所にいるか・オンラインの人の一覧。 */
     public Predicate<String> online = u -> true;
     public Predicate<String> safe = u -> false;
+    /** ゲーム側が設定: その競馬場に手下が行けるか(建築の途中・建っていないなら false)。 */
+    public Predicate<String> venueOk = v -> true;
     public Supplier<List<String>> onlineList = ArrayList::new;
     private boolean loaded;
     private long seq;
@@ -304,7 +332,8 @@ public final class Gang {
     }
 
     public static long wageOf(Npc n) {
-        double w = TradeSettings.get("gang.wage") * (1 + n.lv * TradeSettings.get("gang.wage.lvPct") / 100.0) * (1 - Math.min(50, mod(n, Dom.WAGE)) / 100.0);
+        double w = TradeSettings.get("gang.wage") * (1 + n.lv * TradeSettings.get("gang.wage.lvPct") / 100.0) * (1 + (Math.max(1, n.rank) - 1) * TradeSettings.get("gang.rank.wagePct") / 100.0)
+                * (1 - Math.min(50, mod(n, Dom.WAGE)) / 100.0);
         return Math.round(w);
     }
 
@@ -572,6 +601,7 @@ public final class Gang {
         if (n == null) return no("その手下はいません");
         newDay(n, Ops.dayKey(now));
         if (!free(n)) return no(n.name + " は今、" + n.task.label + "の最中です");
+        if (n.task == Task.WATCH && task != Task.WATCH) { n.target = ""; n.arg = ""; n.arriveMs = 0; }   // 観戦をやめる(向かっている途中ならやめる)
         switch (task) {
             case IDLE: case GUARD: n.task = task; n.taskEnd = 0; break;
             case WATCH:
@@ -586,6 +616,22 @@ public final class Gang {
         }
         save(o);
         return ok(n.name + " に「" + n.task.label + "」を命じました");
+    }
+
+    /** 手下の役職ランクを変える(ボス・幹部)。上げるには、手下のレベルが足りていること。 */
+    public synchronized Jobs.Res setRank(String uuid, String npcId, int rank, long now) {
+        Org o = orgOf(uuid);
+        if (o == null || !can(roleOf(uuid), Perm.ASSIGN)) return no("役職を決める権限がありません");
+        Npc n = o.npc(npcId);
+        if (n == null) return no("その手下はいません");
+        if (rank < 1 || rank > MAX_RANK) return no("役職ランクは 1〜" + MAX_RANK + " です");
+        if (rank == n.rank) return no(n.name + " はもう「" + npcRankName(rank) + "」です");
+        if (rank > n.rank && n.lv < rankNeedLv(rank)) return no("「" + npcRankName(rank) + "」になるには、レベル " + rankNeedLv(rank) + " が要ります(" + n.name + " は Lv" + n.lv + ")");
+        boolean up = rank > n.rank;
+        n.rank = rank;
+        say(o, n.name + " は「" + npcRankName(rank) + "」になった" + (up ? "" : "(降格)"), now);
+        save(o);
+        return ok(n.name + " を「" + npcRankName(rank) + "」にしました(賭ける額 " + Money.fmt(rankStake(rank)) + "・給料 " + Money.fmt(wageOf(n)) + ")");
     }
 
     private long errandMs(Npc n) { return Math.max(M(1), Math.round(M(TradeSettings.l("gang.errand.min")) * (1 - Math.min(50, mod(n, Dom.ERR_FAST)) / 100.0))); }
@@ -669,17 +715,25 @@ public final class Gang {
     private final List<Event> events = new ArrayList<>();
     public synchronized List<Event> drainEvents() { List<Event> l = new ArrayList<>(events); events.clear(); return l; }
 
-    /** 競馬場で観戦する手下(そのレースに賭けた手下)。 */
+    /** 競馬場で観戦する手下(そのレースに賭けて、競馬場に着いた手下)。 */
     public static final class Watch {
-        public final String orgName, npcName, npcId; public final int look, rgb, pick; public final long stake;
-        Watch(String o, String n, String id, int look, int rgb, int pick, long stake) { orgName = o; npcName = n; npcId = id; this.look = look; this.rgb = rgb; this.pick = pick; this.stake = stake; }
+        public final String orgName, npcName, npcId, label; public final int look, rgb, pick; public final long stake;
+        Watch(String o, String n, String id, int look, int rgb, int pick, long stake, String label) { orgName = o; npcName = n; npcId = id; this.look = look; this.rgb = rgb; this.pick = pick; this.stake = stake; this.label = label; }
     }
-    public synchronized List<Watch> watchers(String instId) {
+    public synchronized List<Watch> watchers(String instId, long now) {
         load();
         List<Watch> l = new ArrayList<>();
-        for (Org o : orgs.values()) for (Npc n : o.npcs) for (String b : n.betPicks) {
-            String[] p = b.split("\\|");
-            if (p.length == 3 && p[0].equals(instId)) { try { l.add(new Watch(o.name, n.name, n.id, n.look, o.color, Integer.parseInt(p[1]), Long.parseLong(p[2]))); } catch (NumberFormatException e) { /* 壊れた記録は無視 */ } }
+        for (Org o : orgs.values()) for (Npc n : o.npcs) {
+            if (n.task != Task.WATCH || !instId.equals(n.arg) || now < n.arriveMs) continue;   // 競馬場に着いてから姿が出る
+            for (String b : n.betPicks) {
+                String[] p = b.split("\\|");
+                if (p.length < 3 || !p[0].equals(instId)) continue;
+                try {
+                    String[] hs = p[1].split(",");
+                    String tl = p.length > 3 ? Enums.BetType.valueOf(p[3]).label : "単勝";
+                    l.add(new Watch(o.name, n.name, n.id, n.look, o.color, Integer.parseInt(hs[0]), Long.parseLong(p[2]), tl + " " + p[1].replace(',', '-')));
+                } catch (RuntimeException e) { /* 壊れた記録は無視 */ }
+            }
         }
         return l;
     }
@@ -894,54 +948,143 @@ public final class Gang {
     }
 
     // ---- 賭け
+    //
+    // 流れ: 観戦(賭け)を命じられた手下は、(1) 建っている競馬場の、間に合う「ねらい目」のレースのうち、いちばん近いものを選び、(2) その競馬場へ向かい
+    // (gang.bet.travelMin 分)、(3) 着いたら馬券を買い、(4) そのレースが終わるまで競馬場に残り、(5) 終わったら次のレースを選ぶ。
+    // 賭ける額と券種は役職ランクで決まり、当たりやすさは「知恵・賭けスキル」から「券種の難しさ」を引いたもの(買う馬券は本物なので、当たるかどうかは本当のレース結果)。
 
     private String pseudo(Org o, Npc n) { return "gang:" + o.id + ":" + n.id; }
+
+    private static long travelMs() { return M(TradeSettings.l("gang.bet.travelMin")); }
+
+    /** ねらい目のレースか(頭数が十分で、1番人気が鉄板すぎない)。 */
+    static boolean aim(Scheduler.OpenRace rc) {
+        if (rc.winOdds.length < TradeSettings.l("gang.bet.aim.minField")) return false;
+        double fav = Double.MAX_VALUE;
+        for (double d : rc.winOdds) if (d > 0 && d < fav) fav = d;
+        return fav != Double.MAX_VALUE && fav >= TradeSettings.get("gang.bet.aim.minFav");
+    }
+
+    /** 向かうレースを選ぶ: 建っている競馬場の、間に合って、まだ賭けていないレースのうち、いちばん早く締め切るねらい目。 */
+    Scheduler.OpenRace pickTarget(Npc n, List<Scheduler.OpenRace> open, long now) {
+        long need = travelMs() + TradeSettings.l("gang.bet.leadSec") * 1000L;
+        Scheduler.OpenRace best = null, any = null;
+        for (Scheduler.OpenRace rc : open) {
+            if (n.betRaces.contains(rc.instId) || rc.winOdds.length < 2 || rc.venueId.isEmpty() || !venueOk.test(rc.venueId)) continue;
+            if (rc.closeMs - now < need) continue;
+            if (any == null || rc.closeMs < any.closeMs) any = rc;
+            if (aim(rc) && (best == null || rc.closeMs < best.closeMs)) best = rc;
+        }
+        if (best != null) return best;
+        return TradeSettings.i("gang.bet.aim.strict") == 1 ? null : any;
+    }
+
+    /** 馬を選ぶ目(0〜1)。知恵と賭けスキルで上がる。 */
+    public static double sense(Npc n) {
+        double s = TradeSettings.get("gang.bet.sense.base") + n.ab[3] * TradeSettings.get("gang.bet.sense.wisdom") + Math.min(60, mod(n, Dom.BET_EYE)) * TradeSettings.get("gang.bet.sense.skill");
+        return Math.max(0, Math.min(TradeSettings.get("gang.bet.sense.max"), s)) / 100.0;
+    }
+
+    /** その券種を買うときの、1頭ごとに「人気順に正しく選べる」確率。難しい券種(大きく賭ける券種)ほど下がる。 */
+    public static double hitSense(Npc n, Enums.BetType t) {
+        return Math.max(0.05, sense(n) - hardness(t) * TradeSettings.get("gang.bet.hard.pct") / 100.0);
+    }
+
+    /** 買う券種を決める: 役職ランクの上限の券種で勝負に出る確率(gang.bet.bigPct)、それ以外は下の券種から。 */
+    Enums.BetType chooseType(Npc n, Rng r) {
+        int top = rankTier(n.rank), tier = top;
+        if (top > 1 && !r.chance(TradeSettings.get("gang.bet.bigPct") / 100.0)) tier = 1 + r.nextInt(0, top - 2);
+        Enums.BetType[] ts = TIERS[tier - 1];
+        return ts[r.nextInt(0, ts.length - 1)];
+    }
+
+    /** 券種の段階(1〜4)。 */
+    static int tierOf(Enums.BetType t) { return hardness(t) + 1; }
+
+    /** 賭ける額: 役職ランクの基本額 × 券種の段階ごとの倍率(馬券の単位に切り上げ)。 */
+    static long stakeOf(Npc n, Enums.BetType t) {
+        return roundUnit(Math.round(rankStake(n.rank) * Math.pow(Math.max(1.0, TradeSettings.get("gang.bet.tierMult")), tierOf(t) - 1)));
+    }
+
+    /** 買う馬(1始まりの馬番)を、公開のオッズだけで選ぶ。1頭ずつ、hitSense の確率で「残りの中でいちばん人気」、外れたらオッズの重みつきのくじ。 */
+    int[] pickHorses(Npc n, double[] odds, Enums.BetType t, Rng r) {
+        List<Integer> pool = new ArrayList<>();
+        for (int i = 0; i < odds.length; i++) if (odds[i] > 0) pool.add(i);
+        int k = t.count;
+        if (pool.size() < k) return null;
+        pool.sort((x, y) -> Double.compare(odds[x], odds[y]));
+        double p = hitSense(n, t);
+        int[] out = new int[k];
+        for (int j = 0; j < k; j++) {
+            int at = 0;
+            if (!r.chance(p)) {
+                double tot = 0; for (int idx : pool) tot += 1.0 / odds[idx];
+                double x = r.nextDouble() * tot; at = pool.size() - 1;
+                for (int q = 0; q < pool.size(); q++) { x -= 1.0 / odds[pool.get(q)]; if (x <= 0) { at = q; break; } }
+            }
+            out[j] = pool.remove(at) + 1;
+        }
+        if (t == Enums.BetType.QUINELLA || t == Enums.BetType.WIDE || t == Enums.BetType.TRIO) Arrays.sort(out);
+        return out;
+    }
+
+    private static String picksText(int[] p) { StringBuilder sb = new StringBuilder(); for (int i = 0; i < p.length; i++) sb.append(i > 0 ? "-" : "").append(p[i]); return sb.toString(); }
+
+    /** 着いた競馬場で馬券を買う。1=買えた / 0=買えなかった(このレースはあきらめる)。 */
+    private int placeBet(Org o, Npc n, Scheduler.OpenRace rc, long now) {
+        Rng r = new Rng(seedOf(n.id, rc.instId, (int) (n.bets & 0xFFFF)));
+        Enums.BetType type = chooseType(n, r);
+        long stake = stakeOf(n, type);
+        while (o.treasury < stake && tierOf(type) > 1) { type = TIERS[tierOf(type) - 2][0]; stake = stakeOf(n, type); }   // 資金が足りなければ、安い券種へ
+        if (stake <= 0 || o.treasury < stake) return 0;
+        int[] picks = pickHorses(n, rc.winOdds, type, r);
+        if (picks == null) return 0;
+        o.treasury -= stake;
+        String id = pseudo(o, n);
+        eco().deposit(id, stake);
+        String err = bettor.buy(rc.instId, id, o.name + "の" + n.name, type, picks, stake, now);
+        if (err != null) { eco().withdraw(id, Math.min(stake, eco().balance(id))); o.treasury += stake; return 0; }
+        n.betPicks.add(rc.instId + "|" + picksText(picks).replace('-', ',') + "|" + stake + "|" + type.name()); while (n.betPicks.size() > 12) n.betPicks.remove(0);
+        n.betsToday++; n.bets++;
+        say(o, n.name + " が " + rc.venueName + " で「" + rc.name + "」の" + type.label + " " + picksText(picks) + " に賭けた(" + Money.fmt(stake) + ")", now);
+        return 1;
+    }
+
+    private void leaveRace(Npc n) { n.arg = ""; n.target = ""; n.arriveMs = 0; }
 
     private boolean doBets(Org o, long now) {
         if (bettor == null || TradeSettings.i("gang.bet.on") == 0) return false;
         boolean dirty = false;
         List<Scheduler.OpenRace> open = null;
         for (Npc n : o.npcs) {
-            if (n.task != Task.WATCH || n.betsToday >= TradeSettings.l("gang.bet.perDay")) continue;
-            if (open == null) open = bettor.open(now);
-            for (Scheduler.OpenRace rc : open) {
-                if (n.betsToday >= TradeSettings.l("gang.bet.perDay")) break;
-                if (n.betRaces.contains(rc.instId) || rc.winOdds.length == 0) continue;
-                if (rc.closeMs - now < 15_000L) continue;
-                long stake = roundUnit(TradeSettings.l("gang.bet.stake"));
-                if (stake <= 0 || o.treasury < stake) continue;
-                int pick = choose(n, rc, now);
-                if (pick <= 0) continue;
-                o.treasury -= stake;
-                String id = pseudo(o, n);
-                eco().deposit(id, stake);
-                String err = bettor.buy(rc.instId, id, o.name + "の" + n.name, pick, stake, now);
-                if (err != null) { eco().withdraw(id, Math.min(stake, eco().balance(id))); o.treasury += stake; n.betRaces.add(rc.instId); dirty = true; continue; }
-                n.betRaces.add(rc.instId); while (n.betRaces.size() > 12) n.betRaces.remove(0);
-                n.betPicks.add(rc.instId + "|" + pick + "|" + stake); while (n.betPicks.size() > 12) n.betPicks.remove(0);
-                n.betsToday++; n.bets++; dirty = true;
-                say(o, n.name + " が「" + rc.name + "」の " + pick + "番に賭けた(" + Money.fmt(stake) + ")", now);
+            if (n.task != Task.WATCH) continue;
+            if (!n.arg.isEmpty()) {
+                int st = bettor.state(n.arg, now);
+                if (n.betRaces.contains(n.arg)) {   // 賭けたあと: レースが終わるまで競馬場で観戦する
+                    if (st == 0 || now - n.taskStart > M(180)) { leaveRace(n); dirty = true; } else continue;
+                } else if (st != 1) {   // 間に合わなかった
+                    say(o, n.name + " は間に合わなかった(馬券の発売が終わっていた)", now); n.betRaces.add(n.arg); while (n.betRaces.size() > 12) n.betRaces.remove(0); leaveRace(n); dirty = true;
+                } else if (now < n.arriveMs) {
+                    continue;   // 競馬場へ向かっている途中
+                } else {   // 着いた: 馬券を買う
+                    if (open == null) open = bettor.open(now);
+                    Scheduler.OpenRace rc = null;
+                    for (Scheduler.OpenRace x : open) if (x.instId.equals(n.arg)) rc = x;
+                    n.betRaces.add(n.arg); while (n.betRaces.size() > 12) n.betRaces.remove(0);
+                    if (rc == null || placeBet(o, n, rc, now) == 0) { leaveRace(n); say(o, n.name + " は馬券を買えなかった", now); }
+                    dirty = true;
+                    continue;
+                }
             }
+            if (n.betsToday >= TradeSettings.l("gang.bet.perDay") || o.treasury < rankStake(n.rank)) continue;
+            if (open == null) open = bettor.open(now);
+            Scheduler.OpenRace rc = pickTarget(n, open, now);
+            if (rc == null) continue;
+            n.arg = rc.instId; n.target = rc.venueId; n.taskStart = now; n.arriveMs = now + travelMs();
+            say(o, n.name + " が「" + rc.name + "」をねらって " + rc.venueName + " へ向かった", now);
+            dirty = true;
         }
         return dirty;
-    }
-
-    /** みんなが見られるオッズだけで選ぶ。知恵とスキルが高いほど、人気の馬(本命)を選びやすい。穴狙いは大穴を拾うことがある。 */
-    int choose(Npc n, Scheduler.OpenRace rc, long now) {
-        double[] o = rc.winOdds;
-        Rng r = new Rng(seedOf(n.id, rc.instId, (int) (n.bets & 0xFFFF)));
-        int fav = -1; double best = Double.MAX_VALUE;
-        for (int i = 0; i < o.length; i++) if (o[i] > 0 && o[i] < best) { best = o[i]; fav = i; }
-        if (fav < 0) return 0;
-        int eye = Math.min(60, mod(n, Dom.BET_EYE));
-        double sharp = Math.max(0.1, Math.min(0.9, 0.25 + n.ab[3] / 200.0 + eye / 150.0));
-        if (r.chance(sharp)) return fav + 1;
-        // 重みつきのくじ(オッズが低いほど当たりやすい)
-        double tot = 0; double[] w = new double[o.length];
-        for (int i = 0; i < o.length; i++) { w[i] = o[i] > 0 ? 1.0 / o[i] : 0; tot += w[i]; }
-        double x = r.nextDouble() * tot;
-        for (int i = 0; i < o.length; i++) { x -= w[i]; if (x <= 0) return i + 1; }
-        return fav + 1;
     }
 
     private boolean collectWinnings(Org o, long now) {
@@ -972,6 +1115,8 @@ public final class Gang {
         for (Map.Entry<String, Integer> e : n.skills.entrySet()) { Sk s = SKILLS.get(e.getKey()); if (s != null) sk.add(Json.map("id", s.id, "name", s.name, "cat", s.cat, "lv", (long) e.getValue(), "desc", s.desc)); }
         List<Object> ab = new ArrayList<>(); for (int a : n.ab) ab.add((long) a);
         return Json.map("id", n.id, "name", n.name, "look", (long) n.look, "lv", (long) n.lv, "xp", n.xp, "need", 50L * n.lv, "trust", (long) n.trust, "ab", ab, "skills", sk, "slots", (long) skillSlots(n), "task", n.task.name(), "taskLabel", n.task.label,
+                "rank", (long) n.rank, "rankName", npcRankName(n.rank), "rankNeedLv", rankNeedLv(Math.min(MAX_RANK, n.rank + 1)), "canRankUp", n.rank < MAX_RANK && n.lv >= rankNeedLv(n.rank + 1), "stake", rankStake(n.rank),
+                "betTier", (long) rankTier(n.rank), "sense", Math.round(sense(n) * 100), "betsToday", (long) n.betsToday, "watching", n.task == Task.WATCH && !n.arg.isEmpty(), "arrived", n.task == Task.WATCH && !n.arg.isEmpty() && now >= n.arriveMs,
                 "leftMin", n.taskEnd > now ? Math.max(0, Ops.elapsed(now, n.taskEnd)) / 60_000L : 0L, "wage", wageOf(n), "unpaid", (long) n.unpaid, "bets", n.bets, "wins", n.wins, "raids", n.raids, "errands", n.errands, "earned", n.earned);
     }
 

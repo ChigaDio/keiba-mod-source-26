@@ -1082,6 +1082,18 @@ public final class KeibaServer {
                 LOG.error("[keiba] concierge.tick", t);
             }
         }
+        if (tickCount % 20 == 3) {   // 管理Webからの依頼(掃除)
+            try {
+                java.util.Map<String, Object> rq = data().store.getMap(com.keiba.core.Store.NS_META, "webreq");
+                if (rq != null && !rq.isEmpty()) {
+                    data().store.putMap(com.keiba.core.Store.NS_META, "webreq", new java.util.LinkedHashMap<>());
+                    if (rq.containsKey("sweep"))
+                        director().sweepNow();
+                }
+            } catch (Throwable t) {
+                LOG.error("[keiba] webreq", t);
+            }
+        }
         if (tickCount % 20 == 7) {
             try {
                 bank().tick(now());

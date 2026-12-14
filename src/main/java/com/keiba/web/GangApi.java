@@ -69,6 +69,7 @@ final class GangApi {
                 r = g.assign(uuid, Json.str(in, "npc", ""), t, now);
                 break;
             }
+            case "rank": r = g.setRank(uuid, Json.str(in, "npc", ""), Json.i(in, "rank", 1), now); break;
             case "train": r = g.train(uuid, Json.str(in, "npc", ""), Json.str(in, "what", ""), now); break;
             case "collect": r = g.collect(uuid, Json.str(in, "npc", ""), now); break;
             case "raid": {

@@ -127,7 +127,12 @@ public final class Scheduler {
     public Scheduler(GameData data, Economy economy) { this.data = data; this.economy = economy; data.quests.eco = economy; data.bank.eco = economy; data.gang.eco = economy;
         data.gang.bettor = new Gang.Bettor() {
             public List<OpenRace> open(long now) { return openRaces(now); }
-            public String buy(String instId, String id, String name, int pick, long amount, long now) { return Scheduler.this.buy(instId, id, name, Enums.BetType.WIN, new int[]{pick}, amount, now); }
+            public String buy(String instId, String id, String name, Enums.BetType type, int[] picks, long amount, long now) { return Scheduler.this.buy(instId, id, name, type, picks, amount, now); }
+            public int state(String instId, long now) {
+                RaceInstance i = instances.get(instId);
+                if (i == null || i.state == State.DONE) return 0;
+                return bettingOpen(i, now) ? 1 : 2;
+            }
         }; }
 
     // ------------------------------------------------------------------ 読み込み
@@ -335,6 +340,8 @@ public final class Scheduler {
     /** 手下(NPC)が使う、みんなが見られる情報だけ: いま馬券を売っているレースと、単勝のオッズ(結果は見えない)。 */
     public static final class OpenRace {
         public final String instId, name; public final double[] winOdds; public final long closeMs;
+        /** 競馬場のID・名前(手下が向かう先)。 */
+        public String venueId = "", venueName = "";
         OpenRace(String i, String n, double[] o, long c) { instId = i; name = n; winOdds = o; closeMs = c; }
     }
 
@@ -343,10 +350,14 @@ public final class Scheduler {
         for (RaceInstance inst : instances.values()) {
             RaceFactory.Prepared p = prepared.get(inst.id);
             if (p == null || !bettingOpen(inst, nowMs) || Underground.isRace(p.def)) continue;
+            Venue v = data.venues.get(inst.venueId);
+            if (v == null || !v.enabled || !v.isBuilt()) continue;   // まだ建っていない競馬場は、レースがあっても行かない
             RaceDef d = data.races.get(inst.raceId);
             double[] o = p.pool.winOdds();
             int n = Math.min(o.length, p.pool.betSize);
-            l.add(new OpenRace(inst.id, d == null ? inst.raceId : d.name, Arrays.copyOf(o, n), estimate(inst, nowMs)[1]));
+            OpenRace r = new OpenRace(inst.id, d == null ? inst.raceId : d.name, Arrays.copyOf(o, n), estimate(inst, nowMs)[1]);
+            r.venueId = v.id; r.venueName = v.name;
+            l.add(r);
         }
         return l;
     }

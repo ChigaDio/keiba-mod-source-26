@@ -271,6 +271,7 @@ public final class AdminService
         tabs.add(Json.map("key", "player", "label", "補填・補助"));
         tabs.add(Json.map("key", "info", "label", "状態・掃除"));
         tabs.add(Json.map("key", "event", "label", "世界イベント"));
+        tabs.add(Json.map("key", "result", "label", "レース結果"));
         tabs.add(Json.map("key", "set", "label", "数値の設定"));
         vm.put("tabs", tabs);
         vm.put("target", target);
@@ -284,6 +285,9 @@ public final class AdminService
             break;
         case "event":
             vm.put("world", ks.data().world.adminView(ks.now()));
+            break;
+        case "result":
+            vm.putAll(com.keiba.core.RaceResultsView.tabletView(ks.data(), ks.scheduler(), target, ks.now()));
             break;
         case "set":
             settingsTab(vm, target);

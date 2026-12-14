@@ -163,6 +163,7 @@ public final class TrainCenter {
         String lab = Jobs.STAT_LABEL.getOrDefault(g.stat, g.stat);
         String msg = g.label + " 成績" + TrainGames.GRADE[grade] + (extra == null || extra.isEmpty() ? "" : "(" + extra + ")") + " → " + lab + (cur > from ? " +" + (cur - from) + "(" + from + " → " + cur + ")" : capped ? "(いまのランクの上限です)" : " 訓練ポイント +" + Math.round(exp * 10) / 10.0) + (xp > 0 ? " 経験値+" + xp : "");
         data.log.add(uuid, "job", "🏋 " + msg, now);
+        try { data.kpi.log("train_" + g.name(), uuid, null, null, grade + 1, g.name() + ":" + TrainGames.GRADE[grade], "game", now); } catch (RuntimeException ignored) { /* 数え上げの失敗で訓練を止めない */ }
         double needAfter = TradeSettings.get("job.train.need.base") + TradeSettings.get("job.train.need.perStat") * cur;
         lastDone.put(uuid, Json.map("game", g.name(), "label", g.label, "grade", (long) grade, "gradeLabel", TrainGames.GRADE[grade], "extra", extra == null ? "" : extra,
                 "stat", lab, "from", (long) from, "to", (long) cur, "expGain", Math.round(exp * 10) / 10.0, "exp", Math.round(acc * 10) / 10.0, "need", Math.round(needAfter * 10) / 10.0,

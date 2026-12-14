@@ -64,8 +64,12 @@ public final class GangService {
                 bl.add(Json.map("t", "npc", "name", Json.str(n, "name", ""), "lv", Json.l(n, "lv", 1), "task", Json.str(n, "taskLabel", ""), "color", Json.l(o, "color", 0x7A1F1F), "look", Json.l(n, "look", 0),
                         "ab", Json.list(n, "ab"), "abil", abil, "skills", sk, "trust", Json.l(n, "trust", 0), "wage", Json.l(n, "wage", 0), "unpaid", Json.l(n, "unpaid", 0)));
                 String id = Json.str(n, "id", "");
+                long rk = Json.l(n, "rank", 1);
+                bl.add(Json.map("t", "dim", "text", "役職: " + Json.str(n, "rankName", "") + "(ランク" + rk + ")  賭け額 " + Money.fmt(Json.l(n, "stake", 0)) + "  券種の上限 " + Json.l(n, "betTier", 1) + "段階  目利き " + Json.l(n, "sense", 0) + "%  今日 " + Json.l(n, "betsToday", 0) + "回"
+                        + (Json.b(n, "watching", false) ? (Json.b(n, "arrived", false) ? "  【競馬場で観戦中】" : "  【競馬場へ移動中】") : "")));
                 bl.add(pbtns(pbtn("待機", "babel.gang.assign", "npc", id, "task", "IDLE"), pbtn("観戦", "babel.gang.assign", "npc", id, "task", "WATCH"),
-                        pbtn("お使い", "babel.gang.assign", "npc", id, "task", "ERRAND"), pbtn("護衛", "babel.gang.assign", "npc", id, "task", "GUARD")));
+                        pbtn("お使い", "babel.gang.assign", "npc", id, "task", "ERRAND"), pbtn("護衛", "babel.gang.assign", "npc", id, "task", "GUARD"),
+                        pbtn("役職▼", "babel.gang.rank", "npc", id, "rank", rk - 1), pbtn("役職▲", "babel.gang.rank", "npc", id, "rank", rk + 1)));
             }
         } else if (sub.equals("log")) {
             bl.add(Json.map("t", "h", "text", "ログ"));
@@ -101,9 +105,10 @@ public final class GangService {
                 r = g.assign(me, Json.str(a, "npc", ""), t, now);
                 break;
             }
+            case "rank": r = g.setRank(me, Json.str(a, "npc", ""), (int) Json.l(a, "rank", 1), now); break;
             default: r = new Jobs.Res(false, "そんな操作はありません", "", 0);
         }
-        return Json.map("msg", r.msg, "ok", r.ok, "next", "babel", "nextArg", sub.equals("assign") ? "gang|npc" : "gang|org");
+        return Json.map("msg", r.msg, "ok", r.ok, "next", "babel", "nextArg", sub.equals("assign") || sub.equals("rank") ? "gang|npc" : "gang|org");
     }
     private final Map<String, KeibaNpcEntity> live = new HashMap<>();
     private final List<Visitor> visitors = new ArrayList<>();
@@ -115,6 +120,7 @@ public final class GangService {
         this.ks = ks;
         Gang g = ks.data().gang;
         g.online = u -> player(u) != null;
+        g.venueOk = id -> { Venue v = ks.data().venues.get(id); return v != null && v.enabled && v.isBuilt() && !com.keiba.mc.world.TrackBuilder.isBuilding(v); };
         g.safe = u -> { ServerPlayer p = player(u); return p != null && ks.bank().isSafe(p); };
         g.onlineList = () -> { List<String> l = new ArrayList<>(); for (ServerPlayer p : ks.server().getPlayerList().getPlayers()) l.add(p.getStringUUID()); return l; };
     }
@@ -173,7 +179,7 @@ public final class GangService {
                 int n = 0;
                 for (Gang.Npc npc : o.npcs) {
                     if (n >= per) break;
-                    if (npc.task == Gang.Task.RAID || npc.task == Gang.Task.COLLECT || npc.task == Gang.Task.ERRAND || npc.task == Gang.Task.WATCH) continue;   // 出かけている手下はそばにいない
+                    if (npc.task != Gang.Task.GUARD) continue;   // 護衛を命じられた手下だけが、そばについてくる(待機・訓練・お使い・観戦などは、姿を出さない)
                     String key = o.id + ":" + npc.id + ":" + sp.getStringUUID();
                     want.add(key); n++;
                     KeibaNpcEntity e = live.get(key);

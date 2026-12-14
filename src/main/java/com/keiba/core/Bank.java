@@ -596,9 +596,16 @@ public final class Bank {
         List<Object> bl = new ArrayList<>();
         long total = 0;
         for (Branch b : branches.values()) { total += b.built ? b.vault : 0; bl.add(Json.map("id", b.id, "name", b.name, "size", b.size, "level", (long) b.level, "built", b.built, "wantBuild", b.wantBuild, "dim", b.dim, "x", (long) b.x, "y", (long) b.y, "z", (long) b.z, "rot", (long) b.rot, "vault", b.vault, "cap", vaultCap(b), "heists", b.heists)); }
-        long deposits = 0, loans = 0; int n = 0;
-        for (String id : data.store.ids(Store.NS_BANK)) { Acct a = acct(id); deposits += a.bal; loans += a.principal; n++; }
-        return Json.map("branches", bl, "vaultTotal", total, "deposits", deposits, "loans", loans, "accounts", (long) n);
+        long deposits = 0, loans = 0, interest = 0, borrowers = 0; int n = 0;
+        long[] rc = new long[LEVEL_MAX + 1], rd = new long[LEVEL_MAX + 1];
+        for (String id : data.store.ids(Store.NS_BANK)) {
+            Acct a = acct(id); deposits += a.bal; loans += a.principal; n++; interest += a.interestTotal; if (a.principal > 0) borrowers++;
+            int r = Math.max(1, Math.min(LEVEL_MAX, a.rank)); rc[r]++; rd[r] += a.bal;
+        }
+        List<Object> ranks = new ArrayList<>();
+        for (int r = 1; r <= LEVEL_MAX; r++) ranks.add(Json.map("rank", (long) r, "name", rankName(r), "accounts", rc[r], "deposits", rd[r]));
+        return Json.map("branches", bl, "vaultTotal", total, "deposits", deposits, "loans", loans, "accounts", (long) n,
+                "borrowers", borrowers, "interestTotal", interest, "ranks", ranks);
     }
 
     // ================================================================== 金庫破りのミニゲーム(3段階)

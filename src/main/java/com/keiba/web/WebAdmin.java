@@ -551,6 +551,8 @@ public final class WebAdmin {
             case "schedule": return schedule();
             case "timing": return timing(method, in);
             case "kpi": return kpiApi.handle(method, seg, in, query);
+            case "race-ctl": return RaceCtlApi.handle(data, scheduler, method, seg, in, System.currentTimeMillis());
+            case "race-results": return raceResults(seg, query);
             case "paper": return PaperApi.paper(data, seg, query);
             case "rivals": return PaperApi.rivals(data, query);
             case "ranks": return PaperApi.board(data, query, System.currentTimeMillis());
@@ -778,6 +780,23 @@ public final class WebAdmin {
             }
             default: throw new HttpError(404, "そのAPIはありません");
         }
+    }
+
+    /** 管理Webの「レース結果」: GET race-results(受付終了後のレース+選択肢) / race-results/search?… / race-results/detail/ID */
+    private Object raceResults(String[] seg, String query) {
+        if (seg.length == 1) return Json.map("closed", RaceResultsView.closed(data, scheduler), "options", RaceResultsView.options(data, data.kpi), "now", System.currentTimeMillis());
+        if (seg[1].equals("search")) {
+            int lim = 100;
+            try { String ls = queryParam(query, "limit"); if (ls != null) lim = Integer.parseInt(ls); } catch (NumberFormatException ignore) { }
+            return RaceResultsView.search(data.kpi, RaceResultsView.Filter.of(queryParam(query, "from"), queryParam(query, "to"), queryParam(query, "name"), queryParam(query, "grade"),
+                    queryParam(query, "venue"), queryParam(query, "horse"), queryParam(query, "auto"), lim));
+        }
+        if (seg[1].equals("detail") && seg.length > 2) {
+            Map<String, Object> d = data.kpi.raceDetail(seg[2]);
+            if (d == null) throw new HttpError(404, "そのレースの記録はありません(保存件数を超えて削除された可能性があります)");
+            return d;
+        }
+        throw new HttpError(404, "見つかりません");
     }
 
     private static String queryParam(String q, String key) {

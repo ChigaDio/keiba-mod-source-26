@@ -316,8 +316,11 @@ public final class BankBuilder {
             }
             if (big) for (int w = W0 + 2; w <= BW1 - 2; w += 4) for (int u = (vu0 + vu1) / 2 - 1; u <= (vu0 + vu1) / 2; u++) { put(u, w, -8, C_GRAY); put(u, w, -7, Blocks.IRON_BARS); fix.add(at(u, w, -7)); }
             for (int w = W0 + 2; w <= BW1 - 2; w += 3) for (int u = vu0 + 2; u <= vu1 - 1; u += 3) put(u, w, -3, Blocks.SEA_LANTERN);
-            // 地下の廊下と階段の明かり
-            for (int w = W0 + 2; w <= BW1 - 2; w += 3) for (int u = PU + 3; u <= BU - 2; u += 3) put(u, w, -3, Blocks.SEA_LANTERN);
+            // 地下の廊下の明かり(階段の上・まわりには置かない: 階段の中に光るブロックが浮いて見えるため)
+            for (int w = W0 + 2; w <= BW1 - 2; w += 3) for (int u = PU + 3; u <= BU - 2; u += 3) {
+                if (u >= d.stairU0 - 1 && u <= d.stairU1 + 1 && w >= d.stairW0 - 1 && w <= d.stairW0 + BankPlan.STEPS) continue;
+                put(u, w, -3, Blocks.SEA_LANTERN);
+            }
             put(PU + 1, DW - 2, -7, Blocks.LANTERN.defaultBlockState().setValue(BlockStateProperties.HANGING, false), false);
             put(PU + 1, DW + 2, -7, Blocks.LANTERN.defaultBlockState().setValue(BlockStateProperties.HANGING, false), false);
             // 警備室(廊下の奥の机)

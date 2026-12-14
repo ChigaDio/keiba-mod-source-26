@@ -145,6 +145,25 @@ public final class ViewScreen extends Screen {
     /** いまの入力に合う候補を作り直す。出すものがなければ空。 */
     private void sugRefresh() {
         sugList.clear();
+        if (id.equals("admin") && "result".equals(Json.str(vm, "tab", ""))) {
+            // レース結果タブ: 入力欄全体を「レース名」の検索語として、候補をドロップダウンに出す
+            String pre = input.getValue().trim().toLowerCase(Locale.ROOT);
+            if (pre.isEmpty())
+                return;
+            List<Object> names = Json.list(vm, "rrNames");
+            for (Object o : names)
+                if (String.valueOf(o).toLowerCase(Locale.ROOT).startsWith(pre) && !String.valueOf(o).equalsIgnoreCase(pre))
+                    sugList.add(String.valueOf(o));
+            for (Object o : names)
+                if (sugList.size() < 8 && String.valueOf(o).toLowerCase(Locale.ROOT).contains(pre) && !sugList.contains(String.valueOf(o))
+                        && !String.valueOf(o).equalsIgnoreCase(pre))
+                    sugList.add(String.valueOf(o));
+            if (sugList.size() > 8)
+                sugList.subList(8, sugList.size()).clear();
+            if (sugSel >= sugList.size())
+                sugSel = 0;
+            return;
+        }
         if (!id.equals("admin") || !"cmd".equals(Json.str(vm, "tab", "cmd")) || selCmd.isEmpty())
             return;
         Map<String, Object> c = adminCmd(selCmd);
@@ -180,6 +199,11 @@ public final class ViewScreen extends Screen {
 
     /** 候補を入力欄に反映する。次の言葉がありそうなら空白も足す。 */
     private void sugApply(String cand) {
+        if ("result".equals(Json.str(vm, "tab", ""))) {
+            input.setValue(cand);
+            sugSel = 0;
+            return;
+        }
         String t = input.getValue();
         String head = t.substring(0, t.lastIndexOf(' ') + 1);
         Map<String, Object> c = adminCmd(selCmd);
@@ -1322,6 +1346,8 @@ public final class ViewScreen extends Screen {
             return adminEvent(g, mx, my, y, here);
         if (tab.equals("set"))
             return adminSettings(g, mx, my, y);
+        if (tab.equals("result"))
+            return adminResult(g, mx, my, y);
         txt(g, "ボタンを押すとそのコマンドを実行します。入力欄が要るものは、下の「入力」に書いてから押します。結果はチャット欄に出ます。", px + 12, y, DIM);
         y += 16;
         for (Map<String, Object> grp : L(vm, "groups")) {
@@ -1358,6 +1384,127 @@ public final class ViewScreen extends Screen {
     }
 
     /** 数値の設定: グループを選び → 設定を1つ選び → 入力欄の数字を「この値にする」。銀行・ギャング・コンシェルジュ・倉庫番などの数値はすべてここにあります。 */
+    /** 「レース結果」タブ: 受付を締め切ったレースの結果と、過去のレースの検索(クラス・競馬場・日付・レース名)。 */
+    private int adminResult(GuiGraphicsExtractor g, int mx, int my, int y) {
+        final Map<String, Object> fl = Json.obj(vm, "rrFilter");
+        final String fg = Json.str(fl, "g", ""), fv = Json.str(fl, "v", ""), fn = Json.str(fl, "n", ""), fd = Json.str(fl, "d", ""), fsel = Json.str(fl, "sel", "");
+        final int page = (int) Json.l(fl, "p", 0);
+        // 受付を締め切ったレース(走る前でも着順を見られる)
+        txt(g, "受付を締め切ったレースの結果(着順は準備のときに決まっています)", px + 12, y, GOLD);
+        y += 14;
+        List<Map<String, Object>> closed = L(vm, "rrClosed");
+        if (closed.isEmpty()) {
+            txt(g, "いま、受付を締め切ったあとで終わっていないレースはありません", px + 14, y, DIM);
+            y += 14;
+        }
+        for (Map<String, Object> r : closed) {
+            rect(g, px + 8, y, px + pw - 8, y + 14, PANEL);
+            txt(g, font.plainSubstrByWidth(Json.str(r, "race", "") + "(" + Json.str(r, "gradeLabel", "-") + ") " + Json.str(r, "venue", "") + " ・ " + Json.str(r, "stateLabel", ""), pw - 28), px + 14, y + 3, TEXT);
+            y += 16;
+            if (Json.b(r, "preparing", false)) {
+                txt(g, "出走表を準備中です。少し待ってから開き直してください", px + 20, y, DIM);
+                y += 13;
+                continue;
+            }
+            StringBuilder sb = new StringBuilder();
+            for (Map<String, Object> o : L(r, "order"))
+                sb.append(Json.l(o, "rank", 0)).append("着 ").append(Json.l(o, "number", 0)).append("番 ").append(Json.str(o, "name", "")).append("   ");
+            txt(g, font.plainSubstrByWidth(sb.toString(), pw - 36), px + 20, y, 0xFFB8E0C0);
+            y += 13;
+        }
+        y += 6;
+        // 過去のレース
+        txt(g, "過去のレース結果(" + Json.l(vm, "rrTotal", 0) + "件 / 保存 " + Json.l(vm, "rrStored", 0) + "件)", px + 12, y, GOLD);
+        y += 16;
+        int x = px + 10;
+        txt(g, "クラス:", x, y + 3, DIM);
+        x += font.width("クラス:") + 6;
+        x += bkChip(g, "すべて", x, y, mx, my, fg.isEmpty(), () -> openResult("", fv, fn, fd, 0, ""));
+        for (Map<String, Object> gr : L(vm, "rrGrades")) {
+            final String k = Json.str(gr, "key", "");
+            String lb = Json.str(gr, "label", k);
+            if (x + font.width(lb) + 18 > px + pw - 10) {
+                x = px + 10;
+                y += 18;
+            }
+            x += bkChip(g, lb, x, y, mx, my, k.equals(fg), () -> openResult(k, fv, fn, fd, 0, ""));
+        }
+        y += 18;
+        x = px + 10;
+        txt(g, "競馬場:", x, y + 3, DIM);
+        x += font.width("競馬場:") + 6;
+        x += bkChip(g, "すべて", x, y, mx, my, fv.isEmpty(), () -> openResult(fg, "", fn, fd, 0, ""));
+        for (Object o : Json.list(vm, "rrVenues")) {
+            final String k = String.valueOf(o);
+            if (x + font.width(k) + 18 > px + pw - 10) {
+                x = px + 10;
+                y += 18;
+            }
+            x += bkChip(g, k, x, y, mx, my, k.equals(fv), () -> openResult(fg, k, fn, fd, 0, ""));
+        }
+        y += 18;
+        x = px + 10;
+        txt(g, "日付:", x, y + 3, DIM);
+        x += font.width("日付:") + 6;
+        x += bkChip(g, "すべて", x, y, mx, my, fd.isEmpty(), () -> openResult(fg, fv, fn, "", 0, ""));
+        for (Map<String, Object> dd : L(vm, "rrDays")) {
+            final String k = Json.str(dd, "key", "");
+            x += bkChip(g, Json.str(dd, "label", k), x, y, mx, my, k.equals(fd), () -> openResult(fg, fv, fn, k, 0, ""));
+        }
+        y += 20;
+        txt(g, "レース名: " + (fn.isEmpty() ? "(指定なし)" : fn) + "   ↓下の入力欄に書くと候補が出ます", px + 12, y, DIM);
+        y += 14;
+        int bx = px + 12;
+        bx += btn(g, "この名前で検索", bx, y, mx, my, true, GREEN, () -> openResult(fg, fv, input.getValue().trim(), fd, 0, ""));
+        bx += btn(g, "名前を外す", bx, y, mx, my, !fn.isEmpty(), GOLD, () -> openResult(fg, fv, "", fd, 0, ""));
+        btn(g, "条件をすべて外す", bx, y, mx, my, true, RED, () -> openResult("", "", "", "", 0, ""));
+        y += 24;
+        List<Map<String, Object>> items = L(vm, "rrItems");
+        if (items.isEmpty()) {
+            txt(g, "条件に合うレースがありません", px + 14, y, DIM);
+            y += 16;
+        }
+        for (Map<String, Object> it : items) {
+            final String rid = Json.str(it, "id", "");
+            final boolean on = rid.equals(fsel);
+            if (on)
+                rect(g, px + 8, y - 1, px + pw - 8, y + 13, 0xFF2A2440);
+            String line = Json.str(it, "day", "") + "  " + Json.str(it, "name", "") + "(" + Json.str(it, "gradeLabel", "") + ") " + Json.str(it, "venue", "-")
+                    + (Json.b(it, "auto", false) ? " [自動]" : "") + "  勝ち:" + Json.str(it, "winner", "");
+            txt(g, font.plainSubstrByWidth(line, pw - 28), px + 14, y + 2, on ? GOLD : TEXT);
+            hits.add(new Hit(px + 8, y - 1, px + pw - 8, y + 13, () -> openResult(fg, fv, fn, fd, page, on ? "" : rid)));
+            y += 15;
+        }
+        long pages = Json.l(vm, "rrPages", 1);
+        if (pages > 1) {
+            bx = px + 12;
+            bx += btn(g, "前のページ", bx, y, mx, my, page > 0, GOLD, () -> openResult(fg, fv, fn, fd, page - 1, ""));
+            bx += btn(g, "次のページ", bx, y, mx, my, page + 1 < pages, GOLD, () -> openResult(fg, fv, fn, fd, page + 1, ""));
+            txt(g, (page + 1) + " / " + pages, bx + 4, y + 4, DIM);
+            y += 24;
+        }
+        Map<String, Object> det = Json.obj(vm, "rrDetail");
+        if (!det.isEmpty()) {
+            rect(g, px + 8, y, px + pw - 8, y + 14, PANEL);
+            txt(g, font.plainSubstrByWidth(Json.str(det, "name", "") + "(" + Json.str(det, "gradeLabel", "") + ") " + ("TURF".equals(Json.str(det, "surface", "")) ? "芝" : "ダート")
+                    + Json.l(det, "distance", 0) + "m  " + Json.str(det, "venue", "") + "  馬券 " + Json.l(det, "tickets", 0) + "枚", pw - 28), px + 14, y + 3, GOLD);
+            y += 18;
+            for (Map<String, Object> o : L(det, "order")) {
+                String ln = Json.l(o, "rank", 0) + "着  " + Json.l(o, "number", 0) + "番 " + Json.str(o, "name", "") + "  " + Json.str(o, "owner", "") + "  "
+                        + String.format(Locale.ROOT, "%.1f秒", Json.d(o, "time", 0)) + (Json.l(o, "prize", 0) > 0 ? "  賞金 " + Money.fmt(Json.l(o, "prize", 0)) : "");
+                txt(g, font.plainSubstrByWidth(ln, pw - 36), px + 20, y, Json.l(o, "rank", 0) == 1 ? GOLD : TEXT);
+                y += 13;
+            }
+            y += 4;
+        }
+        return y + 6;
+    }
+
+    private void openResult(String grade, String venue, String name, String day, int page, String sel) {
+        String t = (grade + "~" + venue + "~" + name + "~" + day + "~" + page + "~" + sel).replace("|", "");
+        ClientActions.open("admin", "result|" + t);
+    }
+
     private int adminSettings(GuiGraphicsExtractor g, int mx, int my, int y) {
         final String group = Json.str(vm, "setGroup", "");
         txt(g, "グループを選び、変えたい設定を選んで、下の入力欄に数字を書いて「この値にする」を押します。すぐ反映されます。", px + 12, y, DIM);

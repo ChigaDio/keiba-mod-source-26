@@ -26,6 +26,9 @@ public final class Venue {
     /** 1日(ループ)の中で、このコースを使うとき天候の傾向(雨寄り 0〜1) */
     public double rainBias = 0.2;
 
+    /** 施設が建っていて、観客・手下が行ける状態か(位置が記録されている)。建築の途中かどうかは、ゲーム側で別に見る。 */
+    public boolean isBuilt() { return origin != null && spots.containsKey("ticket") && spots.containsKey("goal"); }
+
     public CourseLayout course(Surface s) {
         CourseLayout c = courses.get(s);
         if (c != null) return c;

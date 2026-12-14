@@ -171,6 +171,7 @@ public final class SpectatorService {
                     continue;
                 crowds.put(inst.id, c);
             }
+            addLateGang(c, inst, pr, now);
             step(c, inst, pr, now);
         }
         for (Iterator<Map.Entry<String, Crowd>> it = crowds.entrySet().iterator(); it.hasNext();) {
@@ -221,17 +222,34 @@ public final class SpectatorService {
         }
         // ギャングの手下(このレースに賭けた者)も観客に混ざる(本物の賭けと同じ馬・額を応援する)
         try {
-            for (com.keiba.core.Gang.Watch w : ks.data().gang.watchers(instId)) {
-                Spec s = new Spec();
-                s.spawnAt = now + c.specs.size() * 450L;
-                s.pick = w.pick;
-                s.pickName = nameOf(pr, w.pick);
-                s.bet = w.stake;
-                s.gang = w;
-                c.specs.add(s);
-            }
+            for (com.keiba.core.Gang.Watch w : ks.data().gang.watchers(instId, now))
+                c.specs.add(gangSpec(pr, w, now + c.specs.size() * 450L));
         } catch (RuntimeException e) { /* 手下の観戦は演出なので、失敗してもレースの観客は出す */ }
         return c;
+    }
+
+    private Spec gangSpec(RaceFactory.Prepared pr, com.keiba.core.Gang.Watch w, long spawnAt) {
+        Spec s = new Spec();
+        s.spawnAt = spawnAt;
+        s.pick = w.pick;
+        s.pickName = nameOf(pr, w.pick);
+        s.bet = w.stake;
+        s.gang = w;
+        return s;
+    }
+
+    /** あとから競馬場に着いた手下(移動に時間がかかる)も、観客に混ざる。 */
+    private void addLateGang(Crowd c, RaceInstance inst, RaceFactory.Prepared pr, long now) {
+        try {
+            for (com.keiba.core.Gang.Watch w : ks.data().gang.watchers(inst.id, now)) {
+                boolean have = false;
+                for (Spec s : c.specs)
+                    if (s.gang != null && s.gang.npcId.equals(w.npcId))
+                        have = true;
+                if (!have)
+                    c.specs.add(gangSpec(pr, w, now));
+            }
+        } catch (RuntimeException e) { /* 演出なので、失敗してもレースの観客は出す */ }
     }
 
     /** 予想の勝率で重みをつけて、買う馬番を選ぶ。 */
@@ -268,7 +286,7 @@ public final class SpectatorService {
             n.setRole(KeibaNpcEntity.Role.GANG_MEMBER);
             n.setSilks(gw.rgb);
             n.setSilkCode("g" + gw.look);
-            n.setDisplayName("§7[" + gw.orgName + "] §f" + gw.npcName);
+            n.setDisplayName("§7[" + gw.orgName + "] §f" + gw.npcName + " §8(" + gw.label + ")");
         } else {
             n.setRole(KeibaNpcEntity.Role.SPECTATOR);
             n.setSilks(randomColor());

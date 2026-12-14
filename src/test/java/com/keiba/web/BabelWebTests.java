@@ -65,6 +65,29 @@ public class BabelWebTests {
         check(Json.list(g.j, "prizes").size() >= 10, "景品の標準が返る");
         check(!Json.b(mp(g.j.get("tower")), "placed", true), "最初は場所なし");
 
+        // 管理タブレットと同じ操作をWebからも: レース進行・掃除・馬の回復
+        check(raw("GET", "/api/race-ctl", null, null, null).code == 401, "レース進行: トークンなしは401");
+        check(raw("GET", "/api/race-results", null, null, null).code == 401, "レース結果: トークンなしは401");
+        Resp rr = adm("GET", "race-results", null);
+        check(rr.code == 200 && rr.j.get("closed") instanceof List && Json.obj0(rr.j.get("options")).get("grades") instanceof List, "レース結果: 締切後のレースと選択肢");
+        Resp rrs = adm("GET", "race-results/search?limit=5&grade=G1&name=%E3%83%86", null);
+        check(rrs.code == 200 && rrs.j.get("items") instanceof List && rrs.j.containsKey("total"), "レース結果: 検索できる");
+        check(adm("GET", "race-results/detail/none", null).code == 404, "レース結果: 無い記録は404");
+        Resp rc = adm("GET", "race-ctl", null);
+        check(rc.code == 200 && rc.j.get("races") instanceof List && rc.j.get("venues") instanceof List && rc.j.get("slots") instanceof List, "レース進行: 状態が返る");
+        check(!Json.b(adm("POST", "race-ctl/skip", Json.map("instance", "nope", "to", "PADDOCK")).j, "ok", true), "レース進行: 無いレースは飛ばせない");
+        check(!Json.b(adm("POST", "race-ctl/skip", Json.map("instance", "nope", "to", "XX")).j, "ok", true), "レース進行: 段階名が違うと断る");
+        check(!Json.b(adm("POST", "race-ctl/next", Json.map("instance", "nope")).j, "ok", true), "レース進行: 無いレースは進められない");
+        check(!Json.b(adm("POST", "race-ctl/open", Json.map("venue", "nope", "race", "")).j, "ok", true), "レース進行: 無い競馬場は開けない");
+        check(!Json.b(adm("POST", "race-ctl/slot", Json.map("slot", "nope", "minutes", 5)).j, "ok", true), "レース進行: 無い開催枠は開けない");
+        check(!Json.b(adm("POST", "race-ctl/heal", Json.map("horse", "nope")).j, "ok", true), "レース進行: 無い馬は回復できない");
+        check(Json.b(adm("POST", "race-ctl/sweep", Json.map()).j, "ok", false) && store.getMap(Store.NS_META, "webreq").containsKey("sweep"), "掃除の依頼がゲームに渡る");
+        check(adm("GET", "race-ctl", null).code == 200 && adm("PATCH", "race-ctl/skip", Json.map()).code >= 400, "レース進行: 未対応のメソッドは断る");
+        Map<String, Object> bk0 = adm("GET", "bank", null).j;
+        check(Json.list(bk0, "ranks").size() == Bank.LEVEL_MAX && bk0.containsKey("interestTotal") && bk0.containsKey("borrowers"), "銀行: ランクごとの人数・時間利子の合計が返る");
+        Map<String, Object> ks0 = adm("GET", "kpi/summary?days=7", null).j;
+        check(Json.obj(ks0, "types").containsKey("train_GATE") && Json.obj(ks0, "types").containsKey("train_CARE"), "KPI: 訓練ミニゲームの種類が並ぶ");
+
         Resp bad = adm("POST", "babel/build", Json.map());
         check(!Json.b(bad.j, "ok", true), "場所がないと建築は依頼できない: " + Json.str(bad.j, "message", ""));
         Resp bad2 = adm("POST", "babel/place", Json.map("dim", "minecraft:overworld", "x", 0, "y", 400, "z", 0));

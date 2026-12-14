@@ -318,61 +318,122 @@ public class GangTests {
     // ---------------------------------------------------------------- 賭け
     static void betting() throws Exception {
         GameData d = fresh(); Gang.Org o = make(d, "a", "賭け組"); fund(d, o, 100_000_000L); d.gang.hire("a", 0, T); d.gang.hire("a", 1, T);
-        List<String> log = new ArrayList<>(); final long[] now = {T};
+        List<String> log = new ArrayList<>();
         final double[] odds = {1.8, 3.5, 6.0, 12.0, 40.0};
+        final double[] odds8 = {2.5, 3.5, 5.0, 8.0, 12.0, 20.0, 30.0, 50.0};
+        final List<Scheduler.OpenRace> open = new ArrayList<>();
+        final Map<String, Integer> st = new HashMap<>();
         d.gang.bettor = new Gang.Bettor() {
-            public List<Scheduler.OpenRace> open(long t) { return Arrays.asList(race("r1", odds, t + 60_000L), race("r2", odds, t + 90_000L)); }
-            public String buy(String inst, String id, String name, int pick, long amount, long t) {
-                if (pick < 1 || pick > odds.length) return "bad pick " + pick;
+            public List<Scheduler.OpenRace> open(long t) { return open; }
+            public String buy(String inst, String id, String name, Enums.BetType type, int[] picks, long amount, long t) {
+                for (int pk : picks) if (pk < 1 || pk > 8) return "bad pick " + pk;
+                if (picks.length != type.count) return "bad count";
                 if (!id.startsWith("gang:") || !name.contains("賭け組")) return "bad id";
                 if (eco.balance(id) < amount) return "no money";
-                eco.withdraw(id, amount); log.add(inst + ":" + pick + ":" + amount); return null;
+                eco.withdraw(id, amount); log.add(inst + ":" + type.name() + ":" + Arrays.toString(picks) + ":" + amount); return null;
             }
+            public int state(String inst, long t) { return st.getOrDefault(inst, 1); }
         };
+        d.gang.venueOk = v -> !v.equals("bad");
         Gang.Npc n = o.npcs.get(0), m = o.npcs.get(1);
-        d.gang.tick(T); check(log.isEmpty(), "観戦を命じるまで賭けない");
+        open.add(race("r1", odds, T + 200_000L, "v1")); open.add(race("r2", odds, T + 400_000L, "v1"));
+        d.gang.tick(T); check(log.isEmpty() && n.arg.isEmpty(), "観戦を命じるまで動かない");
         check(d.gang.assign("a", n.id, Gang.Task.WATCH, T).ok, "観戦(賭け)を命じる");
         long tr = o.treasury; d.gang.tick(T + 1000);
-        check(log.size() == 2 && o.treasury == tr - 2_000_000L - 0L - 0L || o.treasury < tr, "開いている2レースに賭ける(元手は資金から)");
-        check(log.size() == 2 && log.get(0).endsWith(":1000000"), "賭ける額は設定(100万)");
-        List<Gang.Watch> ws = d.gang.watchers("r1");
-        check(ws.size() == 1 && ws.get(0).npcId.equals(n.id) && ws.get(0).stake == 1_000_000L && ws.get(0).pick >= 1 && ws.get(0).pick <= 5 && d.gang.watchers("zzz").isEmpty() && ws.get(0).orgName.equals("賭け組"), "賭けた手下が、そのレースの観戦者として取り出せる");
-        d.gang.tick(T + 2000); check(log.size() == 2, "同じレースには二度賭けない");
-        n.betsToday = 99; d.gang.tick(T + 3000); check(log.size() == 2, "1日の回数に上限");
+        check(n.arg.equals("r1") && n.target.equals("v1") && log.isEmpty() && o.treasury == tr, "まず直近のレースへ向かう(着くまでは賭けない)");
+        check(n.arriveMs == T + 1000 + 60_000L, "競馬場へ着く時刻は設定の移動時間");
+        check(d.gang.watchers("r1", T + 30_000L).isEmpty(), "着くまでは競馬場に姿が出ない");
+        d.gang.tick(T + 30_000L); check(log.isEmpty(), "移動中は賭けない");
+        d.gang.tick(T + 62_000L);
+        check(log.size() == 1 && log.get(0).startsWith("r1:") && (log.get(0).contains("WIN") || log.get(0).contains("PLACE")) && log.get(0).endsWith(":1000000"), "着いたら買う(ランク1は単勝か複勝・100万): " + log);
+        List<Gang.Watch> ws = d.gang.watchers("r1", T + 62_000L);
+        check(ws.size() == 1 && ws.get(0).npcId.equals(n.id) && ws.get(0).stake == 1_000_000L && ws.get(0).pick >= 1 && ws.get(0).pick <= 5 && d.gang.watchers("zzz", T + 62_000L).isEmpty() && ws.get(0).orgName.equals("賭け組") && !ws.get(0).label.isEmpty(), "競馬場に着いた手下が観戦者として取り出せる");
+        d.gang.tick(T + 70_000L); check(log.size() == 1 && n.arg.equals("r1"), "レースが終わるまでそこで観戦(次へ行かない)");
+        st.put("r1", 0); d.gang.tick(T + 80_000L);
+        check(n.arg.equals("r2") && n.betRaces.contains("r1"), "レースが終わったら、次のレースへ向かう");
+        check(d.gang.watchers("r1", T + 80_000L).isEmpty(), "終わったレースの観戦者はいない");
+        d.gang.tick(T + 150_000L); check(log.size() == 2 && log.get(1).startsWith("r2:"), "次のレースにも賭ける(一度勝って終わりにならない)");
+        n.betsToday = 99; st.put("r2", 0); d.gang.tick(T + 160_000L); check(n.arg.isEmpty(), "終わったら向かう先をクリア");
+        open.add(race("r3", odds, T + 600_000L, "v1")); d.gang.tick(T + 170_000L); check(n.arg.isEmpty() && log.size() == 2, "1日の回数に上限");
+        n.betsToday = 0;
+        // ねらい目: 頭数が十分で鉄板でないレースを、締切が遅くても優先する
+        open.clear(); open.add(race("near", odds, T + 300_000L, "v1")); open.add(race("aim", odds8, T + 500_000L, "v2"));
+        n.betRaces.clear(); d.gang.tick(T + 200_000L);
+        check(n.arg.equals("aim") && n.target.equals("v2"), "ねらい目のレースを選び、その競馬場へ向かう(" + n.arg + ")");
+        // まだ建っていない競馬場は、レースがあっても行かない
+        open.clear(); open.add(race("bad1", odds8, T + 300_000L, "bad")); open.add(race("ok1", odds, T + 700_000L, "v1")); open.add(race("nov", odds8, T + 300_000L, ""));
+        n.arg = ""; n.target = ""; n.arriveMs = 0; n.betRaces.clear(); d.gang.tick(T + 210_000L);
+        check(n.arg.equals("ok1"), "建っていない競馬場のレースには行かない(" + n.arg + ")");
+        // 間に合わないレース・ねらい目なし
+        open.clear(); open.add(race("late", odds8, T + 210_000L + 30_000L, "v1")); n.arg = ""; n.target = ""; n.arriveMs = 0; d.gang.tick(T + 210_000L);
+        check(n.arg.isEmpty(), "移動が間に合わないレースは選ばない");
+        open.clear(); open.add(race("flat", odds, T + 900_000L, "v1")); TradeSettings.set("gang.bet.aim.strict", 1); d.gang.tick(T + 215_000L);
+        check(n.arg.isEmpty(), "「ねらい目がなければ賭けない」なら、ねらい目以外には行かない"); TradeSettings.set("gang.bet.aim.strict", 0);
+        // 向かっている間に発売が終わったら、あきらめて次を探す
+        d.gang.tick(T + 216_000L); check(n.arg.equals("flat"), "ねらい目がなければ、間に合うレースへ(設定による)");
+        st.put("flat", 2); d.gang.tick(T + 217_000L); check(n.arg.isEmpty() || !n.arg.equals("flat"), "発売が終わっていたらあきらめる");
+        st.clear(); log.clear(); n.arg = ""; n.target = ""; n.arriveMs = 0; n.betRaces.clear(); n.betPicks.clear();
         // 勝ち: 組織に渡す割合は信頼度で変わる
-        eco.deposit("gang:" + o.id + ":" + n.id, 10_000_000L); n.trust = 0; long t0 = o.treasury; d.gang.tick(T + 4000);
+        n.bets = 3; n.task = Gang.Task.IDLE;
+        eco.deposit("gang:" + o.id + ":" + n.id, 10_000_000L); n.trust = 0; long t0 = o.treasury; d.gang.tick(T + 304_000L);
         long low = o.treasury - t0; check(low == 4_000_000L, "信頼度0なら40%を組織へ(" + low + ")");
-        eco.deposit("gang:" + o.id + ":" + n.id, 10_000_000L); n.trust = 100; t0 = o.treasury; d.gang.tick(T + 5000);
+        eco.deposit("gang:" + o.id + ":" + n.id, 10_000_000L); n.trust = 100; t0 = o.treasury; d.gang.tick(T + 305_000L);
         long high = o.treasury - t0; check(high == 9_000_000L && high > low, "信頼度100なら90%(上限)を組織へ(" + high + ")");
-        eco.deposit("gang:" + o.id + ":" + n.id, 10_000_000L); n.trust = 100; n.skills.put("luck", 5); n.skills.put("bankroll", 5); t0 = o.treasury; d.gang.tick(T + 6000);
+        eco.deposit("gang:" + o.id + ":" + n.id, 10_000_000L); n.trust = 100; n.skills.put("luck", 5); n.skills.put("bankroll", 5); t0 = o.treasury; d.gang.tick(T + 306_000L);
         check(o.treasury - t0 <= 9_000_000L, "渡す割合は上限(90%)を超えない");
         check(eco.balance("gang:" + o.id + ":" + n.id) == 0, "受け取ったあと、手下の口座は空(残りは消える=お金の回収)");
         check(n.wins == 3 && o.rep > 0, "当たりが数えられ、評判が増える");
-        // 選び方: 公開オッズだけ・範囲内・賢いほど本命
-        int favSmart = 0, favDumb = 0; Gang.Npc sm = new Gang.Npc(); sm.id = "s"; sm.ab = new int[]{20, 20, 20, 100, 20}; sm.skills.put("pace", 5); sm.skills.put("oddsread", 5); Gang.Npc dm = new Gang.Npc(); dm.id = "d"; dm.ab = new int[]{20, 20, 20, 10, 20};
-        for (int i = 0; i < 400; i++) {
-            sm.bets = i; dm.bets = i;
-            int p1 = d.gang.choose(sm, race("rx" + i, odds, T + 60_000L), T), p2 = d.gang.choose(dm, race("rx" + i, odds, T + 60_000L), T);
-            check(p1 >= 1 && p1 <= 5 && p2 >= 1 && p2 <= 5, "選ぶ馬は範囲内");
-            if (p1 == 1) favSmart++; if (p2 == 1) favDumb++;
+        // 役職ランク: レベルが足りないと上がらない・権限・賭ける額と券種
+        check(!d.gang.setRank("a", n.id, 3, T).ok && n.rank == 1, "レベルが足りないと役職は上がらない");
+        n.lv = 20; check(d.gang.setRank("a", n.id, 5, T).ok && n.rank == 5, "レベルが足りれば役職を上げられる");
+        check(Gang.rankStake(5) == 20_000_000L && Gang.rankStake(1) == 1_000_000L && Gang.rankTier(1) == 1 && Gang.rankTier(5) == 4, "ランクで賭ける額と券種の上限が決まる");
+        check(Gang.wageOf(n) > Gang.wageOf(m), "役職が上がると給料も上がる");
+        check(!d.gang.setRank("zzz", n.id, 1, T).ok, "組織の外の人は役職を変えられない");
+        check(d.gang.setRank("a", n.id, 1, T).ok && n.rank == 1, "役職は下げられる(降格)");
+        n.rank = 5;
+        // 券種: ランク1は単勝・複勝だけ。ランク5は三連単まで(確率は設定)。大きく賭ける券種ほど額が大きい
+        Gang.Npc r1n = new Gang.Npc(); r1n.id = "q1"; r1n.rank = 1; Gang.Npc r5n = new Gang.Npc(); r5n.id = "q5"; r5n.rank = 5;
+        int big = 0, over = 0;
+        for (int i = 0; i < 600; i++) { Rng rr = new Rng(i + 7); Enums.BetType a1 = d.gang.chooseType(r1n, rr), a5 = d.gang.chooseType(r5n, rr); if (a1.count != 1) over++; if (a5 == Enums.BetType.TRIFECTA) big++; }
+        check(over == 0, "ランク1は1頭の券種(単勝・複勝)だけ");
+        check(big > 90 && big < 270, "ランク5は「勝負に出る確率」ぐらいで三連単を買う(" + big + "/600)");
+        check(Gang.stakeOf(r5n, Enums.BetType.TRIFECTA) > Gang.stakeOf(r5n, Enums.BetType.WIN) && Gang.stakeOf(r5n, Enums.BetType.WIN) == 20_000_000L, "大きな券種ほど賭ける額が増える");
+        // 当たりやすさ: 目利きが良いほど本命を選ぶ。難しい券種ほど外れる
+        Gang.Npc sm = new Gang.Npc(); sm.id = "s"; sm.ab = new int[]{20, 20, 20, 100, 20}; sm.skills.put("pace", 5); sm.skills.put("oddsread", 5); Gang.Npc dm = new Gang.Npc(); dm.id = "d"; dm.ab = new int[]{20, 20, 20, 10, 20};
+        int favSmart = 0, favDumb = 0, triSmart = 0;
+        for (int i = 0; i < 600; i++) {
+            int[] p1 = d.gang.pickHorses(sm, odds, Enums.BetType.WIN, new Rng(i)), p2 = d.gang.pickHorses(dm, odds, Enums.BetType.WIN, new Rng(i));
+            check(p1.length == 1 && p1[0] >= 1 && p1[0] <= 5 && p2[0] >= 1 && p2[0] <= 5, "選ぶ馬は範囲内");
+            if (p1[0] == 1) favSmart++; if (p2[0] == 1) favDumb++;
+            int[] t3 = d.gang.pickHorses(sm, odds, Enums.BetType.TRIFECTA, new Rng(i)); if (t3.length == 3 && t3[0] == 1 && t3[1] == 2 && t3[2] == 3) triSmart++;
+            if (t3.length != 3 || t3[0] == t3[1] || t3[1] == t3[2] || t3[0] == t3[2]) check(false, "三連単は3頭の別の馬");
         }
-        check(favSmart > favDumb && favSmart > 250, "知恵とスキルが高いほど本命を選ぶ(" + favSmart + " vs " + favDumb + ")");
-        check(d.gang.choose(sm, race("e", new double[0], T), T) == 0, "候補が無ければ賭けない");
+        check(favSmart > favDumb && favSmart > 300, "知恵とスキルが高いほど本命を選ぶ(" + favSmart + " vs " + favDumb + ")");
+        check(Gang.hitSense(sm, Enums.BetType.TRIFECTA) < Gang.hitSense(sm, Enums.BetType.QUINELLA) && Gang.hitSense(sm, Enums.BetType.QUINELLA) < Gang.hitSense(sm, Enums.BetType.WIN), "券種が難しいほど当たりにくい(1頭ごとの目)");
+        check(triSmart < favSmart * 7 / 10, "三連単で人気順どおりに当てるのは、単勝で本命を選ぶより少ない(" + triSmart + " vs " + favSmart + ")");
+        check(d.gang.pickHorses(sm, new double[0], Enums.BetType.WIN, new Rng(1)) == null && d.gang.pickHorses(sm, new double[]{2.0, 3.0}, Enums.BetType.TRIFECTA, new Rng(1)) == null, "候補が足りなければ買わない");
+        check(Gang.sense(sm) > Gang.sense(dm), "目利きは知恵とスキルで上がる");
         // 資金が無ければ賭けない・止められる
         GameData e = fresh(); Gang.Org oe = make(e, "a", "無一文"); fund(e, oe, 100_000_000L); e.gang.hire("a", 0, T);
-        oe.treasury = 500_000L; Gang.Npc ne = oe.npcs.get(0); e.gang.bettor = d.gang.bettor; log.clear(); e.gang.assign("a", ne.id, Gang.Task.WATCH, T); e.gang.tick(T + 1000); check(log.isEmpty() && oe.treasury == 500_000L, "資金が足りなければ賭けない");
-        TradeSettings.set("gang.bet.on", 0); oe.treasury = 50_000_000L; e.gang.tick(T + 2000); check(log.isEmpty(), "賭けを止められる"); TradeSettings.set("gang.bet.on", 1);
+        oe.treasury = 500_000L; Gang.Npc ne = oe.npcs.get(0); e.gang.bettor = d.gang.bettor; e.gang.venueOk = d.gang.venueOk; log.clear(); open.clear(); open.add(race("r9", odds8, T + 400_000L, "v1"));
+        e.gang.assign("a", ne.id, Gang.Task.WATCH, T); e.gang.tick(T + 1000); e.gang.tick(T + 70_000L); check(log.isEmpty() && oe.treasury == 500_000L && ne.arg.isEmpty(), "資金が足りなければ賭けない");
+        TradeSettings.set("gang.bet.on", 0); oe.treasury = 50_000_000L; e.gang.tick(T + 71_000L); e.gang.tick(T + 140_000L); check(log.isEmpty(), "賭けを止められる"); TradeSettings.set("gang.bet.on", 1);
         // 失敗した購入は資金を戻す
         GameData f = fresh(); Gang.Org of = make(f, "a", "戻す"); fund(f, of, 100_000_000L); f.gang.hire("a", 0, T); of.treasury = 10_000_000L;
-        f.gang.bettor = new Gang.Bettor() { public List<Scheduler.OpenRace> open(long t) { return Arrays.asList(race("r", odds, t + 60_000L)); } public String buy(String i, String id, String nm, int p, long a, long t) { return "売り切れ"; } };
-        f.gang.assign("a", of.npcs.get(0).id, Gang.Task.WATCH, T); of.wageDay = Ops.dayKey(T); f.gang.tick(T + 1000); check(of.treasury == 10_000_000L - Gang.wageOf(of.npcs.get(0)) && eco.balance("gang:" + of.id + ":" + of.npcs.get(0).id) == 0, "購入に失敗したら元手は資金に戻る");
+        f.gang.bettor = new Gang.Bettor() { public List<Scheduler.OpenRace> open(long t) { return Arrays.asList(race("r", odds, T + 300_000L, "v1")); } public String buy(String i, String id, String nm, Enums.BetType ty, int[] p, long a, long t) { return "売り切れ"; } };
+        f.gang.assign("a", of.npcs.get(0).id, Gang.Task.WATCH, T); of.wageDay = Ops.dayKey(T); f.gang.tick(T + 1000); f.gang.tick(T + 70_000L);
+        check(of.treasury == 10_000_000L - Gang.wageOf(of.npcs.get(0)) && eco.balance("gang:" + of.id + ":" + of.npcs.get(0).id) == 0 && of.npcs.get(0).arg.isEmpty(), "購入に失敗したら元手は資金に戻る");
         check(Betting.unit() > 0, "馬券の単位");
+        // 観戦をやめると、向かっていた先もクリアされる
+        GameData g2 = fresh(); Gang.Org o2 = make(g2, "a", "やめる"); fund(g2, o2, 100_000_000L); g2.gang.hire("a", 0, T); g2.gang.bettor = d.gang.bettor; g2.gang.venueOk = d.gang.venueOk;
+        open.clear(); open.add(race("w", odds8, T + 400_000L, "v1")); Gang.Npc w = o2.npcs.get(0); g2.gang.assign("a", w.id, Gang.Task.WATCH, T); g2.gang.tick(T + 1000);
+        check(!w.arg.isEmpty(), "向かった"); g2.gang.assign("a", w.id, Gang.Task.IDLE, T + 2000); check(w.arg.isEmpty() && w.target.isEmpty() && w.arriveMs == 0, "観戦をやめると移動もやめる");
     }
 
-    static Scheduler.OpenRace race(String id, double[] odds, long close) {
+    static Scheduler.OpenRace race(String id, double[] odds, long close, String venue) {
         try {
             java.lang.reflect.Constructor<Scheduler.OpenRace> c = Scheduler.OpenRace.class.getDeclaredConstructor(String.class, String.class, double[].class, long.class);
-            c.setAccessible(true); return c.newInstance(id, "テスト" + id, odds, close);
+            c.setAccessible(true); Scheduler.OpenRace r = c.newInstance(id, "テスト" + id, odds, close); r.venueId = venue; r.venueName = "場" + venue; return r;
         } catch (Exception e) { throw new RuntimeException(e); }
     }
 

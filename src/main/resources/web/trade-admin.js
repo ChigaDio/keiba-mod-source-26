@@ -189,6 +189,7 @@ async function renderTradeMon() {
 }
 
 // ---------------------------------------------------------------- 取引の設定
+let tsGroup = null, tsQuery = '';
 async function renderTradeSet() {
   const d = await api('GET', 'trade-settings');
   const groups = {}; for (const it of d.items) (groups[it.group] = groups[it.group] || []).push(it);
@@ -200,9 +201,26 @@ async function renderTradeSet() {
       const values = {}; for (const [k, i] of Object.entries(inputs)) if (i.value !== '' && +i.value !== +i.dataset.cur) values[k] = +i.value;
       const r = await call(() => api('PUT', 'trade-settings', { values }), null); if (r) { toast(`${r.changed}件を保存しました`); go('tradeset'); } } }, '変更を保存'),
       h('button', { class: 'danger', onclick: async () => { if (confirm('すべて初期値に戻しますか?') && await call(() => api('POST', 'trade-settings/reset', {}), '初期値に戻しました')) go('tradeset'); } }, '初期値に戻す'))));
-  for (const [g, items] of Object.entries(groups)) {
-    wrap.append(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, g),
-      h('div', { class: 'row' }, ...items.map(it => { const i = tnum(it.value, it.min, it.max, Number.isInteger(it.def) && Number.isInteger(it.min) ? 1 : 0.01); i.dataset.cur = it.value; inputs[it.key] = i; return tfield(it.label, i, `${it.note ? it.note + ' ・ ' : ''}初期値 ${it.def}(${it.min}〜${it.max})`); }))));
+  // 管理タブレットの「数値の設定」と同じ並びで、グループごとのタブ(+ぜんぶを横断する検索)
+  const names = Object.keys(groups);
+  if (!tsGroup || !groups[tsGroup]) tsGroup = names.includes('銀行') ? '銀行' : names[0];
+  const q = tsQuery.trim().toLowerCase();
+  const search = h('input', { placeholder: '数値を検索(名前・説明・キー。例: 還元率 / 制限時間 / bank.rank)', value: tsQuery, style: 'width:420px', onkeydown: e => { if (e.key === 'Enter') { tsQuery = e.target.value; go('tradeset'); } } });
+  wrap.append(h('div', { class: 'card' }, h('div', { class: 'bar', style: 'margin:0 0 8px' }, search, h('button', { onclick: () => { tsQuery = search.value; go('tradeset'); } }, '検索'), q ? h('button', { class: 'ghost', onclick: () => { tsQuery = ''; go('tradeset'); } }, '検索をやめる') : null),
+    h('div', { class: 'bar', style: 'margin:0;flex-wrap:wrap' },
+      ...names.map(g => h('button', { class: !q && g === tsGroup ? '' : 'ghost', title: groups[g].length + '件', onclick: () => { tsGroup = g; tsQuery = ''; go('tradeset'); } }, `${g}(${groups[g].length})`)),
+      h('button', { class: 'ghost', title: 'スロット台ごとの設定は「カジノ」のタブにあります', onclick: () => go('casino') }, 'スロット台(通常・VIP) →カジノ'))));
+  const field = it => { const i = tnum(it.value, it.min, it.max, Number.isInteger(it.def) && Number.isInteger(it.min) ? 1 : 0.01); i.dataset.cur = it.value; inputs[it.key] = i; return tfield(it.label, i, `${it.note ? it.note + ' ・ ' : ''}初期値 ${it.def}(${it.min}〜${it.max}) ・ ${it.key}`); };
+  if (q) {
+    let n = 0;
+    for (const [g, items] of Object.entries(groups)) {
+      const hit = items.filter(it => (it.label + ' ' + (it.note || '') + ' ' + it.key + ' ' + g).toLowerCase().includes(q));
+      if (!hit.length) continue; n += hit.length;
+      wrap.append(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, g + `(${hit.length}件)`), h('div', { class: 'row' }, ...hit.map(field))));
+    }
+    if (!n) wrap.append(h('div', { class: 'card' }, h('p', { class: 'hint' }, '見つかりませんでした。')));
+  } else {
+    wrap.append(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, tsGroup), h('div', { class: 'row' }, ...groups[tsGroup].map(field))));
   }
   return wrap;
 }
