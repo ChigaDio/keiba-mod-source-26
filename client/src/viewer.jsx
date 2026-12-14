@@ -451,16 +451,54 @@ export function Horse({ id }) {
   return (
     <div className="stack">
       <header className="race-head"><h1>{h.name}</h1>
-        <div className="rr-meta">{h.sexLabel || ''}　{h.age ? h.age + '歳' : ''}　{h.coat}　{h.owner ? '馬主 ' + h.owner : ''}　{h.retired ? '引退' : ''}</div>
+        <div className="rr-meta">{h.sexLabel || ''}　{h.age ? h.age + '歳' : ''}　{h.coat}　{h.owner ? <>馬主 {h.ownerKey ? <Link to={'/owner/' + encodeURIComponent(h.ownerKey)}>{h.owner}</Link> : h.owner}</> : ''}　{h.retired ? '引退' : ''}</div>
         {h.record && <p className="rr-head">{h.record.runs}戦{h.record.wins}勝(G1 {h.record.g1Wins}勝)　獲得賞金 {fmtG(h.record.earnings)}</p>}
         <div className="row"><button className="btn" disabled={busy || !me} onClick={cheer}>📣 応援する ({h.cheers})</button>{!me && <span className="note">応援はログインが必要です</span>}{h.club && <Link to={'/club/' + h.club.offer} className="tag event">一口馬主 {h.club.sold}/{h.club.total}口</Link>}</div></header>
       <div className="two">
         <section><h2 className="sec">牧場の人のコメント</h2>{h.comments && h.comments.length ? <ul className="comments">{h.comments.map((c, i) => <li key={i}>{c}</li>)}</ul> : <Empty>コメントはありません</Empty>}
           {h.ownStats && <p className="own-stats">あなたの馬の能力: {['speed:スピード', 'stamina:スタミナ', 'power:パワー', 'wit:賢さ', 'flex:柔軟'].map(s => { const [k, l] = s.split(':'); return `${l} ${h.ownStats[k]}`; }).join(' / ')}</p>}
-          {h.pedigree && <><h2 className="sec">血統</h2><p className="note">{h.lineage}　父 {h.sire?.name || '?'}　母 {h.dam?.name || '?'}</p></>}</section>
+          {h.pedigree && <><h2 className="sec">血統</h2><p className="note">{h.lineage}　父 {h.sireId ? <Link to={'/horse/' + h.sireId}>{h.sireName || h.sire?.name || '?'}</Link> : (h.sire?.name || '?')}　母 {h.damId ? <Link to={'/horse/' + h.damId}>{h.damName || h.dam?.name || '?'}</Link> : (h.dam?.name || '?')}</p></>}
+          {h.children && h.children.length > 0 && <><h2 className="sec">子ども({h.childCount}頭)</h2><ul className="holders">{h.children.map(k => <li key={k.id}><Link to={'/horse/' + k.id}>{k.name}</Link><small> {k.sex} 馬主 {k.owner || '-'}</small><b>{k.runs}戦{k.wins}勝</b></li>)}</ul></>}</section>
         <section><h2 className="sec">これまでのレース</h2>
           {h.results && h.results.length ? <table className="tbl"><thead><tr><th>日付</th><th>レース</th><th>着</th><th>タイム</th><th>人気</th></tr></thead>
             <tbody>{h.results.map((r, i) => <tr key={i}><td>{fmtDate(r.ms)}</td><td>{r.instance ? <Link to={'/result/' + r.instance}>{r.race}</Link> : r.race}<small> {r.gradeLabel} {r.surface}{r.distance}</small></td><td className={rankClass(r.rank)}>{r.rank}/{r.field}</td><td className="mono">{fmtTime(r.time)}</td><td>{r.pop || '-'}</td></tr>)}</tbody></table> : <Empty>まだ走っていません</Empty>}</section>
+      </div>
+    </div>
+  );
+}
+
+// ================================================================= ユーザー・馬主・馬の検索
+export function Search({ base }) {
+  const [q, setQ] = useState('');
+  const [k, setK] = useState('');
+  const { data, err } = usePoll(() => v.get('lookup?q=' + encodeURIComponent(k)), 0, [k]);
+  return (
+    <div className="stack"><h2 className="sec">ユーザー・馬を探す</h2>
+      <p className="note">ユーザー、CPU馬主、馬の名前の一部で探せます。馬の能力は見られません(牧場の人のコメントだけです)。</p>
+      <form className="row" onSubmit={e => { e.preventDefault(); setK(q.trim()); }}><input value={q} onChange={e => setQ(e.target.value)} placeholder="名前の一部" aria-label="探す名前" /><button className="btn">探す</button></form>
+      <Err e={err} />{!data && <Empty>読み込み中…</Empty>}
+      {data && <div className="two">
+        <section><h2 className="sec">馬主({data.owners.length})</h2>{data.owners.length === 0 ? <Empty>見つかりません</Empty> : <ul className="holders">{data.owners.map(o => <li key={o.key}><span><Link to={'/owner/' + encodeURIComponent(o.key)}>{o.name}</Link> {o.kind === 'cpu' && <span className="tag">CPU</span>}</span><b>{o.horses}頭 {o.wins}勝</b></li>)}</ul>}</section>
+        <section><h2 className="sec">馬({data.horses.length})</h2>{data.horses.length === 0 ? <Empty>見つかりません</Empty> : <ul className="holders">{data.horses.map(h => <li key={h.id}><span><Link to={'/horse/' + h.id}>{h.name}</Link><small> {h.sex} 馬主 {h.owner || '-'}</small></span><b>{h.runs}戦{h.wins}勝{h.g1Wins ? `(G1 ${h.g1Wins})` : ''}</b></li>)}</ul>}</section>
+      </div>}
+    </div>
+  );
+}
+
+export function Owner({ id }) {
+  const { data: o, err } = usePoll(() => v.get('lookup/owner/' + encodeURIComponent(id)), 0, [id]);
+  if (err) return <Err e={err} />;
+  if (!o) return <Empty>読み込み中…</Empty>;
+  return (
+    <div className="stack">
+      <header className="race-head"><h1>{o.name}</h1><div className="rr-meta">{o.kind === 'cpu' ? 'CPU馬主' : 'ユーザー'}　持ち馬 {o.horseCount}頭</div>
+        <p className="rr-head">通算 {o.runs}戦{o.wins}勝(G1 {o.g1Wins}勝)　獲得賞金 {fmtG(o.earnings)}</p><p className="note">{o.note}</p></header>
+      <div className="two">
+        <section><h2 className="sec">クラスごとの勝利</h2>{o.byClass.length ? <ul className="holders">{o.byClass.map(c => <li key={c.grade}><span>{c.grade}</span><b>{c.wins}勝</b></li>)}</ul> : <Empty>まだ勝っていません</Empty>}
+          <h2 className="sec">直近の勝ち</h2>{o.recentWins.length ? <ul className="holders">{o.recentWins.map((r, i) => <li key={i}><span>{fmtDate(r.ms)} {r.race}<small> {r.gradeLabel}</small></span><Link to={'/horse/' + r.horseId}>{r.horse}</Link></li>)}</ul> : <Empty>なし</Empty>}
+          <h2 className="sec">売り出し中の馬</h2>{o.forSale.length ? <ul className="holders">{o.forSale.map((s, i) => <li key={i}><span><Link to={'/horse/' + s.horseId}>{s.horse}</Link><small> {s.kind} {s.note}</small></span><b>{fmtG(s.price)}</b></li>)}</ul> : <Empty>なし</Empty>}</section>
+        <section><h2 className="sec">持ち馬</h2><ul className="holders">{o.horses.map(h => <li key={h.id}><span><Link to={'/horse/' + h.id}>{h.name}</Link><small> {h.sex} {h.role}</small></span><b>{h.runs}戦{h.wins}勝</b></li>)}</ul>
+          <h2 className="sec">出たレースと着順</h2>{o.entries.length ? <table className="tbl"><thead><tr><th>日付</th><th>レース</th><th>馬</th><th>着</th><th>タイム</th></tr></thead><tbody>{o.entries.map((r, i) => <tr key={i}><td>{fmtDate(r.ms)}</td><td>{r.race}<small> {r.gradeLabel}</small></td><td><Link to={'/horse/' + r.horseId}>{r.horse}</Link></td><td className={rankClass(r.rank)}>{r.rank}/{r.field}</td><td className="mono">{fmtTime(r.time)}</td></tr>)}</tbody></table> : <Empty>まだ出走していません</Empty>}</section>
       </div>
     </div>
   );

@@ -48,6 +48,7 @@ public final class SpectatorService {
         Vec3 padSpot; // パドックの周りの立ち位置(一度決めたら動かさない)
         boolean errLogged;
         long trackCheckAt;
+        double lastD = -1; long progAt; Phase wp; // 歩いているのに近づけない(木・階段・柵)のを見張る
     }
 
     private static final class Crowd {
@@ -164,9 +165,14 @@ public final class SpectatorService {
             live.add(inst.id);
             Crowd c = crowds.get(inst.id);
             if (c == null) {
-                if (!open || !playerNear(pr.venue))
+                if (!playerNear(pr.venue))
                     continue;
-                c = spawnCrowd(pr, inst.id, count, now);
+                if (open) {
+                    c = spawnCrowd(pr, inst.id, count, now);
+                } else {
+                    // 発売が終わってから近づいた場合は、ふつうの観客は出さないが、賭けた手下だけは観客席に出す
+                    c = gangOnlyCrowd(pr, inst.id, now);
+                }
                 if (c == null)
                     continue;
                 crowds.put(inst.id, c);
@@ -226,6 +232,34 @@ public final class SpectatorService {
                 c.specs.add(gangSpec(pr, w, now + c.specs.size() * 450L));
         } catch (RuntimeException e) { /* 手下の観戦は演出なので、失敗してもレースの観客は出す */ }
         return c;
+    }
+
+    private Crowd gangOnlyCrowd(RaceFactory.Prepared pr, String instId, long now) {
+        List<com.keiba.core.Gang.Watch> ws;
+        try { ws = ks.data().gang.watchers(instId, now); } catch (RuntimeException e) { return null; }
+        if (ws.isEmpty() || !ks.levelOf(pr.venue).isLoaded(BlockPos.containing(VenueGeometry.spot(pr.venue, "ticket"))))
+            return null;
+        Crowd c = new Crowd(now);
+        for (com.keiba.core.Gang.Watch w : ws)
+            c.specs.add(gangSpec(pr, w, now + c.specs.size() * 450L));
+        return c;
+    }
+
+    /** 立てる場所か: 足元が固くて、体の分が空気で、木(葉・丸太)の上やコース面ではない。 */
+    private static boolean standable(ServerLevel lv, BlockPos feet) {
+        BlockState below = lv.getBlockState(feet.below());
+        return lv.getBlockState(feet).isAir() && lv.getBlockState(feet.above()).isAir() && !below.isAir()
+                && !isTrackBlock(below)
+                && !below.is(net.minecraft.tags.BlockTags.LEAVES) && !below.is(net.minecraft.tags.BlockTags.LOGS);
+    }
+
+    private boolean stalled(Spec s, KeibaNpcEntity n, long now) {
+        if (s.target == null)
+            return false;
+        if (s.wp != s.phase) { s.wp = s.phase; s.lastD = -1; }
+        double d = n.distanceToSqr(s.target);
+        if (s.lastD < 0 || d < s.lastD - 0.8) { s.lastD = d; s.progAt = now; return false; }
+        return now - s.progAt > 3500L;
     }
 
     private Spec gangSpec(RaceFactory.Prepared pr, com.keiba.core.Gang.Watch w, long spawnAt) {
@@ -318,8 +352,11 @@ public final class SpectatorService {
                     s.npc = spawnNpc(lv, ticket.add(rnd.nextDouble() * 2 - 1, 0, rnd.nextDouble() * 2 - 1), s.gang);
                     if (s.npc == null) {
                         s.phase = Phase.LEAVE;
+                        org.slf4j.LoggerFactory.getLogger("keiba").warn("[keiba] 観客NPCを出せませんでした(手下={})", s.gang == null ? "-" : s.gang.npcName);
                         continue;
                     }
+                    if (s.gang != null)
+                        org.slf4j.LoggerFactory.getLogger("keiba").info("[keiba] 手下が観戦に現れました: {} / {} ({})", s.gang.orgName, s.gang.npcName, s.gang.label);
                     s.phaseAt = now;
                     s.target = ticket.add(rnd.nextDouble() * 4 - 2, 0, rnd.nextDouble() * 4 - 2);
                     continue;
@@ -394,6 +431,10 @@ public final class SpectatorService {
                         break;
                     case TO_PADDOCK:
                         n.walkTo(s.target, 0.6);
+                        if (n.distanceToSqr(s.target) >= 4.0 && stalled(s, n, now)) {
+                            n.getNavigation().stop();
+                            n.teleportTo(s.target.x, s.target.y, s.target.z);
+                        }
                         if (n.distanceToSqr(s.target) < 4.0) {
                             s.phase = Phase.AT_PADDOCK;
                             s.phaseAt = now;
@@ -422,6 +463,15 @@ public final class SpectatorService {
                         break;
                     case TO_VIEW:
                         n.walkTo(s.target, 0.6);
+                        if (n.distanceToSqr(s.target) >= 2.5 && stalled(s, n, now)) {
+                            // 木の上・階段・柵で道が通らない: すぐ席へ移す(席までの道を探し続けて止まらない)
+                            n.getNavigation().stop();
+                            n.teleportTo(s.target.x, s.target.y, s.target.z);
+                            s.phase = Phase.WATCH;
+                            s.phaseAt = now;
+                            s.nextCheer = now + 2000 + rnd.nextInt(6000);
+                            break;
+                        }
                         if (n.distanceToSqr(s.target) < 2.5) {
                             s.phase = Phase.WATCH;
                             s.phaseAt = now;
@@ -523,9 +573,7 @@ public final class SpectatorService {
                 continue;
             for (int y = (int) Math.floor(pad.y) + 2; y >= (int) Math.floor(pad.y) - 3; y--) {
                 BlockPos feet = new BlockPos(bx, y, bz);
-                BlockState below = lv.getBlockState(feet.below());
-                if (lv.getBlockState(feet).isAir() && lv.getBlockState(feet.above()).isAir() && !below.isAir()
-                        && !isTrackBlock(below)) {
+                if (standable(lv, feet)) {
                     c.usedPad.add(key);
                     s.padSpot = new Vec3(bx + 0.5, y, bz + 0.5);
                     return s.padSpot;
@@ -574,9 +622,7 @@ public final class SpectatorService {
                 int top = (int) Math.floor(stand.y) + 3;
                 for (int y = top; y >= top - tall - 6; y--) {
                     BlockPos feet = new BlockPos(bx, y, bz);
-                    BlockState below = lv.getBlockState(feet.below());
-                    if (lv.getBlockState(feet).isAir() && lv.getBlockState(feet.above()).isAir() && !below.isAir()
-                            && !isTrackBlock(below)) {
+                    if (standable(lv, feet)) {
                         c.usedSeats.add(key);
                         s.seat = new Vec3(bx + 0.5, y, bz + 0.5);
                         return s.seat;
@@ -607,7 +653,8 @@ public final class SpectatorService {
                 BlockPos p = BlockPos.containing(g.x + dx, g.y + dy, g.z + dz);
                 BlockState below = lv.getBlockState(p.below());
                 if (lv.getBlockState(p).isAir() && lv.getBlockState(p.above()).isAir() && !below.isAir() && !below.is(net.minecraft.world.level.block.Blocks.LAVA)
-                        && !below.is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK) && !isTrackBlock(below) && below.isSolid())
+                        && !below.is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK) && !isTrackBlock(below) && below.isSolid()
+                        && !below.is(net.minecraft.tags.BlockTags.LEAVES) && !below.is(net.minecraft.tags.BlockTags.LOGS))
                     return new Vec3(p.getX() + 0.5, p.getY(), p.getZ() + 0.5);
             }
         }

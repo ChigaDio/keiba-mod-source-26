@@ -133,6 +133,16 @@ public final class Scheduler {
                 if (i == null || i.state == State.DONE) return 0;
                 return bettingOpen(i, now) ? 1 : 2;
             }
+            public long[] result(String instId, String id) {
+                synchronized (Scheduler.this) {
+                    RaceInstance i = instances.get(instId);
+                    List<Betting.Ticket> ts = tickets.getOrDefault(instId, List.of());
+                    long st = 0, pay = 0; int n = 0;
+                    for (Betting.Ticket t : ts) if (id.equals(t.playerId)) { n++; st += t.amount; if (t.settled) pay += t.payout; }
+                    if (i != null && !i.settled) return null;
+                    return new long[]{st, pay, n > 0 ? 1 : 0};   // 3つめ: 馬券が見つかったか(0=記録なし)
+                }
+            }
         }; }
 
     // ------------------------------------------------------------------ 読み込み

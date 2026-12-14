@@ -214,6 +214,7 @@ public final class RaceInfo {
 
     /** 1頭の詳細(過去成績・血統・コメント)。能力値は自分の馬だけ。 */
     public Map<String, Object> horse(String uuid, String horseId, long now) {
+        if (data.dummies.containsKey(horseId)) throw new WebAdmin.HttpError(404, "馬が見つかりません");
         Horse h = data.raw(horseId) == null ? null : data.horse(horseId);
         if (h == null) return outsider(horseId);
         int level = Appraisal.levelOf(data, uuid);
@@ -226,6 +227,7 @@ public final class RaceInfo {
         if (core.containsKey("club")) m.put("club", core.get("club"));
         m.put("results", data.records.horseResults(h.id, 40));
         m.put("owner", h.ownerName); m.put("retired", h.retired); m.put("name", h.name);
+        Lookup.addFamily(data, h, now, m);
         return m;
     }
 

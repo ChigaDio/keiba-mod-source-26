@@ -34,7 +34,27 @@ async function renderRaceCtl() {
 }
 
 // ---------------------------------------------------------------- レース結果(受付終了直後のレース+過去のレース。検索つき)
-let rrFilter = { from: '', to: '', name: '', grade: '', venue: '', horse: '', auto: '' }, rrOpen = null;
+let rrFilter = { from: '', to: '', name: '', grade: '', venue: '', horse: '', auto: '' }, rrOpen = null, rrBetsOpen = null;
+// レースごとの「ユーザーごとの賭け」(受付が終わってから見られる)。賭けた券種・金額・払い戻し・収支。
+async function rrBetsCard(instId) {
+  const d = await api('GET', 'race-results/bets/' + encodeURIComponent(instId)).catch(e => { toast(e.message, true); return null; });
+  if (!d) return h('div', {});
+  if (d.hidden) return h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'ユーザーごとの賭け'), h('p', { class: 'hint' }, d.message || '馬券の受付が終わると見られます'));
+  const sg = v => (v > 0 ? '+' : '') + n0(v) + 'G';
+  const col = v => 'color:' + (v > 0 ? '#3fcf8e' : v < 0 ? '#e5484d' : 'inherit');
+  const t = d.totals || {};
+  const typeTable = rows => h('table', {}, h('tr', {}, ['券種', '枚数', '賭け金', '当たり', '外れ', '結果待ち', '払い戻し', '収支'].map(x => h('th', {}, x))),
+    ...rows.map(b => h('tr', {}, h('td', {}, b.type), h('td', {}, n0(b.count)), h('td', {}, n0(b.amount) + 'G'), h('td', {}, b.hitCount ? `${n0(b.hitCount)}枚 ${n0(b.hitAmount)}G` : '-'),
+      h('td', {}, b.missCount ? `${n0(b.missCount)}枚 ${n0(b.missAmount)}G` : '-'), h('td', {}, b.pendingCount ? `${n0(b.pendingCount)}枚 ${n0(b.pendingAmount)}G` : '-'), h('td', {}, n0(b.payout) + 'G'), h('td', { style: col(b.net) }, sg(b.net)))));
+  return h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, `ユーザーごとの賭け(${(d.users || []).length}人)`),
+    h('p', { class: 'hint' }, `${d.race || ''} ${d.settled ? '(結果が出ています)' : '(結果待ち)'} / 全体 ${n0(t.count)}枚 賭け ${n0(t.amount)}G / 払い戻し ${n0(t.payout)}G / 収支 ${sg(t.net || 0)}。組員(NPC)の賭けは「組員」と出ます。`),
+    (d.users || []).length ? h('div', {}, ...(d.users || []).map(u => h('details', { style: 'margin:6px 0' },
+      h('summary', {}, h('b', {}, u.name), u.gang ? ' [組員]' : '', `  ${n0(u.totals.count)}枚 賭け ${n0(u.totals.amount)}G → 払い戻し ${n0(u.totals.payout)}G `, h('span', { style: col(u.totals.net) }, '収支 ' + sg(u.totals.net))),
+      typeTable(u.byType || []),
+      h('table', {}, h('tr', {}, ['馬券', '賭け金', '結果'].map(x => h('th', {}, x))),
+        ...(u.tickets || []).map(k => h('tr', {}, h('td', {}, k.label), h('td', {}, n0(k.amount) + 'G'), h('td', {}, !k.settled ? '結果待ち' : k.payout > 0 ? `的中 ${n0(k.payout)}G` : '外れ'))))))) : h('p', { class: 'hint' }, 'このレースの馬券はありません。'),
+    (d.byType || []).length ? h('div', {}, h('b', {}, '全体の券種ごと'), typeTable(d.byType)) : null);
+}
 async function renderRaceResults() {
   const base = await api('GET', 'race-results');
   const f = rrFilter;
@@ -43,13 +63,16 @@ async function renderRaceResults() {
   const wrap = h('div', {});
   const orderTable = rows => h('table', {}, h('tr', {}, ['着', '馬番', '馬名', '馬主', '脚質', '騎手'].map(x => h('th', {}, x))),
     ...rows.map(o => h('tr', {}, h('td', {}, o.rank), h('td', {}, o.number), h('td', {}, h('b', {}, o.name)), h('td', {}, o.owner), h('td', {}, o.style || ''), h('td', {}, o.jockey || ''))));
+  const rrBetsBox = rrBetsOpen ? await rrBetsCard(rrBetsOpen) : null;
   // 1) 受付を締め切ったばかりのレース(着順は準備の時点で決まっている)
   wrap.append(h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, '受付を締め切ったレースの結果'),
     h('p', { class: 'hint' }, '出走登録を締め切ったあとのレースです。着順は準備のときにもう決まっているので、まだ走っていなくても確認できます(管理者だけが見られる情報です)。'),
     base.closed.length ? h('div', {}, ...base.closed.map(r => h('div', { class: 'card', style: 'margin:8px 0' },
       h('b', {}, `${r.race}`), `  (${r.gradeLabel || '-'}) ${r.venue || '(競馬場なし)'} ・ ${r.stateLabel} ・ ${r.field}頭 ・ ${r.instance}`,
       r.preparing ? h('p', { class: 'hint' }, '出走表を準備中です。少し待ってから開き直してください。') : orderTable(r.order.slice(0, 8)),
-      !r.preparing && r.order.length > 8 ? h('p', { class: 'hint' }, `…ほか${r.order.length - 8}頭`) : null))) : h('p', { class: 'hint' }, 'いま、受付を締め切ったあとで終わっていないレースはありません。')));
+      !r.preparing && r.order.length > 8 ? h('p', { class: 'hint' }, `…ほか${r.order.length - 8}頭`) : null,
+      h('button', { class: 'ghost', onclick: () => { rrBetsOpen = rrBetsOpen === r.instance ? null : r.instance; go('raceresults'); } }, rrBetsOpen === r.instance ? '賭けを閉じる' : 'ユーザーごとの賭けを見る'),
+      rrBetsOpen === r.instance ? rrBetsBox : null))) : h('p', { class: 'hint' }, 'いま、受付を締め切ったあとで終わっていないレースはありません。')));
   // 2) 過去のレース(検索)
   const inp = (key, ph, w, type) => h('input', { type: type || 'text', placeholder: ph, value: f[key], style: `width:${w}px`, onchange: e => { f[key] = e.target.value.trim(); } });
   const nameIn = h('input', { list: 'rr-names', placeholder: 'レース名(入力して絞り込み・候補から選択)', value: f.name, style: 'width:300px', onchange: e => { f.name = e.target.value.trim(); } });
@@ -70,6 +93,7 @@ async function renderRaceResults() {
     const r = await api('GET', 'race-results/detail/' + encodeURIComponent(rrOpen)).catch(e => { toast(e.message, true); return null; });
     if (r) {
       const b = r.betting || {};
+      const pastBets = await rrBetsCard(rrOpen);
       wrap.append(h('div', { class: 'card' }, h('div', { class: 'bar', style: 'margin:0 0 8px' }, h('h3', { style: 'margin:0;flex:1' }, `${r.name}(${r.gradeLabel}) ${r.surface === 'TURF' ? '芝' : 'ダート'}${r.distance}m`),
         h('button', { class: 'ghost', onclick: () => { rrOpen = null; go('raceresults'); } }, '閉じる')),
         h('p', { class: 'hint' }, `${r.venue || '(競馬場なし)'} / 天候 ${r.weather} / 馬場 ${r.ground} / ペース ${r.pace} / ${r.auto ? '結果だけの自動レース' : '通常レース'}`),
@@ -77,6 +101,7 @@ async function renderRaceResults() {
         h('table', {}, h('tr', {}, ['着', '馬番', '馬名', '馬主', '脚質', 'タイム', '賞金'].map(x => h('th', {}, x))),
           ...r.order.map(o => h('tr', {}, h('td', {}, o.rank), h('td', {}, o.number), h('td', {}, h('b', {}, o.name)), h('td', {}, o.owner), h('td', {}, o.style), h('td', {}, Number(o.time).toFixed(1) + '秒'), h('td', {}, o.prize ? n0(o.prize) + 'G' : '')))),
         h('p', {}, `馬券 ${n0(b.tickets)}枚 / 購入 ${n0(b.bet)}G / 払戻 ${n0(b.payout)}G / 購入者 ${(b.bettors || []).length}人`),
+        pastBets,
         Object.keys(r.payouts || {}).length ? h('p', {}, h('b', {}, '払戻金(100Gあたり): '), Object.entries(r.payouts).map(([k, v]) => k + ': ' + Object.entries(v).map(([c, y]) => `${c}→${n0(y)}G`).join(', ')).join(' / ')) : null));
     }
   }

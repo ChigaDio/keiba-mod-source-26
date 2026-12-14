@@ -69,6 +69,7 @@ final class GangApi {
                 r = g.assign(uuid, Json.str(in, "npc", ""), t, now);
                 break;
             }
+            case "betchat": r = g.setBetChat(uuid, Json.b(in, "on", false), now); break;
             case "rank": r = g.setRank(uuid, Json.str(in, "npc", ""), Json.i(in, "rank", 1), now); break;
             case "train": r = g.train(uuid, Json.str(in, "npc", ""), Json.str(in, "what", ""), now); break;
             case "collect": r = g.collect(uuid, Json.str(in, "npc", ""), now); break;
@@ -101,6 +102,11 @@ final class GangApi {
             Map<String, Object> o = data.gang.adminView();
             o.put("settings", settings()); o.put("ok", r.ok); o.put("message", r.msg);
             return o;
+        }
+        if (seg.length >= 3 && seg[1].equals("org")) {
+            Map<String, Object> d = data.gang.adminOrg(seg[2], now);
+            if (d == null) throw new WebAdmin.HttpError(404, "その組織はありません");
+            return d;
         }
         Map<String, Object> o = data.gang.adminView();
         o.put("settings", settings());

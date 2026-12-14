@@ -115,9 +115,29 @@ public final class RaceResultsView {
                 vm.put("rrDetail", Json.map("name", Json.str(det, "name", ""), "gradeLabel", Json.str(det, "gradeLabel", ""), "venue", Json.str(det, "venue", ""),
                         "distance", Json.l(det, "distance", 0), "surface", Json.str(det, "surface", ""), "weather", Json.str(det, "weather", ""), "ground", Json.str(det, "ground", ""),
                         "auto", Json.b(det, "auto", false), "order", ord, "tickets", Json.l(b, "tickets", 0), "bet", Json.l(b, "bet", 0), "payout", Json.l(b, "payout", 0)));
+                vm.put("rrBets", compactBets(BetHistory.ofRace(data, sch, sel, now)));
             }
         }
         return vm;
+    }
+
+    /** タブレット用に、ユーザーごとの賭けを短くまとめる(多すぎると画面に入らないので上位だけ)。 */
+    static Map<String, Object> compactBets(Map<String, Object> full) {
+        if (Json.b(full, "hidden", false)) return Json.map("hidden", true, "message", Json.str(full, "message", ""));
+        List<Object> rows = new ArrayList<>();
+        for (Object o : Json.list(full, "users")) {
+            if (rows.size() >= 12) break;
+            Map<String, Object> u = Json.obj0(o), t = Json.obj0(u.get("totals"));
+            StringBuilder ty = new StringBuilder();
+            for (Object bo : Json.list(u, "byType")) {
+                Map<String, Object> b = Json.obj0(bo);
+                if (ty.length() > 0) ty.append(" ");
+                ty.append(Json.str(b, "type", "")).append(Money.fmt(Json.l(b, "amount", 0)));
+            }
+            rows.add(Json.map("name", Json.str(u, "name", ""), "gang", Json.b(u, "gang", false), "count", Json.l(t, "count", 0), "amount", Json.l(t, "amount", 0),
+                    "payout", Json.l(t, "payout", 0), "net", Json.l(t, "net", 0), "types", ty.toString()));
+        }
+        return Json.map("hidden", false, "users", rows, "userCount", (long) Json.list(full, "users").size(), "totals", full.get("totals"));
     }
 
     private static String at(String[] p, int i) { return i < p.length ? p[i].trim() : ""; }

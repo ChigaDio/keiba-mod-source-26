@@ -32,7 +32,7 @@ const ICON = {
 };
 const NAV_BLACK = ['black', '闇市', 'mask'];
 // 3つめ=アイコン名(web/icons.css の名前)
-const NAV = [['home', 'ホーム', 'home'], ['stable', '厩舎', 'horse'], ['races', '出走', 'flag'], ['custom', 'カスタムレース', 'swap'], ['bet', '馬券', 'ticket'], ['breeding', '種付け', 'dna'], ['sales', 'セール', 'gavel'], ['market', '売買', 'market'], ['farms', '生産', 'tower'], ['syndicate', 'シンジケート', 'people'], ['quests', 'クエスト', 'scroll'], ['badges', 'バッジ', 'medal'], ['letters', 'ファンレター', 'mail'], ['invoices', '請求書', 'receipt'], ['farm', '牧場', 'farm'], ['exchange', '換金所', 'coin'], ['bank', '銀行', 'building'], ['gang', '組織', 'people'], ['stocks', '株', 'chart'], ['tipsters', '勝負師', 'crystal'], ['jobs', 'ジョブ', 'briefcase'], ['company', '上場', 'building'], ['shop', 'ショップ', 'bag'], ['livery', '勝負服', 'j_jockey'], ['results', '結果', 'trophy'], ['settings', '設定', 'gear'], ['paper', 'ターフスポーツ', 'newspaper'], ['docs', 'マイページドキュメント', 'book']];
+const NAV = [['home', 'ホーム', 'home'], ['stable', '厩舎', 'horse'], ['races', '出走', 'flag'], ['custom', 'カスタムレース', 'swap'], ['bet', '馬券', 'ticket'], ['betlog', '馬券履歴', 'ticket'], ['lookup', 'ユーザー・馬を探す', 'people'], ['breeding', '種付け', 'dna'], ['sales', 'セール', 'gavel'], ['market', '売買', 'market'], ['farms', '生産', 'tower'], ['syndicate', 'シンジケート', 'people'], ['quests', 'クエスト', 'scroll'], ['badges', 'バッジ', 'medal'], ['letters', 'ファンレター', 'mail'], ['invoices', '請求書', 'receipt'], ['farm', '牧場', 'farm'], ['exchange', '換金所', 'coin'], ['bank', '銀行', 'building'], ['gang', '組織', 'people'], ['stocks', '株', 'chart'], ['tipsters', '勝負師', 'crystal'], ['jobs', 'ジョブ', 'briefcase'], ['company', '上場', 'building'], ['shop', 'ショップ', 'bag'], ['livery', '勝負服', 'j_jockey'], ['results', '結果', 'trophy'], ['settings', '設定', 'gear'], ['paper', 'ターフスポーツ', 'newspaper'], ['docs', 'マイページドキュメント', 'book']];
 // スキルのアイコン: 属性(効果の種類)で絵と色、レア度で枠が変わる
 const TR_IC = { SPEED: 't_speed', STAMINA: 't_stamina', POWER: 't_power', WIT: 't_wit', FLEX: 't_flex', REST: 't_rest' };
 const GEAR_IC = { SHOE_TURF: 'g_turf', SHOE_DIRT: 'g_dirt', SHOE_WET: 'g_wet', BIT: 'g_bit', SADDLE: 'g_saddle', LIGHT_SHOE: 'g_shoe', HEAVY_SHOE: 'g_shoe', SNAFFLE: 'g_bit', RACING_SADDLE: 'g_saddle', BLINKERS: 'g_face', HOOD: 'g_face', SHADOW_ROLL: 'g_face', BANDAGE: 'g_leg', PROTECTOR: 'g_leg', COOLING_BOOTS: 'g_leg', BLANKET: 'g_body', GIRTH: 'g_body', NUMBER_CLOTH: 'g_body', CHARM_LUCK: 'g_charm', BELL: 'g_charm' };
@@ -136,8 +136,8 @@ document.addEventListener('click', e => {
 });
 const NAV_GROUPS = [
   ['', null, ['home']],
-  ['育成・出走', 'flag', ['stable', 'races', 'custom', 'bet', 'results', 'livery']],
-  ['繁殖・売買', 'gavel', ['breeding', 'sales', 'market', 'farms', 'syndicate']],
+  ['育成・出走', 'flag', ['stable', 'races', 'custom', 'bet', 'betlog', 'results', 'livery']],
+  ['繁殖・売買', 'gavel', ['breeding', 'sales', 'market', 'farms', 'syndicate', 'lookup']],
   ['牧場', 'farm', ['farm']],
   ['ジョブ', 'briefcase', ['jobs']],
   ['お金・まち', 'coin', ['exchange', 'bank', 'gang', 'stocks', 'company', 'shop', 'black', 'tipsters']],
@@ -600,6 +600,70 @@ async function vResults() {
   <div class="panel" style="margin-top:16px"><h3>お知らせ</h3>${noticeList(nt.items || [])}</div>`);
 }
 
+// ---------------------------------------------------------------- 馬券履歴(レースごとの買った総額・当たり/外れの券種別の金額)
+const blSgn = v => (v > 0 ? '+' : v < 0 ? '-' : '') + G(Math.abs(v)) + 'G';
+const blCls = v => v > 0 ? 'ok' : v < 0 ? 'bad' : '';
+function blTypeTable(rows) {
+  return `<div class="tbl-wrap"><table class="bl-t"><thead><tr><th>券種</th><th>枚数</th><th>賭け金</th><th>当たり</th><th>外れ</th><th>結果待ち</th><th>払い戻し</th><th>収支</th></tr></thead><tbody>${(rows || []).map(b => `<tr><td>${esc(b.type)}</td><td>${b.count}</td><td>${G(b.amount)}G</td>
+  <td>${b.hitCount ? `${b.hitCount}枚 ${G(b.hitAmount)}G` : '-'}</td><td>${b.missCount ? `${b.missCount}枚 ${G(b.missAmount)}G` : '-'}</td><td>${b.pendingCount ? `${b.pendingCount}枚 ${G(b.pendingAmount)}G` : '-'}</td><td>${G(b.payout)}G</td><td><span class="chip ${blCls(b.net)}">${blSgn(b.net)}</span></td></tr>`).join('')}</tbody></table></div>`;
+}
+async function vBetLog() {
+  const d = await api('betlog');
+  const t = d.totals || {};
+  const races = (d.races || []).map(r => {
+    const tt = r.totals || {};
+    return `<details class="panel bl-race"><summary><b>${esc(r.race)}</b> ${r.grade ? `<span class="chip">${esc(r.grade)}</span>` : ''} <span class="small muted">${esc(r.venue || '')} ・ ${r.settled ? '結果 ' + (r.finish || []).map((n, i) => (i + 1) + '着' + n + '番').join(' ') : '結果待ち'}</span>
+      <span class="small" style="display:block;margin-top:4px">${tt.count}枚 買った総額 <b>${G(tt.amount)}G</b> → 払い戻し <b>${G(tt.payout)}G</b> ・ 収支 <span class="chip ${blCls(tt.net)}">${blSgn(tt.net)}</span></span></summary>
+      <div style="margin-top:10px">${blTypeTable(r.byType)}
+      <div class="small muted" style="margin:8px 0 4px">買った馬券${(r.tickets || []).length < tt.count ? `(新しい${(r.tickets || []).length}枚まで)` : ''}</div>
+      <ul class="bl-tk">${(r.tickets || []).map(k => `<li><span>${esc(k.label)}</span><span>${G(k.amount)}G</span><span>${!k.settled ? '結果待ち' : k.payout > 0 ? `<b class="ok-t">的中 ${G(k.payout)}G</b>` : '外れ'}</span></li>`).join('')}</ul></div></details>`;
+  }).join('');
+  shell('betlog', '馬券履歴', `<p class="small muted" style="margin:0 0 10px">買った馬券を、レースごとに見られます。当たった券・外れた券を券種ごとに分けて、金額と収支を出しています(自動で記録されます)。</p>
+  <div class="panel"><h3>これまでの合計</h3><div class="row" style="gap:18px;flex-wrap:wrap"><span>${d.raceCount || 0}レース ${t.count || 0}枚</span><span>買った総額 <b>${G(t.amount)}G</b></span><span>払い戻し <b>${G(t.payout)}G</b></span><span>収支 <span class="chip ${blCls(t.net)}">${blSgn(t.net || 0)}</span></span></div>
+  ${(d.byType || []).length ? `<div style="margin-top:10px">${blTypeTable(d.byType)}</div>` : ''}</div>
+  <h3 style="margin:16px 0 8px">レースごと(新しい順)</h3>${races || '<div class="panel empty"><b>まだ馬券を買っていません</b></div>'}`);
+}
+
+// ---------------------------------------------------------------- ユーザー・CPU馬主・馬を探す(他人の馬は能力・スキルが見えない。コメントの精度は牧場レベルで上がる)
+let lkQ = '';
+const lkTime = t => { t = Number(t || 0); return t > 0 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}` : '-'; };
+const lkOwnerLink = (key, name) => key ? `<a href="#/owner/${encodeURIComponent(key)}">${esc(name)}</a>` : esc(name || '-');
+async function vLookup() {
+  const d = await api('lookup?q=' + encodeURIComponent(lkQ));
+  shell('lookup', 'ユーザー・馬を探す', `<p class="small muted" style="margin:0 0 10px">ユーザー・CPU馬主・馬の名前の一部で探せます(地下競馬のダミー馬は出ません)。他の人の馬は、能力やスキルは見えず、牧場の人のコメントだけです。牧場レベルが高いほど、コメントの当たりが良くなります。</p>
+  <div class="panel"><div class="row" style="gap:8px"><input id="lk-q" value="${esc(lkQ)}" placeholder="名前の一部" aria-label="探す名前" style="flex:1"><button class="btn pri" data-act="lkgo">探す</button></div></div>
+  <div class="grid g2" style="margin-top:12px"><div class="panel"><h3>馬主(${(d.owners || []).length})</h3>${(d.owners || []).length ? (d.owners || []).map(o => `<div class="row sb" style="padding:5px 0;border-top:1px dashed var(--line)"><span>${lkOwnerLink(o.key, o.name)} ${o.kind === 'cpu' ? '<span class="chip">CPU</span>' : ''}</span><span class="small">${o.horses}頭 ${o.wins}勝</span></div>`).join('') : '<div class="small muted">見つかりません</div>'}</div>
+  <div class="panel"><h3>馬(${(d.horses || []).length})</h3>${(d.horses || []).length ? (d.horses || []).map(h => `<div class="row sb" style="padding:5px 0;border-top:1px dashed var(--line)"><span><a href="#/lhorse/${encodeURIComponent(h.id)}">${esc(h.name)}</a> <span class="small muted">${esc(h.sex)} ・ ${lkOwnerLink(h.ownerKey, h.owner)}</span></span><span class="small">${h.runs}戦${h.wins}勝${h.g1Wins ? ` G1 ${h.g1Wins}` : ''}</span></div>`).join('') : '<div class="small muted">見つかりません</div>'}</div></div>`);
+  const inp = document.getElementById('lk-q');
+  if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') { lkQ = inp.value; render(); } });
+}
+async function vOwner(key) {
+  const o = await api('lookup/owner/' + encodeURIComponent(key));
+  const rows = (o.entries || []).map(r => `<tr><td>${dayTxt(r.ms)}</td><td>${esc(r.race)} <span class="small muted">${esc(r.gradeLabel)}</span></td><td><a href="#/lhorse/${encodeURIComponent(r.horseId)}">${esc(r.horse)}</a></td><td>${r.rank}/${r.field}着</td><td>${lkTime(r.time)}</td></tr>`).join('');
+  shell('lookup', o.name, `<p class="small"><a href="#/lookup">← 探すにもどる</a></p>
+  <div class="panel"><h3>${esc(o.name)} ${o.kind === 'cpu' ? '<span class="chip">CPU馬主</span>' : ''}</h3><div class="row" style="gap:18px;flex-wrap:wrap"><span>持ち馬 <b>${o.horseCount}頭</b></span><span>通算 <b>${o.runs}戦${o.wins}勝</b>(G1 ${o.g1Wins}勝)</span><span>獲得賞金 <b>${G(o.earnings)}G</b></span></div><div class="small muted" style="margin-top:6px">${esc(o.note)}</div></div>
+  <div class="grid g2" style="margin-top:12px"><div class="panel"><h3>クラスごとの勝利</h3>${(o.byClass || []).length ? o.byClass.map(c => `<div class="row sb small"><span>${esc(c.grade)}</span><b>${c.wins}勝</b></div>`).join('') : '<div class="small muted">まだ勝っていません</div>'}
+    <h3 style="margin-top:14px">直近の勝ち</h3>${(o.recentWins || []).length ? o.recentWins.map(r => `<div class="small" style="padding:3px 0">${dayTxt(r.ms)} ${esc(r.race)} <span class="muted">${esc(r.gradeLabel)}</span> <a href="#/lhorse/${encodeURIComponent(r.horseId)}">${esc(r.horse)}</a></div>`).join('') : '<div class="small muted">なし</div>'}
+    <h3 style="margin-top:14px">売り出し中の馬(売買・セール)</h3>${(o.forSale || []).length ? o.forSale.map(s => `<div class="row sb small" style="padding:3px 0"><span><a href="#/lhorse/${encodeURIComponent(s.horseId)}">${esc(s.horse)}</a> <span class="muted">${esc(s.kind)} ${esc(s.note)}</span></span><b>${G(s.price)}G</b></div>`).join('') : '<div class="small muted">なし</div>'}</div>
+  <div class="panel"><h3>持ち馬</h3>${(o.horses || []).length ? o.horses.map(h => `<div class="row sb small" style="padding:3px 0"><span><a href="#/lhorse/${encodeURIComponent(h.id)}">${esc(h.name)}</a> <span class="muted">${esc(h.sex)} ${esc(h.role)}</span></span><b>${h.runs}戦${h.wins}勝</b></div>`).join('') : '<div class="small muted">いません</div>'}</div></div>
+  <div class="panel" style="margin-top:12px"><h3>出たレースと着順(新しい順)</h3>${rows ? `<div class="tbl-wrap"><table class="bl-t"><thead><tr><th>日時</th><th>レース</th><th>馬</th><th>着順</th><th>タイム</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="small muted">まだ出走していません</div>'}</div>`);
+}
+async function vLHorse(id) {
+  const h = await api('horseinfo/' + encodeURIComponent(id));
+  const rec = h.record || {};
+  const rs = (h.results || []).map(r => `<tr><td>${dayTxt(r.ms)}</td><td>${esc(r.race)} <span class="small muted">${esc(r.gradeLabel)} ${esc(r.surface)}${r.distance}m</span></td><td>${r.rank}/${r.field}着</td><td>${lkTime(r.time)}</td><td>${r.pop || '-'}</td></tr>`).join('');
+  const kids = (h.children || []).map(k => `<div class="row sb small" style="padding:3px 0"><span><a href="#/lhorse/${encodeURIComponent(k.id)}">${esc(k.name)}</a> <span class="muted">${esc(k.sex)} ・ ${esc(k.owner || '-')}</span></span><b>${k.runs}戦${k.wins}勝</b></div>`).join('');
+  shell('lookup', h.name, `<p class="small"><a href="#/lookup">← 探すにもどる</a></p>
+  <div class="panel"><h3>${esc(h.name)} <small>牧場レベル ${h.viewerLevel ?? 0}${h.own ? ' ・ あなたの馬' : ''}</small></h3>
+  <div class="small muted">${esc(h.sexLabel || '')} ${h.age != null ? h.age + '歳' : ''} ・ ${esc(h.coat || '')} ・ 馬主 ${lkOwnerLink(h.ownerKey, h.owner)}${h.retired ? ' ・ 引退' : ''}</div>
+  <div style="margin-top:6px">通算 <b>${rec.runs || 0}戦${rec.wins || 0}勝</b>(G1 ${rec.g1Wins || 0}勝) 獲得賞金 <b>${G(rec.earnings)}G</b></div>
+  <div class="small" style="margin-top:6px">父 ${h.sireId ? `<a href="#/lhorse/${encodeURIComponent(h.sireId)}">${esc(h.sireName || '?')}</a>` : esc(h.sireName || '不明')} ・ 母 ${h.damId ? `<a href="#/lhorse/${encodeURIComponent(h.damId)}">${esc(h.damName || '?')}</a>` : esc(h.damName || '不明')}</div>
+  ${h.comments && h.comments.length ? `<div class="comments" style="margin-top:8px">${h.comments.map(c => `<div>${esc(c)}</div>`).join('')}</div>` : '<div class="small muted" style="margin-top:8px">牧場の人のコメントはありません</div>'}
+  ${h.own && h.ownStats ? `<div class="small" style="margin-top:6px">あなたの馬の能力: ${['speed:スピード', 'stamina:スタミナ', 'power:パワー', 'wit:賢さ', 'flex:柔軟'].map(s => { const [k, l] = s.split(':'); return `${l} ${h.ownStats[k]}`; }).join(' / ')}</div>` : ''}</div>
+  <div class="panel" style="margin-top:12px"><h3>これまでのレース(着順・タイム)</h3>${rs ? `<div class="tbl-wrap"><table class="bl-t"><thead><tr><th>日時</th><th>レース</th><th>着順</th><th>タイム</th><th>人気</th></tr></thead><tbody>${rs}</tbody></table></div>` : '<div class="small muted">まだ走っていません</div>'}</div>
+  ${kids ? `<div class="panel" style="margin-top:12px"><h3>子ども(${h.childCount}頭)</h3>${kids}</div>` : ''}`);
+}
+
 // ---------------------------------------------------------------- シンジケート(種牡馬の共同保有)
 const manG = v => Math.round(Number(v) * 10000);
 function synCard(o, own) {
@@ -735,6 +799,12 @@ const GX_TASKS = [
   ['AID', 'お手伝い', '金庫破りの手伝いに備えて待ちます'],
 ];
 const GX_RANKS = ['見習い', '下っ端', '兄貴分', '若頭', '右腕'];
+const gxSigned = v => (v >= 0 ? '+' : '-') + G(Math.abs(v));
+const gxWhen = ms => ms ? new Date(ms).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
+/** 手下の賭けの1件: 賭けた内容・払戻・組織の取り分・収支 */
+const gxBet = (b, withNpc) => `<li class="gx-bet ${b.done ? (b.payout > 0 ? 'hit' : 'miss') : 'wait'}"><div class="gx-bet-h"><b>${esc(b.race)}</b><small>${esc(b.venue)} ・ ${gxWhen(b.ms)}</small></div>
+  <div class="gx-bet-b">${withNpc ? `<span>${esc(b.npcName)}</span>` : ''}<span>${esc(b.type)} ${esc(b.picks)}</span><span>賭け ${G(b.stake)}</span>${b.done ? `<span>払戻 ${G(b.payout)}</span><span>取り分 ${G(b.share)}</span><b class="${b.share - b.stake >= 0 ? 'up' : 'down'}">収支 ${gxSigned(b.share - b.stake)}</b>` : '<span class="gx-dim">結果待ち</span>'}</div></li>`;
+const gxBetSum = t => `<div class="gx-stats"><span>賭け <b>${t.count}件</b>${t.pending ? `(結果待ち ${t.pending})` : ''}</span><span>当たり <b>${t.hit}件</b></span><span>賭けた額 <b>${G(t.stake)}</b></span><span>払戻 <b>${G(t.payout)}</b></span><span>組織の取り分 <b>${G(t.share)}</b></span><span>収支 <b class="${t.net >= 0 ? 'up' : 'down'}">${gxSigned(t.net)}</b></span></div>`;
 const gxStars = (n, max) => Array.from({ length: max || 5 }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
 async function vGang() {
   fastMs = 8000;
@@ -770,7 +840,9 @@ async function vGang() {
         <p class="gx-note">資金は、手下の給料・雇う費用・訓練・賭けの元手に使われます。ボスの引き出しは1日に上限があります。</p></section>
       <section class="gx-card"><h3>設定</h3><div class="gx-row">${o.role === 'BOSS' ? `<input type="text" id="gg-ren" maxlength="${d.nameMax}" value="${esc(o.name)}"><button class="gx-btn" data-act="gg" data-op="rename">名前を変える</button>` : ''}
         <button class="gx-btn" data-act="gg" data-op="leave" data-sure="${esc(L)}を抜けますか?">抜ける</button>${can.dissolve ? `<button class="gx-btn bad" data-act="gg" data-op="dissolve" data-sure="解散しますか?(資金は組員で分け、手下は去ります)">解散する</button>` : ''}</div>
-        <p class="gx-note">ボスが長く来ないと、幹部(いなければ古参の組員)がボスを引き継ぎます。</p></section></div></div>`;
+        <p class="gx-note">ボスが長く来ないと、幹部(いなければ古参の組員)がボスを引き継ぎます。</p></section>
+      <section class="gx-card"><h3>賭けの報告</h3><div class="gx-row"><button class="gx-btn ${o.betChat ? 'pri' : ''}" data-act="gg" data-op="betchat" data-on="${o.betChat ? '0' : '1'}">チャットで受け取る: ${o.betChat ? 'オン' : 'オフ'}</button></div>
+        <p class="gx-note">手下が賭けたとき・結果が出たとき(当たり/はずれ・払戻・収支)を、あなたのゲーム内チャットに送ります。あなただけの設定で、初期はオフです。履歴は「記録」タブにいつでも残ります。</p></section></div></div>`;
   } else if (ggUI.tab === 'npc') {
     const dot = t => ({ IDLE: '#8A97A0', WATCH: '#5FB6E8', ERRAND: '#E8B85F', GUARD: '#5FD08F', AID: '#C58AE8', TRAIN: '#E8825F', RAID: '#E85F6B', COLLECT: '#E8825F' }[t] || '#8A97A0');
     const roster = o.npcs.map(n => `<button class="gx-rrow ${n.id === ggUI.sel ? 'on' : ''}" data-act="ggsel" data-npc="${n.id}"><span class="gx-rph">${ggLook(n.look, o.color)}</span><span class="gx-rtx"><b>${esc(n.name)} <small>Lv${n.lv}</small></b><span class="gx-stars sm">${gxStars(n.rank, 5)}</span></span><span class="gx-rtask"><i style="background:${dot(n.task)}"></i>${esc(n.taskLabel)}</span></button>`).join('');
@@ -783,7 +855,10 @@ async function vGang() {
       const cur = GX_TASKS.find(x => x[0] === n.task);
       const ab = n.ab.map((v, i) => `<div class="gx-ab"><span>${esc(d.abil[i])}</span>${ggBar(v, 100, gc)}<b class="num">${v}</b>${can.train && n.task !== 'TRAIN' ? `<button class="gx-btn xs" data-act="gg" data-op="train" data-npc="${n.id}" data-what="a:${i}" title="${esc(d.abil[i])}を鍛える">+</button>` : ''}</div>`).join('');
       const sk = n.skills.map(s => `<span class="gx-chip" title="${esc(s.desc)}">${esc(s.name)} Lv${s.lv}</span>`).join('') || '<span class="gx-dim">スキルなし</span>';
-      const skillOpts = d.skills.filter(s => n.ab[s.abil] >= s.need && (n.skills.find(k => k.id === s.id) || { lv: 0 }).lv < 5).map(s => `<option value="s:${s.id}">${esc(s.cat)}/${esc(s.name)}(段階${s.tier})</option>`).join('');
+      const lrn = n.learn || [];
+      const okOpts = lrn.filter(s => s.ok).map(s => `<option value="s:${s.id}">${esc(s.cat)} / ${esc(s.name)} ${s.cur ? 'Lv' + s.cur + ' → Lv' + s.next : '(新しく覚える→Lv1)'}</option>`).join('');
+      const lockOpts = lrn.filter(s => !s.ok && s.cur < 5).map(s => `<option value="" disabled>${esc(s.cat)} / ${esc(s.name)}(段階${s.tier}) — ${esc(s.why)}</option>`).join('');
+      const skillOpts = okOpts + (lockOpts ? `<optgroup label="まだ選べない">${lockOpts}</optgroup>` : '');
       const ex = Math.min(100, n.xp * 100 / Math.max(1, n.need));
       det = `<article class="gx-det"><div class="gx-dtop"><div class="gx-photo">${ggLook(n.look, o.color)}<span>No.${esc(String(n.id).slice(-3))}</span></div>
           <div class="gx-dname"><h3>${esc(n.name)} <small>Lv${n.lv}</small></h3><div class="gx-rankline"><span class="gx-stars">${gxStars(n.rank, 5)}</span><b>${esc(n.rankName)}</b></div>
@@ -797,9 +872,11 @@ async function vGang() {
             <span class="gx-rankcur"><span class="gx-stars">${gxStars(n.rank, 5)}</span><b>${esc(n.rankName)}</b></span>
             <button class="gx-btn" data-act="gg" data-op="rank" data-npc="${n.id}" data-rank="${n.rank + 1}" ${can.assign && n.rank < 5 ? '' : 'disabled'}>▲ ${n.rank < 5 ? GX_RANKS[n.rank] : '-'}${n.rank < 5 && !n.canRankUp ? `<small>(Lv${n.rankNeedLv}〜)</small>` : ''}</button></div>
           <div class="gx-stats"><span>賭け額 <b>${G(n.stake)}</b></span><span>券種 <b>${n.betTier}段階まで</b></span><span>目利き <b>${n.sense}%</b></span><span>今日 <b>${n.betsToday}回</b></span><span>賭け <b>${n.bets}回(当たり${n.wins})</b></span><span>稼ぎ <b>${G(n.earned)}</b></span></div></div>
+        <div class="gx-sec"><h4>賭けの成績 <small>${(n.betStats || {}).count || 0}件</small></h4>${gxBetSum(Object.assign({ count: 0, hit: 0, pending: 0, stake: 0, payout: 0, share: 0, net: 0 }, n.betStats || {}))}
+          ${(n.betLog || []).length ? `<ul class="gx-bets">${n.betLog.slice(0, 8).map(b => gxBet(b, false)).join('')}</ul>` : '<p class="gx-note">まだ賭けていません。「観戦(賭け)」を命じると、競馬場へ行って馬券を買います。</p>'}</div>
         <div class="gx-sec"><h4>能力</h4><div class="gx-abs">${ab}</div></div>
         <div class="gx-sec"><h4>スキル <small>${n.skills.length}/${n.slots}</small></h4><div>${sk}</div>
-          ${can.train ? `<div class="gx-row"><select id="gg-sk-${n.id}" ${n.task === 'TRAIN' ? 'disabled' : ''}>${skillOpts || '<option value="">(覚えられるスキルなし)</option>'}</select><button class="gx-btn" data-act="gg" data-op="trainsel" data-npc="${n.id}">スキルを訓練</button></div>` : ''}</div>
+          ${can.train ? `<div class="gx-row"><select id="gg-sk-${n.id}" ${n.task === 'TRAIN' ? 'disabled' : ''}>${skillOpts || '<option value="">(いま訓練できるスキルなし)</option>'}</select><button class="gx-btn" data-act="gg" data-op="trainsel" data-npc="${n.id}">スキルを訓練</button></div><p class="gx-note">段階の高いスキルは、同じ系統の1つ下の段階のスキルを覚えてから選べます。</p>` : ''}</div>
         ${can.hire ? `<div class="gx-sec gx-end"><button class="gx-btn bad sm" data-act="gg" data-op="fire" data-npc="${n.id}" data-sure="${esc(n.name)} を辞めさせますか?">辞めさせる</button></div>` : ''}</article>`;
     }
     body = `<div class="gx-split"><aside class="gx-roster">${roster || '<div class="gx-dim pad">手下はいません</div>'}</aside>${det}</div>`;
@@ -819,7 +896,9 @@ async function vGang() {
       <div class="gx-cands">${o.recruits.map(c => `<div class="gx-cand"><div class="gx-photo sm">${ggLook(c.look, o.color)}</div><div class="gx-cmain"><b>${esc(c.name)}</b><span class="gx-dim">${c.ab.map((v, i) => d.abil[i] + v).join(' ・ ')}</span><div>${c.skills.length ? c.skills.map(s => `<span class="gx-chip">${esc(s)}</span>`).join('') : '<span class="gx-dim">スキルなし</span>'}</div></div><div class="gx-cbuy"><b class="num">${G(c.cost)} G</b><button class="gx-btn pri" data-act="gg" data-op="hire" data-idx="${c.idx}" ${c.hired || !can.hire ? 'disabled' : ''}>${c.hired ? '雇った' : '雇う'}</button></div></div>`).join('')}</div></section>
       <section class="gx-card"><h3>スキル一覧 <small>${d.skills.length}種類</small></h3>${[...new Set(d.skills.map(s => s.cat))].map(c => `<div class="gx-skrow"><b>${esc(c)}</b>${d.skills.filter(s => s.cat === c).map(s => `<span class="gx-chip" title="${esc(s.desc)}(${esc(s.abilName)} ${s.need}以上)">${esc(s.name)}</span>`).join('')}</div>`).join('')}<p class="gx-note">スキルは、必要な能力があれば訓練で覚えられ、最大Lv5まで育ちます。</p></section>`;
   } else {
-    body = `<section class="gx-card"><h3>記録</h3><ul class="gx-log">${o.log.map(l => `<li>${esc(l)}</li>`).join('') || '<li class="gx-dim">まだありません</li>'}</ul></section>`;
+    body = `<section class="gx-card"><h3>賭けの履歴 <small>新しい順・最大60件</small></h3>${gxBetSum(Object.assign({ count: 0, hit: 0, pending: 0, stake: 0, payout: 0, share: 0, net: 0 }, o.betTotals || {}))}
+      ${(o.bets || []).length ? `<ul class="gx-bets">${o.bets.map(b => gxBet(b, true)).join('')}</ul>` : '<p class="gx-note">まだ賭けていません。</p>'}</section>
+      <section class="gx-card"><h3>できごと</h3><ul class="gx-log">${o.log.map(l => `<li>${esc(l)}</li>`).join('') || '<li class="gx-dim">まだありません</li>'}</ul></section>`;
   }
   shell('gang', L, `<div class="gx" style="--gc:${gc}">${inv ? `<section class="gx-card"><h3>誘い</h3>${inv}</section>` : ''}${hero}<nav class="gx-nav" aria-label="組織のメニュー">${nav}</nav>${body}</div>`);
 }
@@ -1278,6 +1357,7 @@ async function doAct(el) {
       else if (op === 'invite') body.name = v('gg-inv');
       else if (op === 'rename') body.name = v('gg-ren');
       else if (op === 'donate' || op === 'withdraw') { body.amount = Math.round(Number(v('gg-amt')) * 10000); if (!(body.amount > 0)) { toast('金額(万G)を入れてください', true); return; } }
+      else if (op === 'betchat') body.on = d.on === '1';
       else if (op === 'trainsel') { path = 'train'; body.what = v('gg-sk-' + d.npc); if (!body.what) { toast('スキルをえらんでください', true); return; } }
       else if (op === 'raid') { body.target = v('gg-tg'); body.npcs = [...document.querySelectorAll('.gg-rn:checked')].map(e => e.value); if (!body.target || !body.npcs.length) { toast('相手と手下をえらんでください', true); return; } }
       return run('gang/' + path, body, render);
@@ -1307,6 +1387,7 @@ async function doAct(el) {
     case 'cupicks': { const ids = [...el.closest('.cu-host').querySelectorAll('[data-role=pick]:checked')].map(x => x.value); return run('custom/picks', { id: d.id, horses: ids }); }
     case 'filter': stableFilter = d.v; return render();
     case 'scope': resultScope = d.v; return render();
+    case 'lkgo': lkQ = (document.getElementById('lk-q') || {}).value || ''; if (location.hash !== '#/lookup') location.hash = '#/lookup'; else render(); return;
     case 'more': el.closest('.res').querySelectorAll('[data-more]').forEach(x => x.hidden = false); el.remove(); return;
     case 'train': return run(`horses/${d.id}/train`, { kind: d.k });
     case 'feed': return run(`horses/${d.id}/feed`, { feed: d.f });
@@ -1590,7 +1671,7 @@ async function render() {
       case 'stable': await vStable(); break; case 'horse': await vHorse(decodeURIComponent(arg || '')); break; case 'races': await vRaces(); break; case 'custom': await vCustom(); break;
       case 'watch': await vWatch(decodeURIComponent(arg || '')); break; case 'bet': await vBet(arg ? decodeURIComponent(arg) : ''); break; case 'breeding': await vBreeding(); break; case 'farm': await vFarm(); break; case 'shop': await vShop(); break; case 'exchange': await vExchange(); break; case 'livery': await vLivery(); break;
       case 'sales': await vSales(); break; case 'sale': await vSale(decodeURIComponent(arg || '')); break; case 'market': await vMarket(); break; case 'farms': await vFarms(); break; case 'pfarm': await vPFarm(decodeURIComponent(arg || '')); break;
-      case 'syndicate': await vSyndicate(); break; case 'quests': await vQuests(); break; case 'letters': await vLetters(); break; case 'invoices': await vInvoices(); break; case 'bank': await vBank(); break; case 'gang': await vGang(); break; case 'badges': await vBadges(); break; case 'black': await vBlack(); break; case 'results': await vResults(); break; case 'settings': await vSettings(); break; case 'paper': await vPaper(); break; case 'stocks': await vStocks(); break; case 'tipsters': await vTipsters(); break; case 'jobs': await vJobs(); break; case 'company': await vCompany(); break; case 'docs': await vDocs(); break; default: await vHome();
+      case 'syndicate': await vSyndicate(); break; case 'quests': await vQuests(); break; case 'letters': await vLetters(); break; case 'invoices': await vInvoices(); break; case 'bank': await vBank(); break; case 'gang': await vGang(); break; case 'badges': await vBadges(); break; case 'black': await vBlack(); break; case 'results': await vResults(); break; case 'betlog': await vBetLog(); break; case 'lookup': await vLookup(); break; case 'owner': await vOwner(decodeURIComponent(arg || '')); break; case 'lhorse': await vLHorse(decodeURIComponent(arg || '')); break; case 'settings': await vSettings(); break; case 'paper': await vPaper(); break; case 'stocks': await vStocks(); break; case 'tipsters': await vTipsters(); break; case 'jobs': await vJobs(); break; case 'company': await vCompany(); break; case 'docs': await vDocs(); break; default: await vHome();
     }
   } catch (x) { if (x.message !== 'login') { app.innerHTML = `<div class="main"><div class="panel empty"><b>読み込めませんでした</b>${esc(x.message || x)}<br><button class="btn" onclick="location.reload()">再読み込み</button></div></div>`; } }
   refreshAt = Date.now() + (fastMs || 15000);

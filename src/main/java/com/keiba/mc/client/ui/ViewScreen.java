@@ -551,6 +551,8 @@ public final class ViewScreen extends Screen {
                 return invoice(g, mx, my, y);
             case "results":
                 return results(g, mx, my, y);
+            case "betlog":
+                return betLog(g, mx, my, y);
             case "farm":
                 return farm(g, mx, my, y);
             case "ranch":
@@ -587,7 +589,7 @@ public final class ViewScreen extends Screen {
     private int nav(GuiGraphicsExtractor g, int mx, int my, int y) {
         int x = px + 10;
         String[][] n = { { "tablet", "ホーム" }, { "terminal", "ターミナル" }, { "stable", "厩舎" }, { "race_entry", "出走登録" }, { "custom", "カスタムレース" }, { "betting", "馬券" },
-                { "studmarket", "種付け依頼" }, { "breeding", "配合" }, { "results", "成績" }, { "farm", "牧場施設" },
+                { "studmarket", "種付け依頼" }, { "breeding", "配合" }, { "results", "成績" }, { "betlog", "馬券履歴" }, { "farm", "牧場施設" },
                 { "ranch", "牧場(家・厩舎)" }, { "ranking", "殿堂・ランキング" }, { "sales", "セール" }, { "market", "売買サイト" }, { "teleport", "テレポート" },
                 { "pfarms", "生産牧場" }, { "wallet", "ウォレット" }, { "livery", "勝負服" }, { "letters", "ファンレター" }, { "invoice", "請求書" },
                 { "event", "イベント" }, { "ranchbuild", "牧場づくり" }, { "help", "ヘルプ" } };
@@ -1496,6 +1498,35 @@ public final class ViewScreen extends Screen {
                 y += 13;
             }
             y += 4;
+            Map<String, Object> rb = Json.obj(vm, "rrBets");
+            if (!rb.isEmpty()) {
+                rect(g, px + 8, y, px + pw - 8, y + 14, PANEL);
+                txt(g, "ユーザーごとの賭け", px + 14, y + 3, GOLD);
+                y += 18;
+                if (Json.b(rb, "hidden", false)) {
+                    txt(g, font.plainSubstrByWidth(Json.str(rb, "message", ""), pw - 36), px + 20, y, DIM);
+                    y += 14;
+                } else {
+                    List<Map<String, Object>> us = L(rb, "users");
+                    if (us.isEmpty()) {
+                        txt(g, "このレースの馬券はありません", px + 20, y, DIM);
+                        y += 14;
+                    }
+                    for (Map<String, Object> u : us) {
+                        long net = Json.l(u, "net", 0);
+                        String ln = (Json.b(u, "gang", false) ? "[組員] " : "") + Json.str(u, "name", "") + "  " + Json.l(u, "count", 0) + "枚 賭け " + Money.fmt(Json.l(u, "amount", 0))
+                                + " → 払戻 " + Money.fmt(Json.l(u, "payout", 0)) + "  収支 " + (net >= 0 ? "+" : "") + Money.fmt(net);
+                        txt(g, font.plainSubstrByWidth(ln, pw - 36), px + 20, y, net > 0 ? GREEN : net < 0 ? RED : TEXT);
+                        y += 12;
+                        txt(g, font.plainSubstrByWidth(Json.str(u, "types", ""), pw - 44), px + 28, y, DIM);
+                        y += 13;
+                    }
+                    if (Json.l(rb, "userCount", 0) > us.size())
+                        txt(g, "ほか " + (Json.l(rb, "userCount", 0) - us.size()) + " 人は管理Webで見られます", px + 20, y, DIM);
+                    if (Json.l(rb, "userCount", 0) > us.size()) y += 13;
+                }
+                y += 4;
+            }
         }
         return y + 6;
     }
@@ -3429,6 +3460,54 @@ public final class ViewScreen extends Screen {
             y += 12;
         }
         return y;
+    }
+
+    /** 券種ごとの1行(当たり・外れの金額つき)。 */
+    private int betTypeRows(GuiGraphicsExtractor g, List<Map<String, Object>> rows, int x, int y) {
+        for (Map<String, Object> b : rows) {
+            long net = Json.l(b, "net", 0);
+            String ln = Json.str(b, "type", "") + " " + Json.l(b, "count", 0) + "枚 " + Money.fmt(Json.l(b, "amount", 0))
+                    + "  当たり " + Json.l(b, "hitCount", 0) + "枚" + Money.fmt(Json.l(b, "hitAmount", 0))
+                    + " 外れ " + Json.l(b, "missCount", 0) + "枚" + Money.fmt(Json.l(b, "missAmount", 0))
+                    + (Json.l(b, "pendingCount", 0) > 0 ? " 待ち " + Json.l(b, "pendingCount", 0) + "枚" : "");
+            txt(g, font.plainSubstrByWidth(ln, pw - 150 - (x - px)), x, y, DIM);
+            txtR(g, "払戻 " + Money.fmt(Json.l(b, "payout", 0)) + "  " + (net > 0 ? "+" : "") + Money.fmt(net), px + pw - 14, y, net > 0 ? GREEN : net < 0 ? RED : TEXT);
+            y += 12;
+        }
+        return y;
+    }
+
+    private int betLog(GuiGraphicsExtractor g, int mx, int my, int y) {
+        y = nav(g, mx, my, y);
+        Map<String, Object> t = Json.obj(vm, "totals");
+        long tn = Json.l(t, "net", 0);
+        txt(g, "これまでの合計: " + Json.l(vm, "raceCount", 0) + "レース " + Json.l(t, "count", 0) + "枚  買った総額 " + Money.fmt(Json.l(t, "amount", 0))
+                + "  払戻 " + Money.fmt(Json.l(t, "payout", 0)), px + 12, y, GOLD);
+        txtR(g, "収支 " + (tn > 0 ? "+" : "") + Money.fmt(tn), px + pw - 14, y, tn > 0 ? GREEN : tn < 0 ? RED : TEXT);
+        y += 14;
+        y = betTypeRows(g, L(vm, "byType"), px + 16, y);
+        y += 6;
+        List<Map<String, Object>> races = L(vm, "races");
+        if (races.isEmpty()) {
+            txt(g, "まだ馬券を買っていません", px + 14, y, DIM);
+            y += 14;
+        }
+        for (Map<String, Object> r : races) {
+            Map<String, Object> rt = Json.obj(r, "totals");
+            long rn = Json.l(rt, "net", 0);
+            rect(g, px + 8, y, px + pw - 8, y + 14, PANEL);
+            StringBuilder fin = new StringBuilder();
+            for (Object o : Json.list(r, "finish")) fin.append(fin.length() == 0 ? "" : "-").append(o);
+            txt(g, font.plainSubstrByWidth("[" + Json.str(r, "grade", "") + "] " + Json.str(r, "race", "") + " " + Json.str(r, "venue", "") + "  "
+                    + (Json.b(r, "settled", false) ? "結果 " + fin + "番" : "結果待ち"), pw - 190), px + 14, y + 3, GOLD);
+            txtR(g, "買った " + Money.fmt(Json.l(rt, "amount", 0)) + " 払戻 " + Money.fmt(Json.l(rt, "payout", 0)) + " " + (rn > 0 ? "+" : "") + Money.fmt(rn), px + pw - 14, y + 3,
+                    rn > 0 ? GREEN : rn < 0 ? RED : TEXT);
+            y += 17;
+            y = betTypeRows(g, L(r, "byType"), px + 20, y);
+            y += 4;
+        }
+        txt(g, "券1枚ずつの内訳は、Webのマイページ「馬券履歴」で見られます", px + 14, y, DIM);
+        return y + 14;
     }
 
     private int farm(GuiGraphicsExtractor g, int mx, int my, int y) {

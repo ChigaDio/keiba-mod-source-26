@@ -67,11 +67,26 @@ public final class GangService {
                 long rk = Json.l(n, "rank", 1);
                 bl.add(Json.map("t", "dim", "text", "役職: " + Json.str(n, "rankName", "") + "(ランク" + rk + ")  賭け額 " + Money.fmt(Json.l(n, "stake", 0)) + "  券種の上限 " + Json.l(n, "betTier", 1) + "段階  目利き " + Json.l(n, "sense", 0) + "%  今日 " + Json.l(n, "betsToday", 0) + "回"
                         + (Json.b(n, "watching", false) ? (Json.b(n, "arrived", false) ? "  【競馬場で観戦中】" : "  【競馬場へ移動中】") : "")));
+                Map<String, Object> bs = Json.obj0(n.get("betStats"));
+                if (!bs.isEmpty()) bl.add(Json.map("t", "dim", "text", "賭けの成績: " + Json.l(bs, "count", 0) + "件(当たり" + Json.l(bs, "hit", 0) + ")  賭け " + Money.fmt(Json.l(bs, "stake", 0)) + "  払戻 " + Money.fmt(Json.l(bs, "payout", 0)) + "  収支 " + signed(Json.l(bs, "net", 0))));
                 bl.add(pbtns(pbtn("待機", "babel.gang.assign", "npc", id, "task", "IDLE"), pbtn("観戦", "babel.gang.assign", "npc", id, "task", "WATCH"),
                         pbtn("お使い", "babel.gang.assign", "npc", id, "task", "ERRAND"), pbtn("護衛", "babel.gang.assign", "npc", id, "task", "GUARD"), pbtn("お手伝い", "babel.gang.assign", "npc", id, "task", "AID"),
                         pbtn("役職▼", "babel.gang.rank", "npc", id, "rank", rk - 1), pbtn("役職▲", "babel.gang.rank", "npc", id, "rank", rk + 1)));
             }
         } else if (sub.equals("log")) {
+            bl.add(Json.map("t", "h", "text", "賭けの履歴"));
+            Map<String, Object> bt = Json.obj0(o.get("betTotals"));
+            bl.add(Json.map("t", "dim", "text", "合計 " + Json.l(bt, "count", 0) + "件(当たり" + Json.l(bt, "hit", 0) + ")  賭け " + Money.fmt(Json.l(bt, "stake", 0)) + "  払戻 " + Money.fmt(Json.l(bt, "payout", 0)) + "  組織の取り分 " + Money.fmt(Json.l(bt, "share", 0)) + "  収支 " + signed(Json.l(bt, "net", 0))));
+            List<Object> bets = Json.list(o, "bets");
+            if (bets.isEmpty()) bl.add(Json.map("t", "dim", "text", "まだ賭けていません"));
+            for (int i = 0; i < bets.size() && i < 10; i++) {
+                Map<String, Object> b = (Map<String, Object>) bets.get(i);
+                boolean done = Json.b(b, "done", false);
+                long net = Json.l(b, "share", 0) - Json.l(b, "stake", 0);
+                bl.add(Json.map("t", "kv", "k", Json.str(b, "npcName", "") + " 「" + Json.str(b, "race", "") + "」" + Json.str(b, "type", "") + " " + Json.str(b, "picks", ""),
+                        "v", done ? Money.fmt(Json.l(b, "stake", 0)) + " → " + Money.fmt(Json.l(b, "payout", 0)) + "(" + signed(net) + ")" : Money.fmt(Json.l(b, "stake", 0)) + " 結果待ち"));
+            }
+            bl.add(Json.map("t", "gap"));
             bl.add(Json.map("t", "h", "text", "ログ"));
             List<Object> lg = Json.list(o, "log");
             if (lg.isEmpty()) bl.add(Json.map("t", "dim", "text", "まだありません"));
@@ -86,9 +101,16 @@ public final class GangService {
             bl.add(Json.map("t", "h", "text", "資金を入れる"));
             bl.add(pbtns(pbtn(Money.fmt(10_000_000L), "babel.gang.donate", "amount", 10_000_000L), pbtn(Money.fmt(100_000_000L), "babel.gang.donate", "amount", 100_000_000L), pbtn(Money.fmt(1_000_000_000L), "babel.gang.donate", "amount", 1_000_000_000L)));
             bl.add(Json.map("t", "dim", "text", "資金は、手下の給料・雇う費用・訓練・賭けの元手になります。襲撃や雇用は、マイページから。"));
+            bl.add(Json.map("t", "gap"));
+            boolean bc = Json.b(o, "betChat", false);
+            bl.add(Json.map("t", "h", "text", "賭けの報告"));
+            bl.add(pbtns(pbtn("チャットで受け取る: " + (bc ? "オン" : "オフ"), "babel.gang.betchat", "on", !bc)));
+            bl.add(Json.map("t", "dim", "text", "手下が賭けたとき・結果が出たとき(払戻・収支)を、あなたのチャットに送ります。初期はオフ。履歴は「ログ」にいつでも残ります。"));
         }
         return Json.map("title", label, "blocks", bl);
     }
+
+    private static String signed(long v) { return (v >= 0 ? "+" : "-") + Money.fmt(Math.abs(v)); }
 
     /** タブレットの操作(資金を入れる・手下の仕事を変える)。 */
     public Map<String, Object> action(ServerPlayer pl, String act, Map<String, Object> a) {
@@ -105,6 +127,7 @@ public final class GangService {
                 r = g.assign(me, Json.str(a, "npc", ""), t, now);
                 break;
             }
+            case "betchat": r = g.setBetChat(me, Json.b(a, "on", false), now); break;
             case "rank": r = g.setRank(me, Json.str(a, "npc", ""), (int) Json.l(a, "rank", 1), now); break;
             default: r = new Jobs.Res(false, "そんな操作はありません", "", 0);
         }

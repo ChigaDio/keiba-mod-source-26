@@ -123,6 +123,7 @@ public final class UiService {
                 return ks.babel().casinoScreen(p, arg);
             case "tipster": return ks.tipsters().screen(p, arg);
             case "results": return resultsScreen();
+            case "betlog": return betLogScreen(p);
             case "farm": return farmScreen(p);
             case "ranch": case "ranchbuild": return ranchScreen(p);
             case "help": return Json.map("sections", com.keiba.core.HelpGuide.sections());
@@ -545,6 +546,7 @@ public final class UiService {
                 {"studmarket", "種付け依頼", "種", "E0645C", "種牡馬を選ぶ・登録"},
                 {"breeding", "配合", "配", "C58CFF", "血統・相性を見て配合"},
                 {"results", "成績", "績", "FFD66B", "最近のレース結果"},
+                {"betlog", "馬券履歴", "券", "F5C26B", "買った馬券の収支"},
                 {"ranch", "牧場", "牧", "8BE6A9", "家・厩舎・引っ越し"},
                 {"farm", "牧場施設", "施", "7CC4FF", "坂路・プールなどの強化"},
                 {"sales", "セール", "競", "FF9AA2", "競りに参加・出品"},
@@ -621,6 +623,14 @@ public final class UiService {
     private Map<String, Object> rankingScreen() {
         Map<String, Object> m = new LinkedHashMap<>(Rankings.compute(data().allHorses(), 10));
         return m;
+    }
+
+    /** 馬券履歴(タブレット): レースごとの買った総額・当たり/外れの券種別の金額。Webのマイページと同じ集計。 */
+    private Map<String, Object> betLogScreen(ServerPlayer p) {
+        Map<String, Object> d = com.keiba.core.BetHistory.ofPlayer(data(), p.getStringUUID(), 10);
+        List<Object> rs = Json.list(d, "races");
+        for (Object o : rs) { Map<String, Object> r = Json.obj0(o); r.remove("tickets"); }   // 券1枚ずつはWebで。画面に入りきらない
+        return Json.map("races", rs, "raceCount", d.get("raceCount"), "totals", d.get("totals"), "byType", d.get("byType"));
     }
 
     private Map<String, Object> resultsScreen() {

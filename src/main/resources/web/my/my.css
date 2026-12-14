@@ -628,3 +628,17 @@ a.btn.pri { color: #fff; }
 }
 @media (max-width: 520px) { .gx-mono { width: 60px; height: 60px; font-size: 30px; } .gx-who h2 { font-size: 22px; } .gx-tiles { grid-template-columns: repeat(2, 1fr); } .gx-ab { grid-template-columns: 50px 1fr 30px auto; } }
 @media (prefers-reduced-motion: reduce) { .gx-tile { transition: none; } .gx-tile:hover:not([disabled]) { transform: none; } }
+
+/* 組織: 賭けの履歴・組織名の入力(赤) */
+.gx .up { color: #7FE0A8 !important; } .gx .down { color: #FF8A92 !important; }
+.gx #gg-name { color: #FF5A5A !important; -webkit-text-fill-color: #FF5A5A; font-weight: 700; }
+.gx #gg-name::placeholder { color: #B86A6A !important; -webkit-text-fill-color: #B86A6A; font-weight: 400; }
+.gx-bets { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.gx-bet { padding: 8px 12px; border-radius: 10px; background: var(--gx-card2); border-left: 4px solid #5b6b73; }
+.gx-bet.hit { border-left-color: #5FD08F; } .gx-bet.miss { border-left-color: #E85F6B; } .gx-bet.wait { border-left-color: #E8B85F; }
+.gx-bet-h { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; } .gx-bet-h b { font-size: 14px; }
+.gx-bet-b { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--gx-dim); margin-top: 3px; } .gx-bet-b b { color: var(--gx-text); }
+.bl-race { margin-top: 10px; } .bl-race > summary { cursor: pointer; list-style: none; }
+.bl-t { width: 100%; border-collapse: collapse; font-size: 13px; } .bl-t th, .bl-t td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; } .bl-t th:first-child, .bl-t td:first-child { text-align: left; }
+.bl-tk { list-style: none; margin: 0; padding: 0; font-size: 13px; } .bl-tk li { display: flex; gap: 12px; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed var(--line); } .bl-tk .ok-t { color: #1D6B40; }
+.tbl-wrap { overflow-x: auto; }

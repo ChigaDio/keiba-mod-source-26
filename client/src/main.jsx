@@ -10,7 +10,7 @@ import { Badges, Profile } from './badges.jsx';
 import { Syndicates, SyndicateDetail } from './syndicate.jsx';
 import { Quests } from './quests.jsx';
 import { UgEventBanner } from './ugevent.jsx';
-import { ClubDetail, Clubs, Hof, Home, Horse, Me, Race, Ranking, ResultDetail, Results, Watch } from './viewer.jsx';
+import { ClubDetail, Clubs, Hof, Home, Horse, Me, Owner, Race, Ranking, ResultDetail, Results, Search, Watch } from './viewer.jsx';
 
 function route() {
   const h = (location.hash.slice(1) || '/').split('?')[0];
@@ -18,7 +18,7 @@ function route() {
   return seg;
 }
 
-const NAV = [['/', 'レース'], ['/results', '結果'], ['/clubs', '一口馬主'], ['/syndicates', 'シンジケート'], ['/quests', 'クエスト'], ['/ranking', 'ランキング'], ['/hof', '殿堂']];
+const NAV = [['/', 'レース'], ['/results', '結果'], ['/clubs', '一口馬主'], ['/syndicates', 'シンジケート'], ['/quests', 'クエスト'], ['/ranking', 'ランキング'], ['/hof', '殿堂'], ['/search', '探す']];
 
 function Shell({ seg, children }) {
   const { me } = useAuth();
@@ -53,6 +53,8 @@ function App() {
     case 'results': page = <Results />; break;
     case 'result': page = <ResultDetail id={b} key={b} />; break;
     case 'horse': page = <Horse id={b} key={b} />; break;
+    case 'search': page = <Search />; break;
+    case 'owner': page = <Owner id={decodeURIComponent(b || '')} key={b} />; break;
     case 'clubs': page = <Clubs />; break;
     case 'club': page = <ClubDetail id={b} key={b} />; break;
     case 'syndicates': page = b ? <SyndicateDetail id={b} key={b} /> : <Syndicates />; break;

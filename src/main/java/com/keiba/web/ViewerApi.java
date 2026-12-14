@@ -185,6 +185,11 @@ final class ViewerApi {
                 if (seg.length >= 2) return cached("hist:" + seg[1], 2000, now, () -> info.history(seg[1], now));
                 return cached("histlist:" + query, 2000, now, () -> info.historyList(q(query, "q"), q(query, "sort"), now));
             }
+            case "lookup": {   // ユーザー・CPU馬主・馬の検索(誰でも見られる)
+                var hub = admin.tradeApi.hub();
+                if (seg.length >= 3 && seg[1].equals("owner")) return Lookup.owner(data, hub, seg[2]);
+                return Lookup.search(data, hub, q(query, "q"));
+            }
             case "horse": {
                 if (seg.length < 2) break;
                 return info.horse(uuid, seg[1], now);

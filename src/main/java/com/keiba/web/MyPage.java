@@ -226,6 +226,8 @@ final class MyPage {
             }
             case "team": return team(method, seg, in, uuid, now);
             case "tickets": return players.ticketSummary(uuid, 100, true);
+            case "betlog": return BetHistory.ofPlayer(data, uuid, 80);
+            case "lookup": return lookup(seg, query);
             case "results": return results(uuid, queryParam(query, "scope"), now);
             case "notices": return Json.map("items", Notices.list(data.store, uuid, Notices.max()));
             case "password": {
@@ -671,6 +673,13 @@ final class MyPage {
     }
 
     // ------------------------------------------------------------------ 結果
+
+    /** GET lookup?q=名前 → 馬主(ユーザー・CPU)と馬の検索 / GET lookup/owner/&lt;key&gt; → 馬主のページ。 */
+    private Object lookup(String[] seg, String query) {
+        var hub = admin.tradeApi.hub();
+        if (seg.length >= 3 && seg[1].equals("owner")) return Lookup.owner(data, hub, seg[2]);
+        return Lookup.search(data, hub, queryParam(query, "q"));
+    }
 
     private Map<String, Object> results(String uuid, String scope, long now) {
         List<Map<String, Object>> auto = auto() == null ? List.of() : auto().results(scope.equals("all") ? null : uuid, 30);

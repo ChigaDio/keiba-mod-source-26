@@ -792,6 +792,7 @@ public final class WebAdmin {
             return RaceResultsView.search(data.kpi, RaceResultsView.Filter.of(queryParam(query, "from"), queryParam(query, "to"), queryParam(query, "name"), queryParam(query, "grade"),
                     queryParam(query, "venue"), queryParam(query, "horse"), queryParam(query, "auto"), lim));
         }
+        if (seg[1].equals("bets") && seg.length > 2) return BetHistory.ofRace(data, scheduler, seg[2], System.currentTimeMillis());
         if (seg[1].equals("detail") && seg.length > 2) {
             Map<String, Object> d = data.kpi.raceDetail(seg[2]);
             if (d == null) throw new HttpError(404, "そのレースの記録はありません(保存件数を超えて削除された可能性があります)");

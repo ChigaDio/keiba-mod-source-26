@@ -128,8 +128,10 @@ public final class Gang {
 
     public static final class Mem {
         public Role role = Role.MEMBER; public String name = ""; public long joinMs, seenMs;
-        Map<String, Object> toMap() { return Json.map("role", role.name(), "name", name, "joinMs", joinMs, "seenMs", seenMs); }
-        static Mem fromMap(Map<String, Object> m) { Mem x = new Mem(); x.role = Json.en(m, "role", Role.class, Role.MEMBER); x.name = Json.str(m, "name", ""); x.joinMs = Json.l(m, "joinMs", 0); x.seenMs = Json.l(m, "seenMs", 0); return x; }
+        /** 手下の賭けの報告を、自分のチャットに流すか(初期はオフ)。 */
+        public boolean betChat;
+        Map<String, Object> toMap() { return Json.map("role", role.name(), "name", name, "joinMs", joinMs, "seenMs", seenMs, "betChat", betChat); }
+        static Mem fromMap(Map<String, Object> m) { Mem x = new Mem(); x.role = Json.en(m, "role", Role.class, Role.MEMBER); x.name = Json.str(m, "name", ""); x.joinMs = Json.l(m, "joinMs", 0); x.seenMs = Json.l(m, "seenMs", 0); x.betChat = Json.b(m, "betChat", false); return x; }
     }
 
     public static final class Npc {
@@ -177,8 +179,22 @@ public final class Gang {
         static RaidOp fromMap(Map<String, Object> m) { RaidOp r = new RaidOp(); r.target = Json.str(m, "target", ""); r.targetName = Json.str(m, "targetName", ""); for (Object o : Json.list(m, "npcs")) r.npcs.add(String.valueOf(o)); r.startMs = Json.l(m, "startMs", 0); r.endMs = Json.l(m, "endMs", 0); return r; }
     }
 
+    /** 手下の賭けの記録(賭けた内容・レースが終わってからの払戻と収支)。 */
+    public static final class BetRec {
+        public long ms, stake, payout, share, doneMs; public boolean done;
+        public String npcId = "", npcName = "", instId = "", race = "", venue = "", type = "", picks = "";
+        public long net() { return share - stake; }
+        Map<String, Object> toMap() { return Json.map("ms", ms, "npcId", npcId, "npcName", npcName, "instId", instId, "race", race, "venue", venue, "type", type, "picks", picks, "stake", stake, "done", done, "payout", payout, "share", share, "doneMs", doneMs); }
+        static BetRec fromMap(Map<String, Object> m) {
+            BetRec b = new BetRec(); b.ms = Json.l(m, "ms", 0); b.npcId = Json.str(m, "npcId", ""); b.npcName = Json.str(m, "npcName", ""); b.instId = Json.str(m, "instId", ""); b.race = Json.str(m, "race", ""); b.venue = Json.str(m, "venue", "");
+            b.type = Json.str(m, "type", ""); b.picks = Json.str(m, "picks", ""); b.stake = Json.l(m, "stake", 0); b.done = Json.b(m, "done", false); b.payout = Json.l(m, "payout", 0); b.share = Json.l(m, "share", 0); b.doneMs = Json.l(m, "doneMs", 0);
+            return b;
+        }
+    }
+
     public static final class Org {
         public String id = "", name = "", boss = ""; public int color = 0x7A1F1F;
+        public final List<BetRec> bets = new ArrayList<>();   // 新しい順
         public long treasury, rep, createdMs, raidAtMs, collectAtMs, outToday; public String outDay = "", wageDay = "", hireDay = "";
         public final Map<String, Mem> members = new LinkedHashMap<>();
         public final List<Npc> npcs = new ArrayList<>();
@@ -194,8 +210,9 @@ public final class Gang {
             Map<String, Object> inv = new LinkedHashMap<>(); for (Map.Entry<String, Long> e : invites.entrySet()) inv.put(e.getKey(), e.getValue());
             List<Object> hl = new ArrayList<>(); for (int h : hired) hl.add((long) h);
             List<Object> ol = new ArrayList<>(); for (RaidOp r : ops) ol.add(r.toMap());
+            List<Object> bl = new ArrayList<>(); for (BetRec b : bets) bl.add(b.toMap());
             return Json.map("id", id, "name", name, "boss", boss, "color", (long) color, "treasury", treasury, "rep", rep, "createdMs", createdMs, "raidAtMs", raidAtMs, "collectAtMs", collectAtMs, "outToday", outToday, "outDay", outDay,
-                    "wageDay", wageDay, "hireDay", hireDay, "members", mm, "npcs", nl, "invites", inv, "log", new ArrayList<Object>(log), "hired", hl, "ops", ol);
+                    "wageDay", wageDay, "hireDay", hireDay, "members", mm, "npcs", nl, "invites", inv, "log", new ArrayList<Object>(log), "hired", hl, "ops", ol, "bets", bl);
         }
         @SuppressWarnings("unchecked")
         static Org fromMap(Map<String, Object> m) {
@@ -208,6 +225,7 @@ public final class Gang {
             for (Object x : Json.list(m, "log")) o.log.add(String.valueOf(x));
             for (Object x : Json.list(m, "hired")) if (x instanceof Number) o.hired.add(((Number) x).intValue());
             for (Object x : Json.list(m, "ops")) o.ops.add(RaidOp.fromMap(Json.obj0(x)));
+            for (Object x : Json.list(m, "bets")) o.bets.add(BetRec.fromMap(Json.obj0(x)));
             return o;
         }
     }
@@ -229,6 +247,8 @@ public final class Gang {
         String buy(String instId, String id, String name, Enums.BetType type, int[] picks, long amount, long now);
         /** そのレースのいま: 0=もう終わった(またはない) / 1=馬券を売っている / 2=売り終わって進行中 */
         default int state(String instId, long now) { return 1; }
+        /** そのレースの、その人(id)の馬券の {賭け合計, 払戻合計}。レースがまだ終わっていなければ null。 */
+        default long[] result(String instId, String id) { return null; }
     }
 
     // ================================================================== 状態
@@ -286,6 +306,9 @@ public final class Gang {
     }
 
     private void save(Org o) { data.store.putMap(Store.NS_GANG, o.id, o.toMap()); }
+
+    /** 手下の賭けの報告は、「賭けの報告をチャットで受け取る」にした組員にだけ送る(初期はオフ)。 */
+    private void tellBet(Org o, String text) { for (Map.Entry<String, Mem> e : o.members.entrySet()) if (e.getValue().betChat) tell(e.getKey(), text); }
 
     private void say(Org o, String line, long now) { o.log.add(0, line); while (o.log.size() > 30) o.log.remove(o.log.size() - 1); }
 
@@ -636,6 +659,20 @@ public final class Gang {
 
     private long errandMs(Npc n) { return Math.max(M(1), Math.round(M(TradeSettings.l("gang.errand.min")) * (1 - Math.min(50, mod(n, Dom.ERR_FAST)) / 100.0))); }
 
+    /** その手下がそのスキルを(次のレベルへ)訓練できない理由。できるなら null。段階の高いスキルは、同じ系統の1つ下の段階のスキルを覚えてからでないと選べない。 */
+    public static String skillBlock(Npc n, Sk s) {
+        int cur = n.skills.getOrDefault(s.id, 0);
+        if (cur >= maxSkillLv()) return "もう最高レベルです";
+        if (cur == 0 && n.skills.size() >= skillSlots(n)) return "覚えられるスキルは " + skillSlots(n) + " つまでです(レベルが上がると増えます)";
+        if (n.ab[s.abil] < s.need()) return ABIL[s.abil] + " が " + s.need() + " 以上でないと、「" + s.name + "」は覚えられません";
+        if (cur == 0 && s.tier >= 2) {
+            boolean pre = false;
+            for (String k : n.skills.keySet()) { Sk o = SKILLS.get(k); if (o != null && o.cat.equals(s.cat) && o.tier >= s.tier - 1) pre = true; }
+            if (!pre) return "「" + s.name + "」(段階" + s.tier + ")は、先に「" + s.cat + "」の段階" + (s.tier - 1) + "以上のスキルを1つ覚えてからです";
+        }
+        return null;
+    }
+
     public synchronized Jobs.Res train(String uuid, String npcId, String what, long now) {
         Org o = orgOf(uuid);
         if (o == null || !can(roleOf(uuid), Perm.TRAIN)) return no("訓練を命じる権限がありません");
@@ -649,9 +686,8 @@ public final class Gang {
             Sk s = SKILLS.get(what.substring(2));
             if (s == null) return no("そのスキルはありません");
             int cur = n.skills.getOrDefault(s.id, 0);
-            if (cur >= maxSkillLv()) return no("もう最高レベルです");
-            if (cur == 0 && n.skills.size() >= skillSlots(n)) return no("覚えられるスキルは " + skillSlots(n) + " つまでです(レベルが上がると増えます)");
-            if (n.ab[s.abil] < s.need()) return no(ABIL[s.abil] + " が " + s.need() + " 以上でないと、「" + s.name + "」は覚えられません");
+            String why = skillBlock(n, s);
+            if (why != null) return no(why);
             cost = base * s.tier * (cur + 1); mins = mins * s.tier;
             msg = "「" + s.name + "」の訓練";
         } else if (what.startsWith("a:")) {
@@ -865,6 +901,7 @@ public final class Gang {
             for (RaidOp op : new ArrayList<>(o.ops)) if (now >= op.endMs) { resolveRaid(o, op, now); o.ops.remove(op); dirty = true; }
             for (Iterator<Map.Entry<String, Long>> it = o.invites.entrySet().iterator(); it.hasNext(); ) if (it.next().getValue() <= now) { it.remove(); dirty = true; }
             if (doBets(o, now)) dirty = true;
+            if (settleBets(o, now)) dirty = true;
             if (collectWinnings(o, now)) dirty = true;
             if (dirty) save(o);
         }
@@ -1046,7 +1083,10 @@ public final class Gang {
         if (err != null) { eco().withdraw(id, Math.min(stake, eco().balance(id))); o.treasury += stake; return 0; }
         n.betPicks.add(rc.instId + "|" + picksText(picks).replace('-', ',') + "|" + stake + "|" + type.name()); while (n.betPicks.size() > 12) n.betPicks.remove(0);
         n.betsToday++; n.bets++;
+        BetRec br = new BetRec(); br.ms = now; br.npcId = n.id; br.npcName = n.name; br.instId = rc.instId; br.race = rc.name; br.venue = rc.venueName; br.type = type.label; br.picks = picksText(picks); br.stake = stake;
+        o.bets.add(0, br); while (o.bets.size() > Math.max(20, (int) TradeSettings.l("gang.bet.logMax"))) o.bets.remove(o.bets.size() - 1);
         say(o, n.name + " が " + rc.venueName + " で「" + rc.name + "」の" + type.label + " " + picksText(picks) + " に賭けた(" + Money.fmt(stake) + ")", now);
+        tellBet(o, "§7[" + label() + "] §f" + n.name + " が " + rc.venueName + " の「" + rc.name + "」で " + type.label + " " + picksText(picks) + " に " + Money.fmt(stake) + " 賭けた");
         return 1;
     }
 
@@ -1087,6 +1127,51 @@ public final class Gang {
         return dirty;
     }
 
+    /** 当たった払戻のうち、組織の資金に入る割合(%)。信頼度が高いほど多い。 */
+    private double sharePct(Npc n) {
+        double pct = Math.min(TradeSettings.get("gang.bet.shareMax"), TradeSettings.get("gang.bet.shareBase") + (TradeSettings.get("gang.bet.shareMax") - TradeSettings.get("gang.bet.shareBase")) * n.trust / 100.0 + Math.min(30, mod(n, Dom.BET_SHARE)));
+        return Math.min(TradeSettings.get("gang.bet.shareMax"), pct);
+    }
+
+    /** 終わったレースの賭けを記録に反映し、収支(賭け額・払戻・組織の取り分)を報告する。 */
+    private boolean settleBets(Org o, long now) {
+        if (bettor == null) return false;
+        boolean dirty = false;
+        Set<String> touched = new LinkedHashSet<>();
+        for (BetRec b : o.bets) {
+            if (b.done) continue;
+            Npc n = o.npc(b.npcId);
+            String id = "gang:" + o.id + ":" + b.npcId;
+            long[] r = bettor.result(b.instId, id);
+            if (r == null) continue;
+            if (r[2] == 0 && now - b.ms < M(180)) continue;   // 記録がまだ見つからない(読み込み直後など): しばらく待つ
+            b.done = true; b.doneMs = now; b.payout = r[2] == 0 ? 0 : r[1];
+            b.share = b.payout > 0 && n != null ? Math.round(b.payout * sharePct(n) / 100.0) : 0;
+            dirty = true; touched.add(b.instId);
+            if (b.payout > 0) tellBet(o, "§6[" + label() + "] §f" + b.npcName + " の馬券が的中! 「" + b.race + "」" + b.type + " " + b.picks + "  賭け " + Money.fmt(b.stake) + " → 払戻 " + Money.fmt(b.payout) + "(組織の取り分 " + Money.fmt(b.share) + "・収支 " + signed(b.net()) + ")");
+            else tellBet(o, "§c[" + label() + "] §f" + b.npcName + " の馬券ははずれ。「" + b.race + "」" + b.type + " " + b.picks + "  賭け " + Money.fmt(b.stake) + "(収支 " + signed(b.net()) + ")");
+            data.kpi.log("gang_bet_result", o.id, o.name, b.npcId, b.payout, "stake=" + b.stake + ",share=" + b.share, "game", now);
+        }
+        for (String inst : touched) {   // そのレースに複数の手下が賭けていたら、合計の収支も伝える
+            long st = 0, pay = 0, sh = 0; int c = 0; boolean pending = false; String race = "";
+            for (BetRec b : o.bets) if (b.instId.equals(inst)) { c++; st += b.stake; pay += b.payout; sh += b.share; race = b.race; if (!b.done) pending = true; }
+            if (c >= 2 && !pending) tellBet(o, "§e[" + label() + "] §f「" + race + "」の賭け合計(" + c + "人) 賭け " + Money.fmt(st) + " / 払戻 " + Money.fmt(pay) + " / 組織の取り分 " + Money.fmt(sh) + "  収支 " + signed(sh - st));
+        }
+        return dirty;
+    }
+
+    private static String signed(long v) { return (v >= 0 ? "+" : "-") + Money.fmt(Math.abs(v)); }
+
+    /** 組員が、手下の賭けの報告を自分のチャットで受け取るかを切り替える。 */
+    public synchronized Jobs.Res setBetChat(String uuid, boolean on, long now) {
+        load();
+        Org o = orgOf(uuid);
+        if (o == null) return no("組織に入っていません");
+        o.members.get(uuid).betChat = on;
+        save(o);
+        return new Jobs.Res(true, on ? "賭けの報告を、チャットで受け取ります" : "賭けの報告を、チャットで受け取らないようにしました", "", 0);
+    }
+
     private boolean collectWinnings(Org o, long now) {
         boolean dirty = false;
         for (Npc n : o.npcs) {
@@ -1095,13 +1180,11 @@ public final class Gang {
             long bal = eco().balance(id);
             if (bal <= 0) continue;
             if (!eco().withdraw(id, bal)) continue;
-            double pct = Math.min(TradeSettings.get("gang.bet.shareMax"), TradeSettings.get("gang.bet.shareBase") + (TradeSettings.get("gang.bet.shareMax") - TradeSettings.get("gang.bet.shareBase")) * n.trust / 100.0 + Math.min(30, mod(n, Dom.BET_SHARE)));
-            pct = Math.min(TradeSettings.get("gang.bet.shareMax"), pct);
+            double pct = sharePct(n);
             long share = Math.round(bal * pct / 100.0);
             o.treasury += share; n.wins++; n.earned += share; o.rep += 1 + share / Math.max(1, TradeSettings.l("gang.hire.cost"));
             gain(n, 8, 1);
             say(o, n.name + " の馬券が当たった(払戻 " + Money.fmt(bal) + "、組織へ " + Money.fmt(share) + "・" + Math.round(pct) + "%)", now);
-            tellOrg(o, "§6[" + label() + "] §f" + n.name + " の馬券が当たった! 組織に " + Money.fmt(share) + "(信頼度 " + n.trust + " で " + Math.round(pct) + "%)");
             data.kpi.log("gang_bet_win", o.id, o.name, n.id, bal, "share=" + share, "game", now);
             dirty = true;
         }
@@ -1117,7 +1200,43 @@ public final class Gang {
         return Json.map("id", n.id, "name", n.name, "look", (long) n.look, "lv", (long) n.lv, "xp", n.xp, "need", 50L * n.lv, "trust", (long) n.trust, "ab", ab, "skills", sk, "slots", (long) skillSlots(n), "task", n.task.name(), "taskLabel", n.task.label,
                 "rank", (long) n.rank, "rankName", npcRankName(n.rank), "rankNeedLv", rankNeedLv(Math.min(MAX_RANK, n.rank + 1)), "canRankUp", n.rank < MAX_RANK && n.lv >= rankNeedLv(n.rank + 1), "stake", rankStake(n.rank),
                 "betTier", (long) rankTier(n.rank), "sense", Math.round(sense(n) * 100), "betsToday", (long) n.betsToday, "watching", n.task == Task.WATCH && !n.arg.isEmpty(), "arrived", n.task == Task.WATCH && !n.arg.isEmpty() && now >= n.arriveMs,
-                "leftMin", n.taskEnd > now ? Math.max(0, Ops.elapsed(now, n.taskEnd)) / 60_000L : 0L, "wage", wageOf(n), "unpaid", (long) n.unpaid, "bets", n.bets, "wins", n.wins, "raids", n.raids, "errands", n.errands, "earned", n.earned);
+                "leftMin", n.taskEnd > now ? Math.max(0, Ops.elapsed(now, n.taskEnd)) / 60_000L : 0L, "wage", wageOf(n), "unpaid", (long) n.unpaid, "bets", n.bets, "wins", n.wins, "raids", n.raids, "errands", n.errands, "earned", n.earned, "learn", learnList(n));
+    }
+
+    /** 訓練できるスキルの一覧(次のレベル・できない理由つき)。画面はこれだけを見て選ばせる。 */
+    private static List<Object> learnList(Npc n) {
+        List<Object> l = new ArrayList<>();
+        for (Sk s : SKILLS.values()) {
+            int cur = n.skills.getOrDefault(s.id, 0);
+            String why = skillBlock(n, s);
+            l.add(Json.map("id", s.id, "name", s.name, "cat", s.cat, "tier", (long) s.tier, "cur", (long) cur, "next", (long) (cur + 1), "ok", why == null, "why", why == null ? "" : why, "need", (long) s.need(), "abil", (long) s.abil));
+        }
+        return l;
+    }
+
+    /** 手下1人の詳細: 能力・状態に加えて、賭けの成績(件数・当たり・賭け額・払戻・収支)と直近の履歴。 */
+    public synchronized Map<String, Object> npcDetail(Org o, Npc n, long now) {
+        Map<String, Object> m = npcView(n, now);
+        long cnt = 0, hit = 0, st = 0, pay = 0, sh = 0, pend = 0;
+        List<Object> hist = new ArrayList<>();
+        for (BetRec b : o.bets) {
+            if (!b.npcId.equals(n.id)) continue;
+            cnt++; st += b.stake;
+            if (b.done) { pay += b.payout; sh += b.share; if (b.payout > 0) hit++; } else pend++;
+            if (hist.size() < 15) hist.add(b.toMap());
+        }
+        m.put("betStats", Json.map("count", cnt, "hit", hit, "pending", pend, "stake", st, "payout", pay, "share", sh, "net", sh - (st - betPendingStake(o, n))));
+        m.put("betLog", hist);
+        return m;
+    }
+
+    private static long betPendingStake(Org o, Npc n) { long s = 0; for (BetRec b : o.bets) if (b.npcId.equals(n.id) && !b.done) s += b.stake; return s; }
+
+    /** 組織の賭けの合計(終わったもの)。 */
+    public static Map<String, Object> betTotals(Org o) {
+        long cnt = 0, hit = 0, st = 0, pay = 0, sh = 0, pend = 0;
+        for (BetRec b : o.bets) { if (!b.done) { pend++; continue; } cnt++; st += b.stake; pay += b.payout; sh += b.share; if (b.payout > 0) hit++; }
+        return Json.map("count", cnt, "hit", hit, "pending", pend, "stake", st, "payout", pay, "share", sh, "net", sh - st);
     }
 
     public synchronized Map<String, Object> view(String uuid, long now) {
@@ -1130,7 +1249,8 @@ public final class Gang {
         Role me = roleOf(uuid);
         List<Object> mem = new ArrayList<>();
         for (Map.Entry<String, Mem> e : o.members.entrySet()) mem.add(Json.map("uuid", e.getKey(), "name", e.getValue().name, "role", e.getValue().role.name(), "roleLabel", e.getValue().role.label, "online", online.test(e.getKey())));
-        List<Object> nl = new ArrayList<>(); for (Npc n : o.npcs) nl.add(npcView(n, now));
+        List<Object> nl = new ArrayList<>(); for (Npc n : o.npcs) nl.add(npcDetail(o, n, now));
+        List<Object> bl = new ArrayList<>(); for (BetRec b : o.bets) { if (bl.size() >= 60) break; bl.add(b.toMap()); }
         List<Object> ops = new ArrayList<>(); for (RaidOp r : o.ops) ops.add(Json.map("target", r.targetName, "leftMin", Math.max(0, Ops.elapsed(now, r.endMs)) / 60_000L, "npcs", (long) r.npcs.size()));
         List<Object> rc = new ArrayList<>(); for (Recruit c : recruits(o.id, now)) {
             List<Object> ab = new ArrayList<>(); for (int a : c.ab) ab.add((long) a);
@@ -1139,7 +1259,7 @@ public final class Gang {
         }
         long next = repForRank(Math.min(5, o.rank() + 1));
         Map<String, Object> om = Json.map("id", o.id, "name", o.name, "color", (long) o.color, "treasury", o.treasury, "rep", o.rep, "rank", (long) o.rank(), "rankName", rankName(o.rank()), "nextRep", o.rank() >= 5 ? 0L : next, "slots", (long) slots(o),
-                "role", me == null ? "" : me.name(), "roleLabel", me == null ? "" : me.label, "members", mem, "npcs", nl, "ops", ops, "recruits", rc, "log", new ArrayList<Object>(o.log), "defense", (long) defense(o),
+                "role", me == null ? "" : me.name(), "roleLabel", me == null ? "" : me.label, "betChat", o.members.get(uuid) != null && o.members.get(uuid).betChat, "bets", bl, "betTotals", betTotals(o), "members", mem, "npcs", nl, "ops", ops, "recruits", rc, "log", new ArrayList<Object>(o.log), "defense", (long) defense(o),
                 "can", Json.map("invite", can(me, Perm.INVITE), "kick", can(me, Perm.KICK), "promote", can(me, Perm.PROMOTE), "hire", can(me, Perm.HIRE), "assign", can(me, Perm.ASSIGN), "train", can(me, Perm.TRAIN), "raid", can(me, Perm.RAID), "withdraw", can(me, Perm.WITHDRAW), "dissolve", can(me, Perm.DISSOLVE)));
         m.put("org", om);
         return m;
@@ -1150,6 +1270,18 @@ public final class Gang {
         List<Object> l = new ArrayList<>();
         for (Org o : orgs.values()) l.add(Json.map("id", o.id, "name", o.name, "members", (long) o.members.size(), "npcs", (long) o.npcs.size(), "treasury", o.treasury, "rep", o.rep, "rank", (long) o.rank(), "boss", o.members.containsKey(o.boss) ? o.members.get(o.boss).name : ""));
         return Json.map("orgs", l, "skillCount", (long) SKILLS.size());
+    }
+
+    /** 管理: 1つの組織の中身(組員・手下ごとの能力/スキル/状態/賭けの成績・組織の賭け履歴)。 */
+    public synchronized Map<String, Object> adminOrg(String orgId, long now) {
+        load();
+        Org o = org(orgId);
+        if (o == null) return null;
+        List<Object> mem = new ArrayList<>();
+        for (Map.Entry<String, Mem> e : o.members.entrySet()) mem.add(Json.map("uuid", e.getKey(), "name", e.getValue().name, "role", e.getValue().role.name(), "joinMs", e.getValue().joinMs, "seenMs", e.getValue().seenMs, "betChat", e.getValue().betChat));
+        List<Object> nl = new ArrayList<>(); for (Npc n : o.npcs) nl.add(npcDetail(o, n, now));
+        List<Object> bl = new ArrayList<>(); for (BetRec b : o.bets) { if (bl.size() >= 100) break; bl.add(b.toMap()); }
+        return Json.map("id", o.id, "name", o.name, "boss", o.boss, "treasury", o.treasury, "rep", o.rep, "members", mem, "npcs", nl, "bets", bl, "betTotals", betTotals(o), "abil", new ArrayList<Object>(Arrays.asList((Object[]) ABIL)));
     }
 
     public synchronized Jobs.Res adminDissolve(String orgId, long now) { Org o = org(orgId); if (o == null) return no("その組織はありません"); return dissolveInternal(o, o.boss, now); }

@@ -6,6 +6,29 @@ const WE_FMT = ms => { ms = Math.max(0, ms); const m = Math.floor(ms / 60000); r
 const WE_TIME = t => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const WE_LOCAL = t => { const d = new Date(t); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 
+let gangOpenOrg = null;
+// 組織の中身: 組員・手下ごとの能力/スキル/状態/賭けの成績・組織の賭け履歴
+function gangDetailCard(d) {
+  const G0 = n => Number(n || 0).toLocaleString('ja-JP');
+  const sg = v => (v > 0 ? '+' : '') + G0(v);
+  const col = v => 'color:' + (v > 0 ? '#3fcf8e' : v < 0 ? '#e5484d' : 'inherit');
+  const bt = d.betTotals || {};
+  const betRow = b => h('tr', {}, h('td', {}, kdt(b.ms)), h('td', {}, b.npcName), h('td', {}, `${b.race || ''} ${b.venue || ''}`), h('td', {}, `${b.type} ${b.picks}`), h('td', {}, G0(b.stake)), h('td', {}, b.done ? G0(b.payout) : '結果待ち'), h('td', {}, b.done ? G0(b.share) : '-'), h('td', { style: b.done ? col(b.share - b.stake) : '' }, b.done ? sg(b.share - b.stake) : '-'));
+  return h('div', { class: 'card' }, h('div', { class: 'bar', style: 'margin:0 0 8px' }, h('h3', { style: 'margin:0;flex:1' }, `組織「${d.name}」の中身`), h('button', { class: 'ghost', onclick: () => { gangOpenOrg = null; go(TAB); } }, '閉じる')),
+    h('p', { class: 'hint' }, `ボス ${d.boss} / 資金 ${G0(d.treasury)} / 評判 ${G0(d.rep)}`),
+    h('h4', {}, `組員(${(d.members || []).length}人)`),
+    h('table', {}, h('tr', {}, ['名前', '役職', '参加', '最後に見た', '賭けの報告'].map(x => h('th', {}, x))), ...(d.members || []).map(m => h('tr', {}, h('td', {}, m.name), h('td', {}, m.role), h('td', {}, kdt(m.joinMs)), h('td', {}, m.seenMs ? kdt(m.seenMs) : '-'), h('td', {}, m.betChat ? 'オン' : 'オフ')))),
+    h('h4', {}, `手下(NPC ${(d.npcs || []).length}人)`),
+    (d.npcs || []).length ? h('div', {}, ...(d.npcs || []).map(n => { const s = n.betStats || {}; return h('details', { style: 'margin:6px 0' },
+      h('summary', {}, h('b', {}, n.name), ` Lv${n.lv} ・ ${n.rankName || ''} ・ 仕事:${n.task} ・ 賭け ${s.count || 0}件(当たり ${s.hit || 0}) 収支 `, h('span', { style: col(s.net || 0) }, sg(s.net || 0))),
+      h('p', {}, (d.abil || []).map((a, i) => `${a} ${(n.ab || [])[i] ?? '-'}`).join(' / '), ` ・ 信頼 ${n.trust} ・ 勘 ${n.sense}% ・ 日給 ${G0(n.wage)} ・ 未払い ${n.unpaid} ・ 賭け ${n.bets}回 勝ち ${n.wins} ・ 襲撃 ${n.raids} ・ 用事 ${n.errands}`),
+      h('p', {}, h('b', {}, 'スキル: '), (n.skills || []).length ? n.skills.map(k => `${k.cat}/${k.name} Lv${k.lv}`).join(', ') : 'まだ覚えていません', `(枠 ${(n.skills || []).length}/${n.slots})`),
+      h('p', {}, h('b', {}, '賭けの成績: '), `賭けた額 ${G0(s.stake || 0)} ・ 払戻 ${G0(s.payout || 0)} ・ 組織の取り分 ${G0(s.share || 0)} ・ 結果待ち ${s.pending || 0}件`),
+      (n.betLog || []).length ? h('table', {}, h('tr', {}, ['時刻', '', 'レース', '券', '賭け', '払戻', '取り分', '収支'].map(x => h('th', {}, x))), ...n.betLog.map(betRow)) : null); })) : h('p', { class: 'hint' }, '手下はいません。'),
+    h('h4', {}, '組織の賭け履歴(新しい順・最大100件)'),
+    h('p', { class: 'hint' }, `終わった賭け ${bt.count || 0}件 / 賭けた額 ${G0(bt.stake || 0)} / 払戻 ${G0(bt.payout || 0)} / 取り分 ${G0(bt.share || 0)} / 収支 ${sg(bt.net || 0)}`),
+    (d.bets || []).length ? h('table', {}, h('tr', {}, ['時刻', '手下', 'レース', '券', '賭け', '払戻', '取り分', '収支'].map(x => h('th', {}, x))), ...d.bets.map(betRow)) : h('p', { class: 'hint' }, 'まだ賭けていません。'));
+}
 async function renderWorld(want) {
   want = want || 'events'; const TAB = want === 'events' ? 'world' : want;
   const sec = {}; let cur = 'events'; const put = (...c) => { (sec[cur] = sec[cur] || []).push(...c); };
@@ -155,17 +178,19 @@ async function renderWorld(want) {
   cur = 'gang';
   // ---- ギャング(組織・手下・襲撃・賭け)
   const gk = await api('GET', 'gang');
+  const gdet = gangOpenOrg ? await api('GET', 'gang/org/' + encodeURIComponent(gangOpenOrg)).catch(e => { toast(e.message, true); gangOpenOrg = null; return null; }) : null;
   const gInputs = {};
   const gset = (gk.settings || []).map(it => { const i = tnum(it.value, it.min, it.max, Number.isInteger(it.def) && Number.isInteger(it.min) ? 1 : 0.01); i.dataset.cur = it.value; gInputs[it.key] = i; return tfield(it.label, i, it.note); });
   put(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'ギャング(組織・手下・襲撃・賭け)'),
     h('p', { class: 'hint' }, `プレイヤーが作る組織です。手下(NPC)は5つの能力と${gk.skillCount}種類のスキルを持ちます。襲撃は相手の同意なしに行われますが、財布の現金の一部だけ・預金は奪えない・安全な場所やオフラインの人は対象外・クールダウンありです。お金は、賭けの元手(組織の資金)・給料・訓練で出ていき、勝ちの一部だけが組織に戻ります。`),
     (gk.orgs || []).length ? h('table', {}, h('tr', {}, ['ID', '名前', 'ボス', '人数', '手下', '資金', '評判', 'ランク', ''].map(x => h('th', {}, x))),
       ...gk.orgs.map(o => h('tr', {}, h('td', {}, o.id), h('td', {}, o.name), h('td', {}, o.boss), h('td', {}, String(o.members)), h('td', {}, String(o.npcs)), h('td', {}, G0(o.treasury)), h('td', {}, G0(o.rep)), h('td', {}, String(o.rank)),
-        h('td', {}, h('button', { class: 'danger', onclick: async () => { if (confirm(`「${o.name}」を解散しますか?(資金は組員に分けられます)`)) { const r = await call(() => api('POST', 'gang/dissolve', { id: o.id }), null); if (r) { toast(r.message || 'OK', r.ok === false); go(TAB); } } } }, '解散'))))) : h('p', { class: 'hint' }, 'まだ組織がありません。'),
+        h('td', {}, h('button', { class: 'ghost', onclick: () => { gangOpenOrg = gangOpenOrg === o.id ? null : o.id; go(TAB); } }, gangOpenOrg === o.id ? '詳細を閉じる' : '詳細'), ' ', h('button', { class: 'danger', onclick: async () => { if (confirm(`「${o.name}」を解散しますか?(資金は組員に分けられます)`)) { const r = await call(() => api('POST', 'gang/dissolve', { id: o.id }), null); if (r) { toast(r.message || 'OK', r.ok === false); go(TAB); } } } }, '解散'))))) : h('p', { class: 'hint' }, 'まだ組織がありません。'),
     h('h4', {}, 'ギャングの設定'), h('div', { class: 'row' }, ...gset),
     h('div', { class: 'bar' }, h('button', { class: 'primary', onclick: async () => {
       const values = {}; for (const [k, i] of Object.entries(gInputs)) if (i.value !== '' && +i.value !== +i.dataset.cur) values[k] = +i.value;
       const r = await call(() => api('PUT', 'trade-settings', { values }), null); if (r) { toast(`${r.changed}件を保存しました`); go(TAB); } } }, 'ギャングの設定を保存'))));
+  if (gdet) put(gangDetailCard(gdet));
 
   cur = 'concierge';
   // ---- コンシェルジュ・倉庫番(清掃・朝の届け物・ルームサービス・通報・見回り・迷子の馬)
