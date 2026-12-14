@@ -670,6 +670,10 @@ public final class UiService {
         Map<String, Object> a;
         try { a = json == null || json.isBlank() ? new HashMap<>() : Json.parseObject(json); } catch (RuntimeException e) { return; }
         try {
+            if (ks.jobs() != null && ks.jobs().isDown(p) && !action.startsWith("down.")) {   // 倒れている間は、ダウンの画面の操作だけ(ほかの画面は開かない・操作できない)
+                synchronized (ks.ranchLock()) { ks.jobs().pushDown(p, "", true); }
+                return;
+            }
             RanchService rs = ks.ranch();
             RanchService.Result r;
             String horseId = Json.str(a, "horse", "");
@@ -721,6 +725,10 @@ public final class UiService {
                 Map<String, Object> bv;
                 synchronized (ks.ranchLock()) { bv = ks.bank().uiAction(p, action, a); }
                 if (bv != null) push(p, "bank", bv);
+                return;
+            }
+            if (action.startsWith("down.")) {   // ダウンの専用画面(獣医を呼ぶ・諦める)
+                synchronized (ks.ranchLock()) { ks.jobs().downAction(p, action.substring("down.".length())); }
                 return;
             }
             if (action.startsWith("train.")) {   // ジョブ訓練場の専用画面(遊び方・ミニゲーム・結果)

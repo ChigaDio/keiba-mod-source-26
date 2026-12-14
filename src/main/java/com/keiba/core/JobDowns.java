@@ -51,6 +51,19 @@ public final class JobDowns {
         return Math.max(0, TradeSettings.l("job.vet.bleedSec") + d.extraSec - (now - d.startMs) / 1000);
     }
 
+    /** 残りのミリ秒(0 になったら、ふつうの死亡)。画面の秒数・インジケーター用。 */
+    public synchronized long remainingMs(String uuid, long now) {
+        Down d = downs.get(uuid);
+        if (d == null) return 0;
+        return Math.max(0, (TradeSettings.l("job.vet.bleedSec") + d.extraSec) * 1000L - (now - d.startMs));
+    }
+
+    /** 倒れてから出血が終わるまでの全体(ミリ秒)。インジケーターの全長。 */
+    public synchronized long totalMs(String uuid) {
+        Down d = downs.get(uuid);
+        return d == null ? 0 : (TradeSettings.l("job.vet.bleedSec") + d.extraSec) * 1000L;
+    }
+
     /** 時間切れになったダウンを取り出す(取り出したものは消える)。 */
     public synchronized List<Down> takeExpired(long now) {
         List<Down> out = new ArrayList<>();

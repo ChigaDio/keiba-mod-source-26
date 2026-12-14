@@ -28,6 +28,17 @@ public final class UiManager {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
+        if (screen.equals("down")) {   // ダウンの専用画面(タブレットではない。閉じられない。サーバーが終わりを知らせたら閉じる)
+            boolean active = Json.b(vm, "active", false);
+            net.minecraft.client.gui.screens.Screen cur = mc.gui.screen();
+            if (cur instanceof DownScreen ds) {
+                ds.update(vm);
+            } else if (active && (cur == null || cur instanceof ViewScreen || !cur.getClass().getSimpleName().equals("ChatScreen"))) {
+                current = null;
+                mc.setScreenAndShow(new DownScreen(vm));
+            }
+            return;
+        }
         if (screen.equals("train")) {   // ジョブ訓練場の専用画面(遊び方・ミニゲーム・結果)
             if (mc.gui.screen() instanceof TrainScreen ts) {
                 ts.update(vm);

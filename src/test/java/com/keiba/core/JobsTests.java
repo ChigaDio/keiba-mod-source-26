@@ -233,6 +233,9 @@ public class JobsTests {
         check(JobDowns.enabled(), "(ダウン)標準で有効");
         dn.start(pa, "患者", "minecraft:overworld", 10, 64, 10, now);
         check(dn.isDown(pa) && dn.remainingSec(pa, now) == TradeSettings.l("job.vet.bleedSec"), "(ダウン)ダウンして残り時間が数えられる");
+        check(dn.totalMs(pa) == TradeSettings.l("job.vet.bleedSec") * 1000L && dn.remainingMs(pa, now) == dn.totalMs(pa), "(ダウン)全長と残りがミリ秒で取れる(画面の秒数・インジケーター用)");
+        check(dn.remainingMs(pa, now + 1500) == dn.totalMs(pa) - 1500 && dn.remainingMs(pa, now + dn.totalMs(pa) + 9999) == 0, "(ダウン)時間が進むと減り、0より下にならない");
+        check(dn.remainingMs("nobody", now) == 0 && dn.totalMs("nobody") == 0, "(ダウン)倒れていない人は0");
         check(!dn.call(pa, List.of(), now).ok, "(ダウン)オンラインの獣医がいないと呼べない(諦めるだけ)");
         check(!dn.call(pa, List.of(ot), now).ok, "(ダウン)獣医でない人には届かない");
         check(dn.call(pa, List.of(vt, vt2), now).ok && dn.calls().size() == 1, "(ダウン)獣医を呼ぶと呼び出しに載る");

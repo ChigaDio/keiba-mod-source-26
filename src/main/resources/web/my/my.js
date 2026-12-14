@@ -715,73 +715,113 @@ function ggRadar(ab, labels, col) {
   const axes = ab.map((v, i) => { const e = pt(i, 1); const l = pt(i, 1.3); return `<line x1="${cx}" y1="${cy}" x2="${e[0]}" y2="${e[1]}" stroke="rgba(255,255,255,.14)"/><text x="${l[0]}" y="${l[1] + 3}" text-anchor="middle" font-size="9" fill="#C9C2AE">${esc((labels || [])[i] || '')}</text>`; }).join('');
   return `<svg class="gg-radar" viewBox="0 0 120 118" width="132" height="130" aria-hidden="true">${[0.34, 0.67, 1].map(k => `<polygon points="${ring(k)}" fill="none" stroke="rgba(255,255,255,.14)"/>`).join('')}${axes}<polygon points="${poly}" fill="${col}" fill-opacity=".42" stroke="${col}" stroke-width="1.6"/></svg>`;
 }
-const ggUI = { tab: 'org', open: '' };
+// ---- 組織ページ(作り直し): 左に名簿、右に選んだ手下の詳細と指令。色は組織の色が主役。入力欄は必ず濃い地に白い字。
+const ggUI = { tab: 'org', sel: '' };
+const GX_IC = {
+  org: '<path d="M4 20V9l8-5 8 5v11M9 20v-6h6v6"/>', npc: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 6.5a3 3 0 0 1 0 5.5M18 14.5c2 .7 3.5 2.6 3.5 5.5"/>',
+  hire: '<circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.5 2.7-6 6-6s6 2.5 6 6M18 8v6M15 11h6"/>', ops: '<path d="M4 4l16 16M14 4h6v6M10 20H4v-6M4 10V4h6M20 14v6h-6"/>',
+  log: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7"/>', IDLE: '<path d="M8 5v14M16 5v14"/>', WATCH: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  ERRAND: '<path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/>', GUARD: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  AID: '<path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11M11 10V4.5a1.5 1.5 0 0 1 3 0V11M14 10V6a1.5 1.5 0 0 1 3 0v8c0 4-2.5 7-6 7-3 0-5-2-6.5-4.5L3 13.5a1.5 1.5 0 0 1 2.4-1.6L8 14"/>',
+  coin: '<circle cx="12" cy="12" r="8"/><path d="M12 7v10M9.5 9.5c0-1 1-1.7 2.5-1.7s2.5.7 2.5 1.7-1 1.5-2.5 1.7-2.5.8-2.5 1.8 1 1.7 2.5 1.7 2.5-.7 2.5-1.7"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>', star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+};
+const gxIc = (k, s) => `<svg class="gx-ic" width="${s || 18}" height="${s || 18}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${GX_IC[k] || ''}</svg>`;
+const GX_TASKS = [
+  ['IDLE', '待機', '何もせず待ちます。組織の守りに数えられます'],
+  ['WATCH', '観戦(賭け)', '建っている競馬場の「ねらい目」のレースへ向かい、役職ランクに応じた馬券を買います。終わったら次のレースへ'],
+  ['ERRAND', 'お使い', 'しばらく出かけて、報酬を持ち帰ります(1日の回数に上限があります)'],
+  ['GUARD', '護衛', 'あなたのそばについて守ります(守りが2倍。そばに姿が出るのは護衛のときだけ)'],
+  ['AID', 'お手伝い', '金庫破りの手伝いに備えて待ちます'],
+];
+const GX_RANKS = ['見習い', '下っ端', '兄貴分', '若頭', '右腕'];
+const gxStars = (n, max) => Array.from({ length: max || 5 }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
 async function vGang() {
   fastMs = 8000;
   const d = await api('gang');
   const L = d.label || '組織';
-  if (!d.on) { shell('gang', L, `<div class="panel empty"><b>${esc(L)}は、いまお休み中です</b></div>`); return; }
+  if (!d.on) { shell('gang', L, `<div class="gx"><div class="gx-empty"><b>${esc(L)}は、いまお休み中です</b></div></div>`); return; }
   const o = d.org;
-  const inv = (d.invites || []).map(i => `<div class="row sb"><span>「${esc(i.name)}」から誘い(${i.members}人)</span><span><button class="btn pri sm" data-act="gg" data-op="accept" data-id="${esc(i.id)}">入る</button> <button class="btn sm" data-act="gg" data-op="decline" data-id="${esc(i.id)}">断る</button></span></div>`).join('');
+  const inv = (d.invites || []).map(i => `<div class="gx-invite"><span>「${esc(i.name)}」から誘い(${i.members}人)</span><span><button class="gx-btn pri" data-act="gg" data-op="accept" data-id="${esc(i.id)}">入る</button><button class="gx-btn" data-act="gg" data-op="decline" data-id="${esc(i.id)}">断る</button></span></div>`).join('');
   if (!o) {
-    shell('gang', L, `<div class="gg">${inv ? `<div class="panel"><h3>誘い</h3>${inv}</div>` : ''}<div class="panel" style="margin-top:12px"><h3>${esc(L)}を作る</h3>
-      <div class="small muted">仲間を集め、手下(NPC)を雇って、競馬場で賭けさせたり、お使い・襲撃・取り立てに出したりできます。費用 <b class="num">${G(d.createCost)}</b> G(消えます)。</div>
-      <div class="row" style="margin-top:8px"><input type="text" id="gg-name" maxlength="${d.nameMax}" placeholder="名前(${d.nameMax}文字まで)" style="flex:1;min-width:180px"><button class="btn pri" data-act="gg" data-op="create">作る</button></div>
-      <div class="small muted" style="margin-top:6px">襲撃は、相手の同意なしに行われます(財布の現金だけ・預金は奪えません・安全な場所やオフラインの人は対象外・クールダウンあり)。お金は銀行に預けて守りましょう。</div></div></div>`);
+    shell('gang', L, `<div class="gx">${inv ? `<section class="gx-card"><h3>誘い</h3>${inv}</section>` : ''}
+      <section class="gx-start"><div class="gx-start-mark">${gxIc('org', 40)}</div><div><h2>${esc(L)}を作る</h2>
+        <p>仲間を集め、手下(NPC)を雇って、競馬場で賭けさせたり、お使い・襲撃・取り立てに出したりできます。費用 <b class="num">${G(d.createCost)}</b> G(消えます)。</p>
+        <div class="gx-row"><input type="text" id="gg-name" maxlength="${d.nameMax}" placeholder="名前(${d.nameMax}文字まで)"><button class="gx-btn pri" data-act="gg" data-op="create">作る</button></div>
+        <p class="gx-note">襲撃は、相手の同意なしに行われます(財布の現金だけ・預金は奪えません・安全な場所やオフラインの人は対象外・クールダウンあり)。お金は銀行に預けて守りましょう。</p></div></section></div>`);
     return;
   }
   const can = o.can || {};
-  const tabs = [['org', L], ['npc', `手下 (${o.npcs.length}/${o.slots})`], ['hire', '雇う'], ['ops', '作戦'], ['log', 'ログ']].map(([k, t]) => `<button class="gg-tab ${ggUI.tab === k ? 'on' : ''}" data-act="ggtab" data-tab="${k}">${t}</button>`).join('');
   const gc = ggHex(o.color), prog = o.nextRep ? Math.min(100, o.rep * 100 / o.nextRep) : 100;
-  const head = `<section class="gg-crest"><div class="gg-emblem" aria-hidden="true"><span>${esc(o.name.slice(0, 1))}</span></div>
-    <div class="gg-id"><h2>${esc(o.name)}</h2><div class="gg-sub"><span class="gg-rank">${esc(o.rankName)}</span> ランク${o.rank} ・ あなたは ${esc(o.roleLabel)}</div>
-      <div class="gg-prog" role="img" aria-label="評判 ${G(o.rep)}"><i style="width:${prog}%"></i></div><div class="gg-subs">評判 ${G(o.rep)}${o.nextRep ? ' ・ 次のランクまで ' + G(Math.max(0, o.nextRep - o.rep)) : ' ・ 最高ランク'}</div></div>
-    <div class="gg-ledger"><div class="gg-k">組織の資金</div><div class="gg-v num">${G(o.treasury)}<small> G</small></div><div class="gg-shield">守り ${o.defense}%</div></div></section>`;
+  if (!o.npcs.some(n => n.id === ggUI.sel)) ggUI.sel = (o.npcs[0] || {}).id || '';
+  const nav = [{ k: 'org', t: L }, { k: 'npc', t: `手下 ${o.npcs.length}/${o.slots}` }, { k: 'hire', t: '雇う' }, { k: 'ops', t: '作戦' }, { k: 'log', t: '記録' }]
+    .map(x => `<button class="gx-tab ${ggUI.tab === x.k ? 'on' : ''}" data-act="ggtab" data-tab="${x.k}">${gxIc(x.k)}<span>${x.t}</span></button>`).join('');
+  const hero = `<section class="gx-hero"><div class="gx-mono" aria-hidden="true"><span>${esc(o.name.slice(0, 1))}</span></div>
+    <div class="gx-who"><h2>${esc(o.name)}</h2><div class="gx-rankline"><span class="gx-stars" title="ランク${o.rank}">${gxStars(o.rank, 5)}</span><b>${esc(o.rankName)}</b><span>あなたは ${esc(o.roleLabel)}</span></div>
+      <div class="gx-meter" role="img" aria-label="評判 ${G(o.rep)}"><i style="width:${prog}%"></i></div><div class="gx-meter-t">評判 ${G(o.rep)}${o.nextRep ? ' ・ 次のランクまであと ' + G(Math.max(0, o.nextRep - o.rep)) : ' ・ 最高ランク'}</div></div>
+    <div class="gx-fig"><div><small>${gxIc('coin', 14)} 組織の資金</small><b class="num">${G(o.treasury)}<em> G</em></b></div>
+      <div class="gx-fig2"><span>${gxIc('shield', 14)} 守り <b>${o.defense}%</b></span><span>${gxIc('npc', 14)} 手下 <b>${o.npcs.length}/${o.slots}</b></span></div></div></section>`;
   let body = '';
   if (ggUI.tab === 'org') {
-    const mem = o.members.map(m => `<li class="gg-mem ${m.online ? 'on' : ''}"><span class="gg-av">${esc(m.name.slice(0, 1))}<i title="${m.online ? 'オンライン' : 'オフライン'}"></i></span><span class="gg-mn"><b>${esc(m.name)}</b><small class="gg-role r-${esc(m.role)}">${esc(m.roleLabel)}</small></span><span class="gg-act">${can.promote && m.role === 'MEMBER' ? `<button class="btn sm" data-act="gg" data-op="promote" data-uuid="${esc(m.uuid)}" data-role="CAPTAIN">幹部にする</button>` : ''}${can.promote && m.role === 'CAPTAIN' ? `<button class="btn sm" data-act="gg" data-op="promote" data-uuid="${esc(m.uuid)}" data-role="MEMBER">組員に戻す</button> <button class="btn sm" data-act="gg" data-op="transfer" data-uuid="${esc(m.uuid)}" data-sure="ボスを ${esc(m.name)} に譲りますか?">ボスを譲る</button>` : ''}${can.kick && m.role !== 'BOSS' && !(m.role === 'CAPTAIN' && o.role !== 'BOSS') ? ` <button class="btn sm" data-act="gg" data-op="kick" data-uuid="${esc(m.uuid)}" data-sure="${esc(m.name)} を追い出しますか?">追い出す</button>` : ''}</span></li>`).join('');
-    body = `<div class="panel"><h3>仲間</h3><ul style="list-style:none;padding:0">${mem}</ul>
-      ${can.invite ? `<div class="row" style="margin-top:8px"><input type="text" id="gg-inv" placeholder="誘うプレイヤーの名前" style="flex:1;min-width:160px"><button class="btn" data-act="gg" data-op="invite">誘う</button></div>` : ''}</div>
-      <div class="panel" style="margin-top:12px"><h3>資金</h3>
-        <div class="row"><label>金額 <input type="number" id="gg-amt" min="0" style="width:140px"> 万G</label><button class="btn pri" data-act="gg" data-op="donate">入れる</button>${can.withdraw ? '<button class="btn" data-act="gg" data-op="withdraw">引き出す(ボス)</button>' : ''}</div>
-        <div class="small muted" style="margin-top:6px">資金は、手下の給料・雇う費用・訓練・賭けの元手に使われます。ボスの引き出しは1日に上限があります。</div></div>
-      <div class="panel" style="margin-top:12px"><h3>設定</h3><div class="row">${o.role === 'BOSS' ? `<input type="text" id="gg-ren" maxlength="${d.nameMax}" value="${esc(o.name)}" style="width:200px"><button class="btn" data-act="gg" data-op="rename">名前を変える</button>` : ''}
-        <button class="btn" data-act="gg" data-op="leave" data-sure="${esc(L)}を抜けますか?">抜ける</button>${can.dissolve ? `<button class="btn danger" data-act="gg" data-op="dissolve" data-sure="解散しますか?(資金は組員で分け、手下は去ります)">解散する</button>` : ''}</div>
-        <div class="small muted" style="margin-top:6px">ボスが長く来ないと、幹部(いなければ古参の組員)がボスを引き継ぎます。</div></div>`;
-  } else if (ggUI.tab === 'npc' || ggUI.tab === 'ops') {
-    const skillOpts = (n) => d.skills.filter(s => n.ab[s.abil] >= s.need && (n.skills.find(k => k.id === s.id) || { lv: 0 }).lv < 5).map(s => `<option value="s:${s.id}">${esc(s.cat)}/${esc(s.name)}(段階${s.tier})</option>`).join('');
-    const card = n => {
-      const tasks = ['IDLE', 'WATCH', 'ERRAND', 'GUARD', 'AID'].map(t => ({ IDLE: '待機', WATCH: '観戦(賭け)', ERRAND: 'お使い', GUARD: '護衛', AID: '金庫破りの手伝い待ち' }[t] && `<button class="btn sm ${n.task === t ? 'pri' : ''}" data-act="gg" data-op="assign" data-npc="${n.id}" data-task="${t}" ${can.assign ? '' : 'disabled'}>${{ IDLE: '待機', WATCH: '観戦(賭け)', ERRAND: 'お使い', GUARD: '護衛', AID: '手伝い待ち' }[t]}</button>`)).join(' ');
-      const ab = n.ab.map((v, i) => `<div class="gg-ab"><span>${esc(d.abil[i])}</span>${ggBar(v, 100, gc)}<b class="num">${v}</b>${can.train && n.task !== 'TRAIN' ? `<button class="btn sm" data-act="gg" data-op="train" data-npc="${n.id}" data-what="a:${i}">鍛える</button>` : ''}</div>`).join('');
-      const sk = n.skills.map(s => `<span class="chip" title="${esc(s.desc)}">${esc(s.name)} Lv${s.lv}</span>`).join(' ') || '<span class="small muted">スキルなし</span>';
+    const mem = o.members.map(m => `<li class="gx-mem ${m.online ? 'on' : ''}"><span class="gx-av">${esc(m.name.slice(0, 1))}<i title="${m.online ? 'オンライン' : 'オフライン'}"></i></span><span class="gx-mn"><b>${esc(m.name)}</b><small class="r-${esc(m.role)}">${esc(m.roleLabel)}</small></span><span class="gx-acts">${can.promote && m.role === 'MEMBER' ? `<button class="gx-btn sm" data-act="gg" data-op="promote" data-uuid="${esc(m.uuid)}" data-role="CAPTAIN">幹部にする</button>` : ''}${can.promote && m.role === 'CAPTAIN' ? `<button class="gx-btn sm" data-act="gg" data-op="promote" data-uuid="${esc(m.uuid)}" data-role="MEMBER">組員に戻す</button><button class="gx-btn sm" data-act="gg" data-op="transfer" data-uuid="${esc(m.uuid)}" data-sure="ボスを ${esc(m.name)} に譲りますか?">ボスを譲る</button>` : ''}${can.kick && m.role !== 'BOSS' && !(m.role === 'CAPTAIN' && o.role !== 'BOSS') ? `<button class="gx-btn sm bad" data-act="gg" data-op="kick" data-uuid="${esc(m.uuid)}" data-sure="${esc(m.name)} を追い出しますか?">追い出す</button>` : ''}</span></li>`).join('');
+    body = `<div class="gx-grid"><section class="gx-card"><h3>仲間</h3><ul class="gx-list">${mem}</ul>
+        ${can.invite ? `<div class="gx-row"><input type="text" id="gg-inv" placeholder="誘うプレイヤーの名前"><button class="gx-btn" data-act="gg" data-op="invite">誘う</button></div>` : ''}</section>
+      <div class="gx-stack"><section class="gx-card"><h3>資金</h3><div class="gx-row"><label>金額 <input type="number" id="gg-amt" min="0" placeholder="0"> 万G</label><button class="gx-btn pri" data-act="gg" data-op="donate">入れる</button>${can.withdraw ? '<button class="gx-btn" data-act="gg" data-op="withdraw">引き出す(ボス)</button>' : ''}</div>
+        <p class="gx-note">資金は、手下の給料・雇う費用・訓練・賭けの元手に使われます。ボスの引き出しは1日に上限があります。</p></section>
+      <section class="gx-card"><h3>設定</h3><div class="gx-row">${o.role === 'BOSS' ? `<input type="text" id="gg-ren" maxlength="${d.nameMax}" value="${esc(o.name)}"><button class="gx-btn" data-act="gg" data-op="rename">名前を変える</button>` : ''}
+        <button class="gx-btn" data-act="gg" data-op="leave" data-sure="${esc(L)}を抜けますか?">抜ける</button>${can.dissolve ? `<button class="gx-btn bad" data-act="gg" data-op="dissolve" data-sure="解散しますか?(資金は組員で分け、手下は去ります)">解散する</button>` : ''}</div>
+        <p class="gx-note">ボスが長く来ないと、幹部(いなければ古参の組員)がボスを引き継ぎます。</p></section></div></div>`;
+  } else if (ggUI.tab === 'npc') {
+    const dot = t => ({ IDLE: '#8A97A0', WATCH: '#5FB6E8', ERRAND: '#E8B85F', GUARD: '#5FD08F', AID: '#C58AE8', TRAIN: '#E8825F', RAID: '#E85F6B', COLLECT: '#E8825F' }[t] || '#8A97A0');
+    const roster = o.npcs.map(n => `<button class="gx-rrow ${n.id === ggUI.sel ? 'on' : ''}" data-act="ggsel" data-npc="${n.id}"><span class="gx-rph">${ggLook(n.look, o.color)}</span><span class="gx-rtx"><b>${esc(n.name)} <small>Lv${n.lv}</small></b><span class="gx-stars sm">${gxStars(n.rank, 5)}</span></span><span class="gx-rtask"><i style="background:${dot(n.task)}"></i>${esc(n.taskLabel)}</span></button>`).join('');
+    const n = o.npcs.find(x => x.id === ggUI.sel);
+    let det = '<div class="gx-empty"><b>手下はまだいません</b><span>「雇う」から、候補を雇いましょう</span></div>';
+    if (n) {
+      const free = ['IDLE', 'WATCH', 'GUARD', 'AID'].includes(n.task);
+      const why = !can.assign ? '指令は幹部以上が出せます' : !free ? `いま「${n.taskLabel}」の最中です${n.leftMin ? '(あと' + n.leftMin + '分)' : ''}` : '';
+      const tiles = GX_TASKS.map(([t, lb, ds]) => `<button class="gx-tile ${n.task === t ? 'on' : ''}" data-act="gg" data-op="assign" data-npc="${n.id}" data-task="${t}" ${why ? 'disabled' : ''} title="${esc(ds)}">${gxIc(t, 22)}<b>${lb}</b><small>${n.task === t ? '実行中' : ''}</small></button>`).join('');
+      const cur = GX_TASKS.find(x => x[0] === n.task);
+      const ab = n.ab.map((v, i) => `<div class="gx-ab"><span>${esc(d.abil[i])}</span>${ggBar(v, 100, gc)}<b class="num">${v}</b>${can.train && n.task !== 'TRAIN' ? `<button class="gx-btn xs" data-act="gg" data-op="train" data-npc="${n.id}" data-what="a:${i}" title="${esc(d.abil[i])}を鍛える">+</button>` : ''}</div>`).join('');
+      const sk = n.skills.map(s => `<span class="gx-chip" title="${esc(s.desc)}">${esc(s.name)} Lv${s.lv}</span>`).join('') || '<span class="gx-dim">スキルなし</span>';
+      const skillOpts = d.skills.filter(s => n.ab[s.abil] >= s.need && (n.skills.find(k => k.id === s.id) || { lv: 0 }).lv < 5).map(s => `<option value="s:${s.id}">${esc(s.cat)}/${esc(s.name)}(段階${s.tier})</option>`).join('');
       const ex = Math.min(100, n.xp * 100 / Math.max(1, n.need));
-      return `<article class="gg-card"><div class="gg-photo">${ggLook(n.look, o.color)}<span class="gg-no">No.${esc(String(n.id).slice(-3))}</span></div>
-        <div class="gg-main"><div class="gg-top"><h3>${esc(n.name)} <small>Lv${n.lv}</small></h3><span class="gg-task">${esc(n.taskLabel)}${n.leftMin ? ' ・ あと' + n.leftMin + '分' : ''}</span></div>
-        <div class="gg-meta"><span>経験 ${n.xp}/${n.need}<i class="gg-xp"><b style="width:${ex}%"></b></i></span><span>給料 ${G(n.wage)}/日</span><span>信頼 ${n.trust}${ggBar(n.trust, 100, n.trust < 30 ? '#c55' : '#6fbf8a')}</span>${n.unpaid ? '<b class="gg-bad">未払い' + n.unpaid + '日</b>' : ''}</div>
-        <div class="gg-body">${ggRadar(n.ab, d.abil, gc)}<div class="gg-abs">${ab}</div></div>
-        <div class="gg-skills"><span class="gg-lab">スキル ${n.skills.length}/${n.slots}</span> ${sk}</div>
-        <div class="gg-meta gg-rec"><span title="賭ける額・買える券種・給料に効きます">役職 ${esc(n.rankName)}(ランク${n.rank})</span><span>賭け額 ${G(n.stake)}・券種${n.betTier}段階・目利き${n.sense}%</span>${n.watching ? `<b>${n.arrived ? '競馬場で観戦中' : '競馬場へ移動中'}</b>` : ''}<span>賭け ${n.bets}回(当たり${n.wins})</span><span>お使い ${n.errands}回</span><span>襲撃 ${n.raids}回</span><span>稼ぎ ${G(n.earned)} G</span></div>
-        ${ggUI.tab === 'npc' ? `<div class="gg-seg">${tasks}</div><div class="row" style="margin-top:6px"><span class="small muted">役職</span><button class="btn sm" data-act="gg" data-op="rank" data-npc="${n.id}" data-rank="${n.rank - 1}" ${can.assign && n.rank > 1 ? '' : 'disabled'}>▼ ${esc(n.rank > 1 ? ['見習い','下っ端','兄貴分','若頭','右腕'][n.rank - 2] : '-')}</button><button class="btn sm" data-act="gg" data-op="rank" data-npc="${n.id}" data-rank="${n.rank + 1}" ${can.assign && n.rank < 5 ? '' : 'disabled'} title="${n.rank < 5 ? 'レベル' + n.rankNeedLv + 'から' : ''}">▲ ${esc(n.rank < 5 ? ['見習い','下っ端','兄貴分','若頭','右腕'][n.rank] : '-')}${n.rank < 5 && !n.canRankUp ? '(Lv' + n.rankNeedLv + '〜)' : ''}</button></div>${can.train ? `<div class="row" style="margin-top:6px"><select id="gg-sk-${n.id}" ${n.task === 'TRAIN' ? 'disabled' : ''}>${skillOpts(n) || '<option value="">(覚えられるスキルなし)</option>'}</select><button class="btn sm" data-act="gg" data-op="trainsel" data-npc="${n.id}">スキルを訓練</button></div>` : ''}${can.hire ? `<div class="row" style="margin-top:6px"><button class="btn sm danger" data-act="gg" data-op="fire" data-npc="${n.id}" data-sure="${esc(n.name)} を辞めさせますか?">辞めさせる</button></div>` : ''}` : ''}</div></article>`;
-    };
-    if (ggUI.tab === 'npc') body = o.npcs.length ? o.npcs.map(card).join('') : '<div class="panel empty"><b>手下はまだいません</b><div class="small muted">「雇う」から、候補を雇いましょう</div></div>';
-    else {
-      const idle = o.npcs.filter(n => ['IDLE', 'WATCH', 'GUARD', 'AID'].includes(n.task));
-      const ops = (o.ops || []).map(r => `<li>${esc(r.target)} のもとへ ${r.npcs}人(あと${r.leftMin}分)</li>`).join('');
-      body = `${ops ? `<div class="panel"><h3>出ている襲撃</h3><ul>${ops}</ul></div>` : ''}<div class="panel" style="margin-top:12px"><h3>襲撃${can.raid ? '' : ' <small>(幹部以上)</small>'}</h3>
-        <div class="small muted">オンラインで、安全な場所にいない人だけが対象です。着くまで数分かかり、そのあいだ相手に知らせが出ます。奪えるのは財布の現金の一部だけ(預金は奪えません)。成功率は手下の能力・スキルと、相手の組織の守りで決まります。</div>
-        <div class="row" style="margin-top:8px"><select id="gg-tg"><option value="">相手をえらぶ</option>${(d.targets || []).map(t => `<option value="${esc(t.uuid)}">${esc(t.name)}</option>`).join('')}</select></div>
-        <div class="row" style="margin-top:8px">${idle.map(n => `<label class="chip"><input type="checkbox" class="gg-rn" value="${n.id}"> ${esc(n.name)}</label>`).join(' ') || '<span class="small muted">向かえる手下がいません</span>'}</div>
-        <div class="row" style="margin-top:8px"><button class="btn pri" data-act="gg" data-op="raid" ${can.raid ? '' : 'disabled'}>襲撃に向かわせる</button></div></div>
-        <div class="panel" style="margin-top:12px"><h3>取り立て</h3><div class="small muted">銀行の借金を期限までに返せなかった人から、財布の現金を取り立てます(手数料は銀行の金庫から)。いま対象: ${d.debtors}人</div>
-        <div class="row" style="margin-top:8px">${idle.map(n => `<button class="btn sm" data-act="gg" data-op="collect" data-npc="${n.id}" ${can.assign && d.debtors ? '' : 'disabled'}>${esc(n.name)}を行かせる</button>`).join(' ') || '<span class="small muted">向かえる手下がいません</span>'}</div></div>`;
+      det = `<article class="gx-det"><div class="gx-dtop"><div class="gx-photo">${ggLook(n.look, o.color)}<span>No.${esc(String(n.id).slice(-3))}</span></div>
+          <div class="gx-dname"><h3>${esc(n.name)} <small>Lv${n.lv}</small></h3><div class="gx-rankline"><span class="gx-stars">${gxStars(n.rank, 5)}</span><b>${esc(n.rankName)}</b></div>
+            <div class="gx-kv"><span>経験 <i class="gx-xp"><b style="width:${ex}%"></b></i> ${n.xp}/${n.need}</span><span>信頼 ${n.trust}${ggBar(n.trust, 100, n.trust < 30 ? '#E85F6B' : '#5FD08F')}</span><span>給料 ${G(n.wage)}/日${n.unpaid ? ` <b class="bad">未払い${n.unpaid}日</b>` : ''}</span></div></div>
+          ${ggRadar(n.ab, d.abil, gc)}</div>
+        <div class="gx-sec"><h4>指令</h4><div class="gx-tiles">${tiles}</div>
+          <p class="gx-why ${why ? 'warn' : ''}">${why ? esc(why) : esc(cur ? cur[2] : '')}</p>
+          ${n.watching ? `<p class="gx-live">${n.arrived ? '● 競馬場で観戦中' : '● 競馬場へ移動中'}</p>` : ''}</div>
+        <div class="gx-sec"><h4>役職 <small>賭ける額・買える券種・給料が変わります</small></h4>
+          <div class="gx-rankrow"><button class="gx-btn" data-act="gg" data-op="rank" data-npc="${n.id}" data-rank="${n.rank - 1}" ${can.assign && n.rank > 1 ? '' : 'disabled'}>▼ ${n.rank > 1 ? GX_RANKS[n.rank - 2] : '-'}</button>
+            <span class="gx-rankcur"><span class="gx-stars">${gxStars(n.rank, 5)}</span><b>${esc(n.rankName)}</b></span>
+            <button class="gx-btn" data-act="gg" data-op="rank" data-npc="${n.id}" data-rank="${n.rank + 1}" ${can.assign && n.rank < 5 ? '' : 'disabled'}>▲ ${n.rank < 5 ? GX_RANKS[n.rank] : '-'}${n.rank < 5 && !n.canRankUp ? `<small>(Lv${n.rankNeedLv}〜)</small>` : ''}</button></div>
+          <div class="gx-stats"><span>賭け額 <b>${G(n.stake)}</b></span><span>券種 <b>${n.betTier}段階まで</b></span><span>目利き <b>${n.sense}%</b></span><span>今日 <b>${n.betsToday}回</b></span><span>賭け <b>${n.bets}回(当たり${n.wins})</b></span><span>稼ぎ <b>${G(n.earned)}</b></span></div></div>
+        <div class="gx-sec"><h4>能力</h4><div class="gx-abs">${ab}</div></div>
+        <div class="gx-sec"><h4>スキル <small>${n.skills.length}/${n.slots}</small></h4><div>${sk}</div>
+          ${can.train ? `<div class="gx-row"><select id="gg-sk-${n.id}" ${n.task === 'TRAIN' ? 'disabled' : ''}>${skillOpts || '<option value="">(覚えられるスキルなし)</option>'}</select><button class="gx-btn" data-act="gg" data-op="trainsel" data-npc="${n.id}">スキルを訓練</button></div>` : ''}</div>
+        ${can.hire ? `<div class="gx-sec gx-end"><button class="gx-btn bad sm" data-act="gg" data-op="fire" data-npc="${n.id}" data-sure="${esc(n.name)} を辞めさせますか?">辞めさせる</button></div>` : ''}</article>`;
     }
+    body = `<div class="gx-split"><aside class="gx-roster">${roster || '<div class="gx-dim pad">手下はいません</div>'}</aside>${det}</div>`;
+  } else if (ggUI.tab === 'ops') {
+    const idle = o.npcs.filter(n => ['IDLE', 'WATCH', 'GUARD', 'AID'].includes(n.task));
+    const ops = (o.ops || []).map(r => `<li>${esc(r.target)} のもとへ ${r.npcs}人(あと${r.leftMin}分)</li>`).join('');
+    body = `<div class="gx-grid">${ops ? `<section class="gx-card wide"><h3>出ている襲撃</h3><ul class="gx-plain">${ops}</ul></section>` : ''}
+      <section class="gx-card"><h3>襲撃${can.raid ? '' : ' <small>(幹部以上)</small>'}</h3>
+        <p class="gx-note">オンラインで、安全な場所にいない人だけが対象です。着くまで数分かかり、そのあいだ相手に知らせが出ます。奪えるのは財布の現金の一部だけ(預金は奪えません)。成功率は手下の能力・スキルと、相手の組織の守りで決まります。</p>
+        <div class="gx-row"><select id="gg-tg"><option value="">相手をえらぶ</option>${(d.targets || []).map(t => `<option value="${esc(t.uuid)}">${esc(t.name)}</option>`).join('')}</select></div>
+        <div class="gx-row">${idle.map(n => `<label class="gx-pick"><input type="checkbox" class="gg-rn" value="${n.id}"><span>${esc(n.name)}</span></label>`).join('') || '<span class="gx-dim">向かえる手下がいません</span>'}</div>
+        <div class="gx-row"><button class="gx-btn pri" data-act="gg" data-op="raid" ${can.raid ? '' : 'disabled'}>襲撃に向かわせる</button></div></section>
+      <section class="gx-card"><h3>取り立て</h3><p class="gx-note">銀行の借金を期限までに返せなかった人から、財布の現金を取り立てます(手数料は銀行の金庫から)。いま対象: <b>${d.debtors}人</b></p>
+        <div class="gx-row">${idle.map(n => `<button class="gx-btn sm" data-act="gg" data-op="collect" data-npc="${n.id}" ${can.assign && d.debtors ? '' : 'disabled'}>${esc(n.name)}を行かせる</button>`).join('') || '<span class="gx-dim">向かえる手下がいません</span>'}</div></section></div>`;
   } else if (ggUI.tab === 'hire') {
-    body = `<div class="panel"><h3>今日の候補 <small>(1営業日ごとに入れ替わります・手下 ${o.npcs.length}/${o.slots}人)</small></h3><div class="small muted">ランクが上がると、持てる手下が増えます。</div>${o.recruits.map(c => `<div class="row" style="gap:12px;margin-top:10px;align-items:center">${ggLook(c.look, o.color)}<div style="flex:1"><b>${esc(c.name)}</b> <span class="small muted">${c.ab.map((v, i) => d.abil[i] + v).join(' ')}</span><div class="small">${c.skills.length ? c.skills.map(s => `<span class="chip">${esc(s)}</span>`).join(' ') : '<span class="muted">スキルなし</span>'}</div></div><span class="num">${G(c.cost)} G</span><button class="btn pri sm" data-act="gg" data-op="hire" data-idx="${c.idx}" ${c.hired || !can.hire ? 'disabled' : ''}>${c.hired ? '雇った' : '雇う'}</button></div>`).join('')}</div>
-      <div class="panel" style="margin-top:12px"><h3>スキル一覧(${d.skills.length}種類)</h3>${[...new Set(d.skills.map(s => s.cat))].map(c => `<div style="margin-top:6px"><b>${esc(c)}</b> ${d.skills.filter(s => s.cat === c).map(s => `<span class="chip" title="${esc(s.desc)}(${esc(s.abilName)} ${s.need}以上)">${esc(s.name)}</span>`).join(' ')}</div>`).join('')}<div class="small muted" style="margin-top:6px">スキルは、必要な能力があれば訓練で覚えられ、最大Lv5まで育ちます。</div></div>`;
+    body = `<section class="gx-card"><h3>今日の候補 <small>1営業日ごとに入れ替わります・手下 ${o.npcs.length}/${o.slots}人 ・ ランクが上がると持てる手下が増えます</small></h3>
+      <div class="gx-cands">${o.recruits.map(c => `<div class="gx-cand"><div class="gx-photo sm">${ggLook(c.look, o.color)}</div><div class="gx-cmain"><b>${esc(c.name)}</b><span class="gx-dim">${c.ab.map((v, i) => d.abil[i] + v).join(' ・ ')}</span><div>${c.skills.length ? c.skills.map(s => `<span class="gx-chip">${esc(s)}</span>`).join('') : '<span class="gx-dim">スキルなし</span>'}</div></div><div class="gx-cbuy"><b class="num">${G(c.cost)} G</b><button class="gx-btn pri" data-act="gg" data-op="hire" data-idx="${c.idx}" ${c.hired || !can.hire ? 'disabled' : ''}>${c.hired ? '雇った' : '雇う'}</button></div></div>`).join('')}</div></section>
+      <section class="gx-card"><h3>スキル一覧 <small>${d.skills.length}種類</small></h3>${[...new Set(d.skills.map(s => s.cat))].map(c => `<div class="gx-skrow"><b>${esc(c)}</b>${d.skills.filter(s => s.cat === c).map(s => `<span class="gx-chip" title="${esc(s.desc)}(${esc(s.abilName)} ${s.need}以上)">${esc(s.name)}</span>`).join('')}</div>`).join('')}<p class="gx-note">スキルは、必要な能力があれば訓練で覚えられ、最大Lv5まで育ちます。</p></section>`;
   } else {
-    body = `<div class="panel"><h3>ログ</h3><ul>${o.log.map(l => `<li class="small">${esc(l)}</li>`).join('') || '<li class="muted small">まだありません</li>'}</ul></div>`;
+    body = `<section class="gx-card"><h3>記録</h3><ul class="gx-log">${o.log.map(l => `<li>${esc(l)}</li>`).join('') || '<li class="gx-dim">まだありません</li>'}</ul></section>`;
   }
-  shell('gang', L, `${inv ? `<div class="panel"><h3>誘い</h3>${inv}</div>` : ''}${head}<nav class="gg-tabs" aria-label="組織のメニュー">${tabs}</nav>${body}`.replace(/^/, '<div class="gg" style="--gc:' + gc + '">') + '</div>');
+  shell('gang', L, `<div class="gx" style="--gc:${gc}">${inv ? `<section class="gx-card"><h3>誘い</h3>${inv}</section>` : ''}${hero}<nav class="gx-nav" aria-label="組織のメニュー">${nav}</nav>${body}</div>`);
 }
 const inv = { tab: 'pay', to: '', toName: '', money: '', lines: [], found: null, foundKind: '' };
 const invSum = m => (m.summary || '');
@@ -1227,6 +1267,7 @@ async function doAct(el) {
     case 'invdecline': return run('invoices/decline', { id: d.id }, render);
     case 'bkdep': case 'bkwd': case 'bkborrow': { const el = document.getElementById('bk-amt'); const v = Math.round(Number(el && el.value) * 10000); if (!(v > 0)) { toast('金額(万G)を入れてください', true); return; } const path = a === 'bkdep' ? 'deposit' : a === 'bkwd' ? 'withdraw' : 'borrow'; return run('bank/' + path, { amount: v }, render); }
     case 'ggtab': ggUI.tab = d.tab; return render();
+    case 'ggsel': ggUI.sel = d.npc; return render();
     case 'gg': {
       const op = d.op, v = id => { const e = document.getElementById(id); return e ? e.value : ''; };
       if (d.sure && !confirm(d.sure)) return;

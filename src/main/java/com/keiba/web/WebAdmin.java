@@ -649,6 +649,7 @@ public final class WebAdmin {
             case "wild-points": return JobsApi.adminWild(data, method, seg, in, System.currentTimeMillis());
             case "bank": return BankApi.admin(data, method, seg, in, System.currentTimeMillis());
             case "gang": return GangApi.admin(data, method, seg, in, System.currentTimeMillis());
+            case "userinfo": return UserInfoApi.handle(data, economy, tradeApi.hub(), method, seg, in, queryParam(query, "q"), System.currentTimeMillis());
             case "train-sites": return JobsApi.adminTrain(data, method, seg, in, System.currentTimeMillis());
             case "world-events": return WorldApi.admin(data, method, seg, in, System.currentTimeMillis());
             case "tipsters": return TipstersApi.admin(data, scheduler, method, seg, in, System.currentTimeMillis());

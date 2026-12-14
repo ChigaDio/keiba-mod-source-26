@@ -267,7 +267,9 @@ async function renderPlayers() {
       h('h3', {}, `馬券(${c.ticketCount}枚) 購入額 ${yen(c.totalBet)} / 払戻 ${yen(c.totalPayout)} / 的中 ${c.hitCount}/${c.settledCount}(${hit}%)`),
       h('table', {}, c.tickets.slice(0, 100).map(t => h('tr', {}, h('td', {}, dt(t.created)), h('td', {}, t.raceName || t.race), h('td', {}, t.label), h('td', {}, yen(t.amount)), h('td', {}, t.settled ? (t.payout > 0 ? '的中 ' + yen(t.payout) : 'ハズレ') : '結果待ち')))));
   };
-  drawList(); drawDetail(); root.append(list, detail); return root;
+  drawList(); drawDetail(); root.append(list, detail);
+  if (window.__playerJump) { const u = window.__playerJump; window.__playerJump = ''; open(u); }
+  return root;
 }
 
 // ---------------------------------------------------------------- 自動レース
@@ -530,17 +532,19 @@ async function kpiSettings() {
 }
 
 // ---------------------------------------------------------------- 起動
-const TABS = [['dashboard', 'ダッシュボード'], ['races', 'レース'], ['coverage', '出走の穴'], ['venues', '競馬場'], ['stallions', '種牡馬'], ['cpu', 'CPU馬'], ['dummies', 'ダミー馬'], ['titles', '異名・称号'], ['crowns', '三冠・栄光'], ['skills', 'スキル'], ['auto', '自動レース'], ['horses', '馬'], ['players', 'プレイヤー'], ['owners', 'CPU馬主'], ['farms', '生産牧場'], ['salevenues', 'セール会場'], ['trademon', 'セール・売買'], ['exchange', '換金所'], ['babel', 'バベルの塔'], ['casino', 'カジノ'], ['bank', '銀行'], ['jobs', 'ジョブ・訓練場'], ['wild', '野生馬'], ['gang', 'ギャング'], ['concierge', 'コンシェルジュ・倉庫番'], ['racectl', 'レース進行'], ['raceresults', 'レース結果'], ['stocks', '株'], ['tipsters', '勝負師'], ['black', '闇市'], ['world', '世界イベント'], ['ops', '営業時間'], ['tradeset', '取引の設定'], ['broadcast', '全体通知'], ['guard', '荒らし対策'], ['backup', 'バックアップ'], ['kpi', 'KPI'], ['rankings', 'ランキング・殿堂'], ['paper', 'スポーツ紙・ライバル'], ['settings', '設定'], ['docs', '管理ドキュメント']];
+const TABS = [['dashboard', 'ダッシュボード'], ['races', 'レース'], ['coverage', '出走の穴'], ['venues', '競馬場'], ['stallions', '種牡馬'], ['cpu', 'CPU馬'], ['dummies', 'ダミー馬'], ['titles', '異名・称号'], ['crowns', '三冠・栄光'], ['skills', 'スキル'], ['auto', '自動レース'], ['horses', '馬'], ['userinfo', 'ユーザー情報'], ['players', 'プレイヤー'], ['owners', 'CPU馬主'], ['farms', '生産牧場'], ['salevenues', 'セール会場'], ['trademon', 'セール・売買'], ['exchange', '換金所'], ['babel', 'バベルの塔'], ['casino', 'カジノ'], ['bank', '銀行'], ['jobs', 'ジョブ・訓練場'], ['wild', '野生馬'], ['gang', 'ギャング'], ['concierge', 'コンシェルジュ・倉庫番'], ['racectl', 'レース進行'], ['raceresults', 'レース結果'], ['stocks', '株'], ['tipsters', '勝負師'], ['black', '闇市'], ['world', '世界イベント'], ['ops', '営業時間'], ['tradeset', '取引の設定'], ['broadcast', '全体通知'], ['guard', '荒らし対策'], ['backup', 'バックアップ'], ['kpi', 'KPI'], ['rankings', 'ランキング・殿堂'], ['paper', 'スポーツ紙・ライバル'], ['settings', '設定'], ['docs', '管理ドキュメント']];
 async function go(t) {
   tab = t;
-  $('#tabs').replaceChildren(...TABS.map(([k, l]) => h('button', { class: k === tab ? 'on' : '', onclick: () => go(k) }, l)));
+  drawNav(tab, Object.fromEntries(TABS), go);
   const main = $('#main'); main.replaceChildren(h('p', { class: 'hint' }, '読み込み中…'));
   try {
     META = await api('GET', 'meta');
     META.races = Object.fromEntries((await api('GET', 'races')).items.map(r => [r.id, r.name]));
-    const view = t === 'dashboard' ? await renderDashboard() : t === 'venues' ? await renderVenues() : t === 'settings' ? await renderSettings() : t === 'horses' ? await renderHorses() : t === 'players' ? await renderPlayers() : t === 'auto' ? await renderAuto() : t === 'rankings' ? await renderRankings() : t === 'kpi' ? await renderKpi() : t === 'owners' ? await renderOwners() : t === 'farms' ? await renderFarms() : t === 'salevenues' ? await renderSaleVenues() : t === 'trademon' ? await renderTradeMon() : t === 'tradeset' ? await renderTradeSet() : t === 'coverage' ? await renderCoverage() : t === 'stocks' ? await renderStocks() : t === 'tipsters' ? await renderTipsters() : t === 'black' ? await renderBlack() : t === 'ops' ? await renderOps() : t === 'world' ? await renderWorld() : t === 'casino' ? await renderCasino() : ['bank', 'jobs', 'wild', 'gang', 'concierge'].includes(t) ? await renderWorld(t) : t === 'racectl' ? await renderRaceCtl() : t === 'raceresults' ? await renderRaceResults() : t === 'exchange' ? await renderExchange() : t === 'babel' ? await renderBabel() : t === 'broadcast' ? await renderBroadcast() : t === 'guard' ? await renderGuard() : t === 'backup' ? await renderBackup() : t === 'dummies' ? await renderDummies() : t === 'docs' ? await renderDocs() : t === 'paper' ? await renderPaper() : await renderCollection(t);
+    const view = t === 'dashboard' ? await renderDashboard() : t === 'venues' ? await renderVenues() : t === 'settings' ? await renderSettings() : t === 'horses' ? await renderHorses() : t === 'players' ? await renderPlayers() : t === 'auto' ? await renderAuto() : t === 'rankings' ? await renderRankings() : t === 'kpi' ? await renderKpi() : t === 'owners' ? await renderOwners() : t === 'farms' ? await renderFarms() : t === 'salevenues' ? await renderSaleVenues() : t === 'trademon' ? await renderTradeMon() : t === 'tradeset' ? await renderTradeSet() : t === 'coverage' ? await renderCoverage() : t === 'stocks' ? await renderStocks() : t === 'tipsters' ? await renderTipsters() : t === 'black' ? await renderBlack() : t === 'ops' ? await renderOps() : t === 'world' ? await renderWorld() : t === 'casino' ? await renderCasino() : ['bank', 'jobs', 'wild', 'gang', 'concierge'].includes(t) ? await renderWorld(t) : t === 'racectl' ? await renderRaceCtl() : t === 'raceresults' ? await renderRaceResults() : t === 'exchange' ? await renderExchange() : t === 'babel' ? await renderBabel() : t === 'broadcast' ? await renderBroadcast() : t === 'guard' ? await renderGuard() : t === 'backup' ? await renderBackup() : t === 'dummies' ? await renderDummies() : t === 'docs' ? await renderDocs() : t === 'paper' ? await renderPaper() : t === 'userinfo' ? await renderUserInfo() : await renderCollection(t);
     main.replaceChildren(view);
   } catch (e) { main.replaceChildren(h('p', { class: 'err' }, e.message)); }
 }
+$('#nvBtn').addEventListener('click', () => document.body.classList.toggle('nv-show'));
+$('#uiGo').addEventListener('submit', e => { e.preventDefault(); const q = $('#uiGoQ').value.trim(); window.__uiQuery = q; uiState.q = q; uiState.searched = true; uiState.sel = ''; go('userinfo'); });
 async function start() { try { await go(tab); $('#status').textContent = '接続中'; } catch (e) { showLogin(); } }
 start();

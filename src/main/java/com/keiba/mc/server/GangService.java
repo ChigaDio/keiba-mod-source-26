@@ -68,7 +68,7 @@ public final class GangService {
                 bl.add(Json.map("t", "dim", "text", "役職: " + Json.str(n, "rankName", "") + "(ランク" + rk + ")  賭け額 " + Money.fmt(Json.l(n, "stake", 0)) + "  券種の上限 " + Json.l(n, "betTier", 1) + "段階  目利き " + Json.l(n, "sense", 0) + "%  今日 " + Json.l(n, "betsToday", 0) + "回"
                         + (Json.b(n, "watching", false) ? (Json.b(n, "arrived", false) ? "  【競馬場で観戦中】" : "  【競馬場へ移動中】") : "")));
                 bl.add(pbtns(pbtn("待機", "babel.gang.assign", "npc", id, "task", "IDLE"), pbtn("観戦", "babel.gang.assign", "npc", id, "task", "WATCH"),
-                        pbtn("お使い", "babel.gang.assign", "npc", id, "task", "ERRAND"), pbtn("護衛", "babel.gang.assign", "npc", id, "task", "GUARD"),
+                        pbtn("お使い", "babel.gang.assign", "npc", id, "task", "ERRAND"), pbtn("護衛", "babel.gang.assign", "npc", id, "task", "GUARD"), pbtn("お手伝い", "babel.gang.assign", "npc", id, "task", "AID"),
                         pbtn("役職▼", "babel.gang.rank", "npc", id, "rank", rk - 1), pbtn("役職▲", "babel.gang.rank", "npc", id, "rank", rk + 1)));
             }
         } else if (sub.equals("log")) {

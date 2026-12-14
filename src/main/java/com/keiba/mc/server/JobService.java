@@ -566,6 +566,50 @@ public final class JobService {
         return l;
     }
 
+    // ------------------------------------------------------------------ ダウンの専用画面(タブレットは使わない)
+
+    private final Map<String, Long> downPushed = new HashMap<>();
+    private long downEv;
+
+    /** ダウンの専用画面(DownScreen)へ、いまの状態を送る。倒れていなければ「終わり」を送って画面を閉じさせる。 */
+    public void pushDown(ServerPlayer pl, String msg, boolean ok) {
+        String me = uid(pl);
+        long now = ks.now();
+        JobDowns.Down d = data().downs.get(me);
+        Map<String, Object> vm = new LinkedHashMap<>();
+        if (d == null) {
+            vm.put("active", false);
+            downPushed.remove(me);
+        } else {
+            vm.put("active", true);
+            vm.put("leftMs", data().downs.remainingMs(me, now));
+            vm.put("totalMs", data().downs.totalMs(me));
+            vm.put("called", d.calledMs > 0);
+            vm.put("vet", d.vetName);
+            vm.put("vetsOnline", (long) onlineVets().size());
+            vm.put("msg", msg == null ? "" : msg);
+            vm.put("ok", ok);
+            vm.put("evN", ++downEv);
+            downPushed.put(me, now);
+        }
+        ks.ui().push(pl, "down", vm);
+    }
+
+    /** ダウン画面の操作(獣医を呼ぶ・諦める)。ほかの操作は受けない。 */
+    public void downAction(ServerPlayer pl, String act) {
+        String me = uid(pl);
+        if (!data().downs.isDown(me)) { pushDown(pl, "", true); return; }
+        if (act.equals("giveup")) { dieNormally(pl); pushDown(pl, "", true); return; }
+        if (act.equals("call")) {
+            long now = ks.now();
+            Res r = data().downs.call(me, onlineVets(), now);
+            if (r.ok) for (String v : onlineVets()) data().log.add(v, "job", "🚑 " + pl.getGameProfile().name() + " さんが倒れて、助けを呼んでいます(ジョブ手帳→呼び出しを見る)", now);
+            pushDown(pl, r.msg, r.ok);
+            return;
+        }
+        pushDown(pl, "", true);   // 状態の取り直し
+    }
+
     private Map<String, Object> call(ServerPlayer pl) {
         String me = uid(pl);
         long now = ks.now();
@@ -619,12 +663,13 @@ public final class JobService {
         data().downs.start(uid(pl), pl.getGameProfile().name(), ((ServerLevel) pl.level()).dimension().identifier().toString(), pl.getX(), pl.getY(), pl.getZ(), now);
         data().log.add(uid(pl), "job", "倒れました。獣医を呼ぶか、諦めるか選んでください", now);
         ks.bank().onFall(pl); ks.bank().markPenalized(pl);   // 倒れたときに所持金の一部を落とす(諦めて死んでも二重には取らない)
-        ks.ui().openJob(pl, "job");
+        pushDown(pl, "", true);   // 専用のダウン画面(タブレットではない。閉じられない)
     }
 
     /** 倒れた人の中から、環境などで死んだ・ログアウトした人を片づける。 */
     public void forget(ServerPlayer pl) {
         data().downs.remove(uid(pl));
+        downPushed.remove(uid(pl));
         letDie.remove(pl.getUUID());
         treats.remove(uid(pl)); treats.values().removeIf(t -> t.patient.equals(uid(pl)));
         ks.train().forget(pl);
@@ -645,7 +690,7 @@ public final class JobService {
         for (ServerPlayer o : ks.server().getPlayerList().getPlayers()) online.put(uid(o), o);
         for (JobDowns.Down d : dn.takeExpired(now)) {   // 時間切れ → ふつうの死亡
             ServerPlayer pl = online.get(d.uuid);
-            if (pl != null) { letDie.add(pl.getUUID()); pl.removeEffect(MobEffects.SLOWNESS); pl.kill((ServerLevel) pl.level()); }
+            if (pl != null) { downPushed.remove(d.uuid); try { pushDown(pl, "", true); } catch (RuntimeException e) { /* 画面を閉じる知らせの失敗で死亡を止めない */ } letDie.add(pl.getUUID()); pl.removeEffect(MobEffects.SLOWNESS); pl.kill((ServerLevel) pl.level()); }
         }
         for (JobDowns.Down d : all) {
             ServerPlayer pt = online.get(d.uuid);
@@ -655,6 +700,8 @@ public final class JobService {
             pt.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 60, 6, true, false));
             pt.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0, true, false));   // 倒れている人は光って見える(獣医が見つけやすい)
             dn.update(d.uuid, pt.getX(), pt.getY(), pt.getZ());
+            // 2秒ごとに画面へ状態を送り直す(秒数のずれ直し。画面が何かの拍子に消えていたら、これで開き直る)
+            if (now - downPushed.getOrDefault(d.uuid, 0L) >= 2000L) { try { pushDown(pt, "", true); } catch (RuntimeException e) { /* 次の回に */ } }
         }
         tickTreatments(online, dt, now);
     }
@@ -741,6 +788,7 @@ public final class JobService {
         pt.removeEffect(MobEffects.SLOWNESS);
         pt.removeEffect(MobEffects.WEAKNESS);
         pt.removeEffect(MobEffects.GLOWING);
+        try { pushDown(pt, "", true); } catch (RuntimeException e) { /* 画面を閉じる知らせの失敗で蘇生を止めない */ }
         // 獣医のスキルによる、蘇生のあとの手当て
         { String vu = uid(vet); Jobs jj = data().jobs;
           int regen = (int) Math.round(jj.sk(vu, "regen")), absorb = (int) Math.round(jj.sk(vu, "absorb")), res = (int) Math.round(jj.sk(vu, "res"));

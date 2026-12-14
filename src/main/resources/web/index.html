@@ -4,15 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>競馬MOD 管理コンソール</title>
+<link rel="stylesheet" href="icons.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <div class="brand"><span class="logo">♞</span><div><b>競馬MOD</b><small>管理コンソール</small></div></div>
-  <nav id="tabs"></nav>
+  <button id="nvBtn" type="button" class="nv-btn" aria-label="メニューを開く"><i class="ic" data-n="list" aria-hidden="true"></i></button>
+  <form id="uiGo" class="ui-go" role="search"><i class="ic" data-n="search" aria-hidden="true"></i><input id="uiGoQ" type="search" placeholder="ユーザーを探す(名前・UUID)" aria-label="ユーザーを探す"></form>
   <div id="status"></div>
 </header>
-<main id="main"></main>
+<div class="shell">
+  <aside id="side" aria-label="メニュー"></aside>
+  <main id="main"></main>
+</div>
 <div id="toast"></div>
 <div id="login" class="hidden">
   <form id="loginForm"><h2>トークンを入力</h2>
@@ -29,6 +34,8 @@
 <script src="ops-admin.js"></script>
 <script src="babel-admin.js"></script>
 <script src="admin2.js"></script>
+<script src="nav-admin.js"></script>
+<script src="userinfo-admin.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
