@@ -39,6 +39,7 @@ public final class KeibaMod {
         NeoForge.EVENT_BUS.register(this);
         NeoForge.EVENT_BUS.register(new com.keiba.mc.world.Protection());
         NeoForge.EVENT_BUS.register(new com.keiba.mc.world.AntiAbuse());
+        NeoForge.EVENT_BUS.register(new com.keiba.mc.world.JobEvents());
     }
 
     /**
@@ -99,6 +100,11 @@ public final class KeibaMod {
             return;
         KeibaServer k = KeibaServer.get();
         if (k != null && k.babel() != null && e.getEntity() instanceof ServerPlayer bb && !bb.isShiftKeyDown() && k.babel().onRightClick(bb, e.getPos())) { // バベルの塔: エレベーター・カジノ台・部屋のドア
+            e.setCanceled(true);
+            e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+            return;
+        }
+        if (k != null && e.getEntity() instanceof ServerPlayer bk && !bk.isShiftKeyDown() && k.bank().onRightClick(bk, e.getPos())) {   // 銀行の窓口・金庫の扉
             e.setCanceled(true);
             e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
             return;

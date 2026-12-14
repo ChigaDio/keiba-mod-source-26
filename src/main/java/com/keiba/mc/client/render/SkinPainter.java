@@ -15,7 +15,7 @@ public final class SkinPainter {
 
     public static final int W = 64, H = 64;
     public static final int GROOM = 0, TRAINER = 1, JOCKEY = 2, ATTENDANT = 3, RECEPTION = 4, CLERK = 5, STABLEHAND = 6, SPECTATOR = 7, EXCHANGER = 8, TIPSTER = 9,
-            POLICE = 10, INSPECTOR = 11, GANGSTER = 12, INFORMANT = 13, TYCOON = 14, BROKER = 15, ORGANIZER = 16;
+            POLICE = 10, INSPECTOR = 11, GANGSTER = 12, INFORMANT = 13, TYCOON = 14, BROKER = 15, ORGANIZER = 16, BANK_GUARD = 17, GANG_MEMBER = 18, BANK_TELLER = 19;
 
     private static final int TOP = 0, BOTTOM = 1, NEGX = 2, FRONT = 3, POSX = 4, BACK = 5;
 
@@ -44,6 +44,140 @@ public final class SkinPainter {
         box(px, 32, 48, 4, 12, 4, arm);
         // ---- 脚 ----
         Px leg = (f, x, y) -> leg(role, rgbSilks, f, x, y);
+        box(px, 0, 16, 4, 12, 4, leg);
+        box(px, 16, 48, 4, 12, 4, leg);
+        return px;
+    }
+
+    // ================================================================ ギャングの手下(見た目は look から自動)
+    private static final int[] G_SKIN = {0xF0C8A0, 0xE2B48C, 0xD2A074, 0xB98660};
+    private static final int[] G_HAIR = {0x1A1410, 0x4A3322, 0x6A6A6A, 0xB07A2A, 0x8A2A2A, 0xD8D8D8};
+    private static final int[] G_SUIT = {0x15161B, 0x2B2F45, 0x3A2A2A, 0x2E3B2E, 0x4A4A52, 0x5B2A2A, 0x22344A, 0x3B3326};
+    private static final int[] G_TIE = {0xAA1F1F, -1, 0x222222, 0xC9A227};
+
+    /** look: 肌(0-3)・髪色(4-6bit)・髪型・服・帽子・ネクタイ。rgb=組織の色(帽子のバンド・肩章・ネクタイ)。 */
+    public static int[] paintGang(int look, int rgb) {
+        int[] p = com.keiba.core.Gang.lookParts(look);
+        final int skin = G_SKIN[p[0] & 3], hair = G_HAIR[p[1] % 6], style = p[2] & 3, suit = G_SUIT[p[3] & 7], hat = p[4] % 5, tie = G_TIE[p[5] & 3] == -1 ? rgb : G_TIE[p[5] & 3];
+        final int acc = rgb == 0 ? 0x7A1F1F : rgb;
+        int[] px = new int[W * H];
+        box(px, 0, 0, 8, 8, 8, (f, x, y) -> {
+            int hc = style == 0 ? CoatPainter.scale(skin, .85f) : hair;
+            int c = head(f, x, y, skin, hc);
+            if (hat == 4 && f == FRONT && y == 4 && (x >= 1 && x <= 6)) return 0x111111;   // サングラス
+            if (style == 3 && f == FRONT && y >= 2 && y <= 3 && (x == 0 || x == 7)) return hair;   // もみあげ
+            return c;
+        });
+        box(px, 32, 0, 8, 8, 8, (f, x, y) -> {
+            boolean side = f == NEGX || f == POSX || f == BACK || f == FRONT;
+            switch (hat) {
+                case 1: if (f == TOP) return 0x111114; if (side && y <= 1) return 0x111114; if (side && y == 2) return acc; if (f == FRONT && y == 3) return 0x0A0A0C; return 0;
+                case 2: if (f == TOP) return acc; if (side && y <= 2) return acc; if (f == FRONT && y == 3 && x >= 1 && x <= 6) return CoatPainter.scale(acc, .7f); return 0;
+                case 3: if (f == TOP) return 0x222226; if (side && y <= 1) return 0x222226; return 0;
+                default: return 0;
+            }
+        });
+        box(px, 16, 16, 8, 12, 4, (f, x, y) -> {
+            if (f == FRONT) { if ((x == 3 || x == 4) && y <= 1) return 0xF0F0F0; if (x == 3 || x == 4) return tie; if (y == 8) return CoatPainter.scale(suit, 1.4f); return suit; }
+            if (f == BACK) return y <= 1 ? acc : suit;
+            return suit;
+        });
+        Px arm = (f, x, y) -> y >= 10 ? skin : (y <= 1 ? acc : suit);
+        box(px, 40, 16, 4, 12, 4, arm);
+        box(px, 32, 48, 4, 12, 4, arm);
+        Px leg = (f, x, y) -> y >= 10 ? 0x0A0A0A : CoatPainter.scale(suit, .8f);
+        box(px, 0, 16, 4, 12, 4, leg);
+        box(px, 16, 48, 4, 12, 4, leg);
+        return px;
+    }
+
+    // ================================================================ 銀行の受付(女性の行員)
+    /** 長い髪・まつ毛・口紅・紺のジャケットに金のリボンと名札・タイトスカートに黒いパンプス。頭の外側のレイヤーで髪にボリュームを出す。 */
+    public static int[] paintTeller() {
+        final int skin = 0xF7D8C0, hair = 0x4B2E22, hair2 = 0x6E4632, navy = 0x1D2336, navy2 = 0x2A3350, gold = 0xE0B83A, white = 0xF6F6F6, lip = 0xC4505C, blush = 0xF2A8A0;
+        int[] px = new int[W * H];
+        // 頭(ベース): 顔と髪の生え際
+        box(px, 0, 0, 8, 8, 8, (f, x, y) -> {
+            switch (f) {
+                case TOP: return hair;
+                case BOTTOM: return skin;
+                case BACK: return hair;
+                case NEGX: return (y <= 2 || x <= 2) ? hair : skin;           // 後ろ側(x=0)が髪
+                case POSX: return (y <= 2 || x >= 5) ? hair : skin;
+                default: {                                                    // 正面
+                    if (y <= 1) return hair;
+                    if (y == 2) return (x <= 1 || x >= 6 || x == 4) ? hair : (x == 3 ? CoatPainter.lerp(skin, hair, .5f) : skin);   // 流した前髪
+                    if (y == 3) return (x == 1 || x == 2 || x == 5 || x == 6) ? CoatPainter.scale(hair, 1.15f) : (x == 0 || x == 7 ? hair : skin);   // 眉・まつ毛
+                    if (y == 4) {
+                        if (x == 0 || x == 7) return hair;
+                        if (x == 1 || x == 6) return 0xFAFAFA;
+                        if (x == 2 || x == 5) return 0x2E6E7A;                  // 青緑の瞳
+                        return skin;
+                    }
+                    if (y == 5) {
+                        if (x == 0 || x == 7) return hair;
+                        if (x == 1 || x == 6) return blush;                      // ほお紅
+                        if (x == 3 || x == 4) return CoatPainter.scale(skin, .95f);
+                        return skin;
+                    }
+                    if (y == 6) return (x == 3 || x == 4) ? lip : ((x == 0 || x == 7) ? hair : skin);
+                    return (x == 0 || x == 7) ? hair : skin;
+                }
+            }
+        });
+        // 頭(外側): 髪のボリューム・長い髪・金のヘアピン
+        box(px, 32, 0, 8, 8, 8, (f, x, y) -> {
+            int h = ((x + y) % 3 == 0) ? hair2 : hair;
+            switch (f) {
+                case TOP: return h;
+                case BACK: return h;
+                case NEGX: return (y <= 2 || x <= 3) ? h : 0;
+                case POSX: return (y <= 2 || x >= 4) ? h : 0;
+                case BOTTOM: return 0;
+                default: {
+                    if (y == 0) return h;
+                    if (y == 1) return (x <= 4 || x >= 7) ? h : 0;               // 前髪(右側に分け目)
+                    if (y == 2 && (x == 0 || x == 7)) return h;
+                    if (y >= 3 && y <= 6 && (x == 0 || x == 7)) return h;       // 顔まわりの髪
+                    if (y == 1 && x == 6) return gold;
+                    return 0;
+                }
+            }
+        });
+        // 胴: 紺のジャケット+白いブラウス+金のリボン・名札。背中には長い髪
+        box(px, 16, 16, 8, 12, 4, (f, x, y) -> {
+            if (f == FRONT) {
+                if (y <= 2 && x >= 3 && x <= 4) return y == 0 ? skin : white;     // 胸元
+                if (y <= 3 && x >= 2 && x <= 5) return (x == 3 || x == 4) ? white : white;
+                if (y == 2 && (x == 2 || x == 5)) return gold;                    // リボンの結び目
+                if (y >= 3 && y <= 4 && x >= 2 && x <= 5 && (x == 3 || x == 4)) return gold;   // リボンの先
+                if (y == 4 && x == 6) return white;                               // 名札
+                if (y == 5 && x == 6) return gold;
+                if (y == 9 || y == 10) return x == 3 || x == 4 ? gold : navy2;    // 腰のベルトとバックル
+                if (x == 0 || x == 7) return navy2;                               // 縁取り
+                return navy;
+            }
+            if (f == BACK) return (y <= 5 && x >= 1 && x <= 6) ? ((x + y) % 3 == 0 ? hair2 : hair) : navy;
+            if (f == TOP || f == BOTTOM) return navy;
+            return navy;
+        });
+        // 腕: ジャケットの袖+金のカフス+白い袖口+手
+        Px arm = (f, x, y) -> {
+            if (f == BOTTOM) return skin;
+            if (y <= 6) return navy;
+            if (y == 7) return gold;
+            if (y <= 9) return white;
+            return skin;
+        };
+        box(px, 40, 16, 4, 12, 4, arm);
+        box(px, 32, 48, 4, 12, 4, arm);
+        // 脚: タイトスカート+薄いストッキング+パンプス
+        Px leg = (f, x, y) -> {
+            if (f == BOTTOM) return 0x0E0E12;
+            if (y <= 4) return y == 4 ? navy2 : navy;
+            if (y >= 10) return 0x0E0E12;
+            return 0xE2B89A;
+        };
         box(px, 0, 16, 4, 12, 4, leg);
         box(px, 16, 48, 4, 12, 4, leg);
         return px;
@@ -164,6 +298,13 @@ public final class SkinPainter {
                 if (f == TOP) return cap;
                 if (sideRow && y <= 2) return y == 2 ? 0xEDEDED : cap;
                 if (f == FRONT && y == 3 && x >= 1 && x <= 6) return 0x0B1430;
+                if (f == FRONT && y == 1 && (x == 3 || x == 4)) return 0xE0B83A;
+                return 0;
+            }
+            case BANK_GUARD: {                              // 黒い制帽+ランク色の帯と金の帽章
+                if (f == TOP) return 0x15161B;
+                if (sideRow && y <= 2) return y == 2 ? silks : 0x15161B;
+                if (f == FRONT && y == 3 && x >= 1 && x <= 6) return 0x0B0B0F;
                 if (f == FRONT && y == 1 && (x == 3 || x == 4)) return 0xE0B83A;
                 return 0;
             }
@@ -293,6 +434,12 @@ public final class SkinPainter {
                 if (f == BACK) return y == 8 ? 0x111111 : u;
                 return u;
             }
+            case BANK_GUARD: {                              // 炭色の制服+ランク色の肩章・バッジ・ベルト
+                int u = 0x23252C;
+                if (f == FRONT) { if ((x == 3 || x == 4) && y <= 1) return 0xEDEDED; if (y == 4 && x >= 5) return silks; if (y == 8) return silks; if (y <= 1 && (x == 0 || x == 7)) return silks; return u; }
+                if (f == BACK) return y == 8 ? silks : u;
+                return u;
+            }
             case INSPECTOR: {                               // 灰色のスーツ+白シャツ+青いネクタイ
                 if (f == FRONT) { if ((x == 3 || x == 4) && y <= 1) return 0xF0F0F0; if ((x == 3 || x == 4)) return 0x2A4A8A; return 0x747A86; }
                 return 0x747A86;
@@ -351,6 +498,7 @@ public final class SkinPainter {
             case SPECTATOR: return y <= 4 ? silks : skin;
             case TIPSTER: return y <= 9 ? silks : skin;
             case POLICE: return y <= 9 ? 0x1B2D5E : (y >= 10 ? 0xEDEDED : skin);
+            case BANK_GUARD: return y <= 9 ? 0x23252C : (y == 9 ? silks : skin);
             case INSPECTOR: return y <= 9 ? 0x747A86 : skin;
             case GANGSTER: return y <= 9 ? 0x131316 : skin;
             case INFORMANT: return y <= 10 ? 0x5A4A39 : skin;
@@ -376,6 +524,7 @@ public final class SkinPainter {
             case SPECTATOR: return y >= 10 ? 0xEDEDED : 0x3A5A8C;
             case TIPSTER: return y >= 10 ? 0x1A1410 : 0x2B2F45;
             case POLICE: return y >= 10 ? 0x0A0A0A : 0x14234A;
+            case BANK_GUARD: return y >= 10 ? 0x0A0A0A : 0x1B1C22;
             case INSPECTOR: return y >= 10 ? 0x1A1A1A : 0x4B505B;
             case GANGSTER: return y >= 10 ? 0x0A0A0A : 0x1B1B20;
             case INFORMANT: return y >= 10 ? 0x2A2118 : 0x4A3C2E;

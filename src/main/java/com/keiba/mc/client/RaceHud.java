@@ -105,6 +105,7 @@ public final class RaceHud {
 
     public static void reset() {
         hud = null;
+        train = null;
         lines.clear();
     }
 
@@ -161,6 +162,12 @@ public final class RaceHud {
                 if (mc.player != null)
                     mc.player.sendSystemMessage(net.minecraft.network.chat.Component
                             .literal("観戦ヘルプを" + (on ? "表示" : "非表示") + "にしました"));
+                return;
+            }
+            if (m.containsKey("train")) {   // 訓練場(坂路ダッシュ・ポスト巡り)の走っている間の表示
+                Map<String, Object> tm = Json.obj(m, "train");
+                train = tm.isEmpty() ? null : tm;
+                trainAt = System.currentTimeMillis();
                 return;
             }
             if (m.containsKey("sale")) {
@@ -338,7 +345,68 @@ public final class RaceHud {
     }
 
     @SuppressWarnings("unchecked")
+    // ---- 訓練場の表示(坂路ダッシュ: タイムとレーンの進み・障害物の位置 / ポスト巡り: タイムと次のポスト)
+    private static Map<String, Object> train = null;
+    private static long trainAt = 0;
+
+    private static void bigText(GuiGraphicsExtractor g, Font f, String s, int cx, int y, float k, int c) {
+        g.pose().pushMatrix();
+        g.pose().scale(k, k);
+        g.text(f, s, Math.round(cx / k - f.width(s) / 2f), Math.round(y / k), c, false);
+        g.pose().popMatrix();
+    }
+
+    private static void renderTrain(GuiGraphicsExtractor g) {
+        if (train == null) return;
+        long now = System.currentTimeMillis();
+        if (now - trainAt > 5000) { train = null; return; }
+        Font f = Minecraft.getInstance().font;
+        int w = g.guiWidth();
+        long el = Json.l(train, "el", 0) + (now - trainAt);
+        boolean sprint = "SPRINT".equals(Json.str(train, "game", ""));
+        int cw = 250, x = (w - cw) / 2, y = 6;
+        g.fill(x - 1, y - 1, x + cw + 1, y + 47, 0xFFFFC928);
+        g.fill(x, y, x + cw, y + 46, 0xE0101114);
+        g.fill(x, y, x + cw, y + 3, 0xFFFFC928);
+        g.text(f, sprint ? "坂路ダッシュ" : "ポスト巡り", x + 8, y + 8, 0xFFF2F3F5, false);
+        double par = Json.d(train, "par", 0);
+        boolean good = !sprint || par <= 0 || el / 1000.0 <= par;
+        String ts = String.format("%.1f", el / 1000.0);
+        bigText(g, f, ts, x + cw - 40, y + 8, 2f, good ? 0xFF3FCF8E : 0xFFFF9F2E);
+        g.text(f, "秒", x + cw - 14, y + 16, 0xFF9097A3, false);
+        if (sprint) {
+            int bx = x + 10, bw = cw - 20, by = y + 30;
+            double frac = Json.d(train, "frac", 0);
+            g.fill(bx, by, bx + bw, by + 7, 0xFF0C0D10);
+            g.fill(bx, by, bx + (int) (bw * frac), by + 7, 0xFF3FCF8E);
+            for (Object o : Json.list(train, "hurdles")) {
+                double hf = ((Number) o).doubleValue();
+                int hx = bx + (int) (bw * hf);
+                g.fill(hx - 1, by - 3, hx + 1, by + 10, hf < frac ? 0xFF6B4A1F : 0xFFFF9F2E);
+            }
+            g.fill(bx + bw, by - 4, bx + bw + 2, by + 11, 0xFFFFFFFF);
+            int mx = bx + (int) (bw * frac);
+            g.fill(mx - 3, by - 4, mx + 4, by + 11, 0xFFFFC928);
+            if (par > 0) g.text(f, "Sの目安 " + String.format("%.1f", par) + "秒", x + 8, y + 19, 0xFF9097A3, false);
+        } else {
+            int nx = (int) Json.l(train, "next", 2), tot = (int) Json.l(train, "total", 4);
+            for (int i = 1; i <= tot; i++) {
+                int cx = x + 14 + (i - 1) * 24, cy = y + 36;
+                boolean done = i < nx, next = i == nx;
+                int c = done ? 0xFF3FCF8E : next ? (((now / 250) % 2 == 0) ? 0xFFFFC928 : 0xFFFFE27A) : 0xFF3A3F49;
+                g.fill(cx - 7, cy - 7, cx + 8, cy + 8, c);
+                g.text(f, String.valueOf(i), cx - f.width(String.valueOf(i)) / 2, cy - 4, 0xFF111111, false);
+            }
+            g.text(f, "光っているポストへ", x + 8, y + 19, 0xFF9097A3, false);
+        }
+        if (el < 1300) {
+            int a = 255 - (int) (el * 255 / 1300);
+            bigText(g, f, "GO!", w / 2, g.guiHeight() / 3, 4f, (Math.max(0, a) << 24) | 0x3FCF8E);
+        }
+    }
+
     public static void render(GuiGraphicsExtractor g, float pt) {
+        renderTrain(g);
         renderLog(g);
         renderBar(g);
         renderSale(g);

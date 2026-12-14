@@ -123,6 +123,13 @@ public final class Protection {
                     int[] b = ExchangePlan.bounds(xs.x, xs.z, xs.rot, 3);
                     out.add(new Region(xs.dim, b[0], b[2], b[1], b[3], xs.y - 8, xs.y + ExchangePlan.HEIGHT + 12));
                 }
+                // ジョブ訓練場
+                for (TrainCenter.Site ts : k.data().train.sites()) {
+                    if (!ts.built)
+                        continue;
+                    int[] b = TrainPlan.bounds(ts.x, ts.z, ts.rot, 3);
+                    out.add(new Region(ts.dim, b[0], b[2], b[1], b[3], ts.y - 8, ts.y + TrainPlan.HEIGHT + 12));
+                }
                 // 生産牧場(柵の中・母屋・厩舎・放牧地)
                 for (CpuOwner fo : k.trade().farms.list()) {
                     FarmProfile fp = fo.farm;
@@ -251,12 +258,77 @@ public final class Protection {
         return "";
     }
 
+    /**
+     * 設定(PROTECT_ENABLED)に関わらず、いつも守るもの: 訓練場の中、野生馬のスポーンブロック・訓練場の台・馬探放牧ブロック・スロット台そのもの。
+     * (ほかの人やエネミーが壊せない。壊せるのはクリエイティブの管理者だけ。放牧ブロックは置いた人も壊せる)
+     */
+    private static boolean alwaysGuard(KeibaServer k, LevelAccessor level, BlockPos pos) {
+        if (hardRegion(k, level, pos))
+            return true;
+        return guardedBlock(level, pos);
+    }
+
+    /** そのブロックが、いつも守るブロックか。 */
+    public static boolean guardedBlock(LevelAccessor level, BlockPos pos) {
+        if (level == null || level.isClientSide() || !level.hasChunkAt(pos))
+            return false;
+        net.minecraft.world.level.block.Block b = level.getBlockState(pos).getBlock();
+        return b == com.keiba.mc.block.ModBlocks.WILD_SPAWN.get() || b == com.keiba.mc.block.ModBlocks.TRAIN_STATION.get()
+                || b == com.keiba.mc.block.ModBlocks.SCOUT_PADDOCK.get() || b == com.keiba.mc.block.ModBlocks.SLOT_MACHINE.get();
+    }
+
+    /** ジョブ訓練場の敷地(設定に関わらず、いつも守る)。 */
+    private static boolean hardRegion(KeibaServer k, LevelAccessor level, BlockPos pos) {
+        if (k.data() == null)
+            return false;
+        String d = dimOf(level);
+        if (k.data().bank != null) {   // 銀行(建物・地下の金庫室ごと)は、いつも守る
+            for (Bank.Branch bb : k.data().bank.builtBranches()) {
+                if (!bb.dim.equals(d))
+                    continue;
+                int[] bd = BankPlan.bounds(bb.size, bb.x, bb.z, bb.rot, 3);
+                if (pos.getX() >= bd[0] && pos.getX() <= bd[2] && pos.getZ() >= bd[1] && pos.getZ() <= bd[3]
+                        && pos.getY() >= bb.y - BankPlan.DEPTH_DOWN - 2 && pos.getY() <= bb.y + BankPlan.HEIGHT + 12)
+                    return true;
+            }
+        }
+        if (k.data().train == null)
+            return false;
+        for (TrainCenter.Site ts : k.data().train.sites()) {
+            if (!ts.built || !ts.dim.equals(d))
+                continue;
+            int[] b = TrainPlan.bounds(ts.x, ts.z, ts.rot, 3);
+            if (pos.getX() >= b[0] && pos.getX() <= b[2] && pos.getZ() >= b[1] && pos.getZ() <= b[3]
+                    && pos.getY() >= ts.y - 8 && pos.getY() <= ts.y + TrainPlan.HEIGHT + 12)
+                return true;
+        }
+        return false;
+    }
+
+    /** 置いた人の馬探放牧ブロックか(置いた人は自分のを壊せる)。 */
+    private static boolean ownPaddock(Entity e, LevelAccessor level, BlockPos pos) {
+        KeibaServer k = KeibaServer.get();
+        if (k == null || !(e instanceof ServerPlayer sp) || level == null)
+            return false;
+        if (level.getBlockState(pos).getBlock() != com.keiba.mc.block.ModBlocks.SCOUT_PADDOCK.get())
+            return false;
+        ScoutPaddock.Rec r = k.data().paddock.at(dimOf(level), pos.getX(), pos.getY(), pos.getZ());
+        return r != null && r.uuid.equals(sp.getStringUUID());
+    }
+
     /** この位置は保護区域か。 */
     public static boolean isProtected(LevelAccessor level, BlockPos pos) {
-        if (!KeibaConfig.PROTECT_ENABLED.get())
-            return false;
         KeibaServer k = KeibaServer.get();
         if (k == null || level == null || level.isClientSide())
+            return false;
+        if (alwaysGuard(k, level, pos))
+            return true;
+        return softProtected(k, level, pos);
+    }
+
+    /** 設定でオン/オフできる保護区域(競馬場・牧場など)。 */
+    private static boolean softProtected(KeibaServer k, LevelAccessor level, BlockPos pos) {
+        if (!KeibaConfig.PROTECT_ENABLED.get())
             return false;
         String d = dimOf(level);
         for (Region r : regions(k))
@@ -305,7 +377,7 @@ public final class Protection {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onBreak(BreakBlockEvent e) {
-        if (isProtected(e.getLevel(), e.getPos()) && !canEdit(e.getPlayer()) && !ownRoom(e.getPlayer(), e.getPos())) {
+        if (isProtected(e.getLevel(), e.getPos()) && !canEdit(e.getPlayer()) && !ownRoom(e.getPlayer(), e.getPos()) && !ownPaddock(e.getPlayer(), e.getLevel(), e.getPos())) {
             e.setCanceled(true);
             warn(e.getPlayer());
         }
@@ -313,7 +385,9 @@ public final class Protection {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onPlace(BlockEvent.EntityPlaceEvent e) {
-        if (isProtected(e.getLevel(), e.getPos()) && !canEdit(e.getEntity()) && !ownRoom(e.getEntity(), e.getPos())) {
+        KeibaServer k = KeibaServer.get();
+        boolean prot = k != null && !e.getLevel().isClientSide() && (hardRegion(k, e.getLevel(), e.getPos()) || softProtected(k, e.getLevel(), e.getPos()));   // 置かれたブロック自身は数えない
+        if (prot && !canEdit(e.getEntity()) && !ownRoom(e.getEntity(), e.getPos())) {
             e.setCanceled(true);
             warn(e.getEntity());
         }
@@ -386,6 +460,17 @@ public final class Protection {
         e.getAffectedBlocks().removeIf(p -> isProtected(lv, p));
         if (KeibaConfig.PROTECT_HORSES.get())
             e.getAffectedEntities().removeIf(en -> en instanceof RaceHorseEntity || en instanceof KeibaNpcEntity);
+    }
+
+    /** 銀行の警備隊(敵モブ)は、アイテムも経験値も落とさない。 */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void onGuardMobDrops(net.neoforged.neoforge.event.entity.living.LivingDropsEvent e) {
+        if (com.keiba.mc.server.BankService.isGuardMob(e.getEntity())) e.setCanceled(true);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void onGuardMobXp(net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent e) {
+        if (com.keiba.mc.server.BankService.isGuardMob(e.getEntity())) e.setDroppedExperience(0);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -477,9 +562,14 @@ public final class Protection {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onDamage(LivingIncomingDamageEvent e) {
+        Entity victim = e.getEntity();
+        // 野生馬(馬探屋が捕まえる前の馬)は、設定に関係なくダメージを受けない(管理者の /kill と奈落だけ通す)
+        if (victim instanceof RaceHorseEntity wh && wh.isWild() && !e.getSource().is(DamageTypes.GENERIC_KILL) && !e.getSource().is(DamageTypes.FELL_OUT_OF_WORLD)) {
+            e.setCanceled(true);
+            return;
+        }
         if (!KeibaConfig.PROTECT_HORSES.get())
             return;
-        Entity victim = e.getEntity();
         if (!(victim instanceof RaceHorseEntity) && !(victim instanceof KeibaNpcEntity))
             return;
         // 管理者の /kill とワールド外(奈落)だけは通す。それ以外(攻撃・落下・溶岩・窒息・爆発・雷・矢…)は全部無効

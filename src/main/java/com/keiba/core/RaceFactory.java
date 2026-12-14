@@ -161,7 +161,7 @@ public final class RaceFactory {
     public static Entrant fromHorse(Horse h, Style style, Rng rng, RaceDef def, Venue venue, long nowMs, long yearMs) {
         if (nowMs > 0) Training.mature(h, nowMs);
         Entrant e = new Entrant();
-        e.id = h.id; e.name = h.name; e.stats = h.stats.copy(); e.apt = h.apt.copy(); e.style = style;
+        e.id = h.id; e.name = h.name; e.look = h.look == null ? "" : h.look; e.stats = h.stats.copy(); e.apt = h.apt.copy(); e.style = style;
         e.temper = h.temper;
         if (def != null && yearMs > 0) {
             double m = Lifecycle.ageCurve(h.growth, h.ageYears(nowMs, yearMs)) * Lifecycle.fatigueMul(Math.min(100, h.fatigue + HorseFx.tired(h, nowMs))) * (1.0 + Genetics.whiteBonus(h, def.id));

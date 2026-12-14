@@ -53,6 +53,123 @@ async function renderWorld() {
       ...d.history.map(x => h('tr', {}, h('td', {}, `${x.icon} ${x.label}`), h('td', {}, WE_TIME(x.start)), h('td', {}, WE_TIME(x.end)),
         h('td', {}, ({ admin: '管理者', player: x.byName || 'プレイヤー', reserved: '予約', auto: '自動' })[x.mode] || x.mode), h('td', {}, x.invaded || '')))) : h('p', { class: 'hint' }, 'まだありません。')));
 
+  // ---- ジョブフェス(ジョブごとのミニイベント)
+  const jf = await api('GET', 'job-fair');
+  const jfBtn = (kind, path, label, cls) => h('button', { class: cls || '', onclick: async () => { const r = await call(() => api('POST', 'job-fair/' + path, { kind }), null); if (r) { toast(r.message, !r.ok); go('world'); } } }, label);
+  wrap.append(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'ジョブフェス(ジョブごとのミニイベント)'),
+    h('p', { class: 'hint' }, `ジョブごとに ${jf.everyMin}分おき(営業時間だけで数えます)に自動で開き、${jf.durMin}分続きます。期間中は経験値ボーナスと専用の効果が効き、活動がポイントになって、終わると上位3人が表彰されます。数値は「ジョブ」の設定で変えられます。`),
+    h('div', { class: 'row' }, ...jf.active.map(f => h('div', { class: 'card', style: 'min-width:240px' }, h('b', {}, `${f.icon} ${f.label}`), h('div', { class: 'hint' }, `${f.jobLabel} ・ 残り${f.leftMin}分 ・ 参加${f.players}人`),
+      h('div', {}, ...f.top.map(t => h('div', { class: 'hint' }, `${t.rank}位 ${t.name} ${t.pts}pt`))), jfBtn(f.kind, 'stop', 'いま締める', 'danger'))),
+      ...jf.next.map(f => h('div', { class: 'card', style: 'min-width:240px' }, h('b', {}, `${f.icon} ${f.label}`), h('div', { class: 'hint' }, `${f.jobLabel} ・ 次は約${f.inMin < 0 ? '?' : f.inMin}分後`), jfBtn(f.kind, 'start', 'いますぐ開く', 'primary'))))));
+
+  // ---- 野生馬の出現地点(馬探屋)
+  const wd = await api('GET', 'wild-points');
+  const wInputs = {};
+  const wset = (wd.settings || []).map(it => { const i = tnum(it.value, it.min, it.max, Number.isInteger(it.def) && Number.isInteger(it.min) ? 1 : 0.01); i.dataset.cur = it.value; wInputs[it.key] = i; return tfield(it.label, i, it.note); });
+  const wAct = (path, body, okMsg) => async () => { const r = await call(() => api('POST', 'wild-points/' + path, body), null); if (r) { toast(r.message || okMsg || 'OK', r.ok === false); go('world'); } };
+  const wRate = (label, names, rates) => h('div', { class: 'hint' }, `${label}: ` + names.map((n, i) => `${n} ${rates[i] ?? 0}%`).join(' / '));
+  wrap.append(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, '野生馬の出現地点(馬探屋)'),
+    h('p', { class: 'hint' }, '馬が出る場所は、ゲーム内の「馬の出現ブロック」を置いて決めます(管理者だけ置けます。/keiba wild block で受け取れます)。ここでは、出ている馬の確認、いますぐ出す・入れ替える、地点ごとの数や時間の上書き、全体の設定ができます。ランクごとの出やすさ・○○系・脚質・毛色の割合は、下の「全体の設定」で変えます。'),
+    wd.points.length ? '' : h('p', {}, 'まだ地点がありません。ゲーム内でブロックを置くか、/keiba wild add を使ってください。'),
+    ...wd.points.map(p => {
+      const nm = h('input', { value: p.name, style: 'width:140px' });
+      const ovIn = {};
+      const ovRow = (wd.settings || []).filter(it => it.perPoint && ['wild.perPoint', 'wild.rotateMin', 'wild.respawnMin', 'wild.radius'].includes(it.key)).map(it => {
+        const i = tnum(p.ov && p.ov[it.key] !== undefined ? p.ov[it.key] : '', it.min, it.max, Number.isInteger(it.def) && Number.isInteger(it.min) ? 1 : 0.01); i.placeholder = `全体: ${it.value}`; ovIn[it.key] = i;
+        const cur = () => (i.value === '' ? +it.value : +i.value);
+        const bump = d => h('button', { class: 'step', title: (d > 0 ? '+' : '') + d, onclick: wAct('override', { id: p.id, key: it.key, value: Math.max(it.min, Math.min(it.max, Math.round((cur() + d) * 100) / 100)) }, '変えました') }, (d > 0 ? '+' : '') + d);
+        return h('div', {}, tfield(it.label, i), h('button', { onclick: wAct('override', { id: p.id, key: it.key, value: i.value === '' ? null : +i.value }, '変えました') }, i.value === '' ? '全体にもどす' : '上書き'),
+          h('span', { style: 'margin-left:6px;white-space:nowrap' }, ...[-50, -10, -1, 1, 10, 50].map(bump)));
+      });
+      return h('div', { class: 'card', style: 'margin:8px 0' },
+        h('div', { class: 'row' }, h('b', {}, `${p.name}(${p.id})`), h('span', { class: 'hint' }, `${p.dim} ${p.x}, ${p.y}, ${p.z} ・ いま ${p.now}/${p.count}頭 ・ 補充待ち ${p.waiting} ・ 入れ替わり ${p.rotateMin}分 ・ 半径 ${p.radius}`)),
+        h('div', { class: 'row' }, nm, h('button', { onclick: wAct('rename', { id: p.id, name: nm.value }) }, '名前を変える'),
+          h('button', { class: 'primary', onclick: wAct('fill', { id: p.id }) }, '足りない馬をいま出す'),
+          h('button', { onclick: async () => { if (confirm('この地点の馬をすべて入れ替えますか?')) await wAct('reroll', { id: p.id })(); } }, '全部入れ替える'),
+          h('button', { class: 'danger', onclick: async () => { if (confirm('この地点を外しますか?(ブロックは残ります)')) await wAct('remove', { id: p.id })(); } }, '地点を外す')),
+        wRate('ランク', wd.rankNames, p.rankRates), wRate('○○系', wd.lineNames, p.lineRates), wRate('脚質', wd.styleNames, p.styleRates), wRate('毛色', wd.coatNames, p.coatRates), wRate('成長タイプ', wd.growthNames || [], p.growthRates || []), wRate('姿', wd.lookNames || [], p.lookRates || []),
+        h('div', { class: 'row' }, ...ovRow),
+        p.wilds.length ? h('table', {}, h('tr', {}, ['ID', 'ランク', '性別', '○○系', '脚質', '成長', '姿', '毛色', '残り'].map(x => h('th', {}, x))),
+          ...p.wilds.map(w => h('tr', {}, h('td', {}, w.id), h('td', {}, w.rank), h('td', {}, w.sex), h('td', {}, w.lineage), h('td', {}, w.style), h('td', {}, w.growth), h('td', {}, w.look), h('td', {}, w.coat), h('td', {}, `${w.leftMin}分`)))) : h('p', { class: 'hint' }, 'いま馬はいません。'));
+    }),
+    h('p', { class: 'hint' }, `いま野生馬は全部で ${wd.total ?? 0}頭(全地点の上限 ${wd.maxTotal ?? '-'}頭)。1地点の最大数は「1地点の馬の数」、全体の上限は「野生馬の総数の上限」で変えます。`),
+    h('h4', {}, '馬探放牧ブロックを置いている人'),
+    (wd.paddocks || []).length ? h('table', {}, h('tr', {}, ['持ち主', '場所', '半径', '集めた馬', '状態'].map(x => h('th', {}, x))),
+      ...wd.paddocks.map(q => h('tr', {}, h('td', {}, q.name), h('td', {}, `${q.dim} ${q.x}, ${q.y}, ${q.z}`), h('td', {}, q.radius), h('td', {}, `${q.held}頭`), h('td', {}, q.active ? '置いてある' : '壊した(馬はそのまま)')))) : h('p', { class: 'hint' }, 'まだ誰も置いていません。'),
+    h('h4', {}, '全体の設定(野生馬)'), h('p', { class: 'hint' }, '地点ごとの上書きがない地点は、ここの値で動きます。ランク・○○系・脚質・毛色の「出やすさ」は、数字が大きいほど出やすくなります(合計が100である必要はありません)。'),
+    h('div', { class: 'row' }, ...wset),
+    h('div', { class: 'bar' }, h('button', { class: 'primary', onclick: async () => {
+      const values = {}; for (const [k, i] of Object.entries(wInputs)) if (i.value !== '' && +i.value !== +i.dataset.cur) values[k] = +i.value;
+      const r = await call(() => api('PUT', 'trade-settings', { values }), null); if (r) { toast(`${r.changed}件を保存しました`); go('world'); } } }, '野生馬の設定を保存'))));
+
+  // ---- ジョブ訓練場(騎手・調教師)
+  const tc = await api('GET', 'train-sites');
+  const tInputs = {};
+  const tset = (tc.settings || []).map(it => { const i = tnum(it.value, it.min, it.max, Number.isInteger(it.def) && Number.isInteger(it.min) ? 1 : 0.01); i.dataset.cur = it.value; tInputs[it.key] = i; return tfield(it.label, i, it.note); });
+  const tAct = (path, body) => async () => { const r = await call(() => api('POST', 'train-sites/' + path, body), null); if (r) { toast(r.message || 'OK', r.ok === false); go('world'); } };
+  const aName = h('input', { placeholder: '名前(省略可)' }), aDim = h('input', { value: 'minecraft:overworld' });
+  const aX = tnum('', -30000000, 30000000, 1), aY = tnum(64, -64, 320, 1), aZ = tnum('', -30000000, 30000000, 1), aRot = tnum(0, 0, 3, 1);
+  wrap.append(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'ジョブ訓練場(騎手・調教師の特訓の建物)'),
+    h('p', { class: 'hint' }, '広間に12種類のトレーニング台とミニゲームが並ぶ、大きな建物です。ゲーム内では /keiba traincenter place で、立っている場所の前に建てられます。座標を指定してここから足すこともできます(足もとは整地されます)。'),
+    tc.sites.length ? h('table', {}, h('tr', {}, ['ID', '名前', '場所', '状態', ''].map(x => h('th', {}, x))),
+      ...tc.sites.map(s => h('tr', {}, h('td', {}, s.id), h('td', {}, s.name), h('td', {}, `${s.dim} ${s.x}, ${s.y}, ${s.z} 向き${s.rot}`), h('td', {}, s.built ? '建築済み' : s.wantBuild ? '建築待ち' : '場所のみ'),
+        h('td', {}, h('button', { onclick: tAct('build', { id: s.id }) }, '建て直す'), h('button', { class: 'danger', onclick: async () => { if (confirm('登録から外しますか?(建物は残ります)')) await tAct('remove', { id: s.id })(); } }, '外す'))))) : h('p', { class: 'hint' }, 'まだ訓練場はありません。'),
+    h('h4', {}, '座標を指定して建てる'),
+    h('div', { class: 'row' }, tfield('名前', aName), tfield('ディメンション', aDim), tfield('X', aX), tfield('Y', aY), tfield('Z', aZ), tfield('向き(0〜3)', aRot)),
+    h('div', { class: 'bar' }, h('button', { class: 'primary', onclick: () => { if (aX.value === '' || aZ.value === '') { toast('X と Z を入れてください', true); return; } return tAct('add', { name: aName.value, dim: aDim.value, x: +aX.value, y: +aY.value, z: +aZ.value, rot: +aRot.value })(); } }, '登録して建てる')),
+    h('h4', {}, '設定(1日の回数・経験値・報酬など)'),
+    h('div', { class: 'row' }, ...tset),
+    h('div', { class: 'bar' }, h('button', { class: 'primary', onclick: async () => {
+      const values = {}; for (const [k, i] of Object.entries(tInputs)) if (i.value !== '' && +i.value !== +i.dataset.cur) values[k] = +i.value;
+      const r = await call(() => api('PUT', 'trade-settings', { values }), null); if (r) { toast(`${r.changed}件を保存しました`); go('world'); } } }, '訓練場の設定を保存'))));
+
+  // ---- 銀行(支店・金庫・設定)
+  const bk = await api('GET', 'bank');
+  const bInputs = {};
+  const bset = (bk.settings || []).map(it => { const i = tnum(it.value, it.min, it.max, Number.isInteger(it.def) && Number.isInteger(it.min) ? 1 : 0.01); i.dataset.cur = it.value; bInputs[it.key] = i; return tfield(it.label, i, it.note); });
+  const bAct = (path, body) => async () => { const r = await call(() => api('POST', 'bank/' + path, body), null); if (r) { toast(r.message || 'OK', r.ok === false); go('world'); } };
+  const bName = h('input', { placeholder: '名前(省略可)' }), bSize = h('select', {}, h('option', { value: 'S' }, '小さな銀行'), h('option', { value: 'L' }, '大きな銀行'));
+  const bDim = h('input', { value: 'minecraft:overworld' }), bX = tnum('', -30000000, 30000000, 1), bY = tnum(64, -64, 320, 1), bZ = tnum('', -30000000, 30000000, 1), bRot = tnum(0, 0, 3, 1);
+  const G0 = n => Number(n || 0).toLocaleString('ja-JP');
+  wrap.append(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, '銀行(預金・金庫・融資・金庫破り)'),
+    h('p', { class: 'hint' }, `預金の合計 ${G0(bk.deposits)} G(${bk.accounts}口座) ・ 貸出中 ${G0(bk.loans)} G ・ 金庫の合計 ${G0(bk.vaultTotal)} G。金庫には、馬券の売上の一部・手数料・死亡で失ったお金が積まれ、強盗(金庫破り)・利息・融資で出ていきます。預金は金庫とは別の帳簿で、強盗では減りません。建物はゲーム内で建ちます(/keiba bank place small|large でも作れます)。`),
+    (bk.branches || []).length ? h('table', {}, h('tr', {}, ['ID', '名前', '大きさ', 'レベル', '場所', '状態', '金庫(上限)', ''].map(x => h('th', {}, x))),
+      ...bk.branches.map(b => { const lv = tnum(b.level, 1, 5, 1), vt = tnum(b.vault, 0, 1e15, 1); return h('tr', {}, h('td', {}, b.id), h('td', {}, b.name), h('td', {}, b.size === 'L' ? '大' : '小'), h('td', {}, lv, h('button', { onclick: bAct('level', { id: b.id, level: +lv.value }) }, '変更')),
+        h('td', {}, `${b.dim} ${b.x}, ${b.y}, ${b.z} 向き${b.rot}`), h('td', {}, b.built ? '建築済み' : b.wantBuild ? '建築待ち' : '場所のみ'),
+        h('td', {}, vt, ` / ${G0(b.cap)}`, h('button', { onclick: bAct('vault', { id: b.id, amount: +vt.value }) }, '金庫を設定')),
+        h('td', {}, h('button', { onclick: bAct('build', { id: b.id }) }, '建て直す'), h('button', { class: 'danger', onclick: async () => { if (confirm('登録から外しますか?(建物は残ります)')) await bAct('remove', { id: b.id })(); } }, '外す'))); })) : h('p', { class: 'hint' }, 'まだ銀行がありません。'),
+    h('h4', {}, '座標を指定して作る'),
+    h('div', { class: 'row' }, tfield('名前', bName), tfield('大きさ', bSize), tfield('ディメンション', bDim), tfield('X', bX), tfield('Y', bY), tfield('Z', bZ), tfield('向き(0〜3)', bRot)),
+    h('div', { class: 'bar' }, h('button', { class: 'primary', onclick: bAct('add', { name: bName.value, size: bSize.value, dim: bDim.value, x: +bX.value, y: +bY.value, z: +bZ.value, rot: +bRot.value }) }, '銀行を足す')),
+    h('h4', {}, '銀行の設定'), h('div', { class: 'row' }, ...bset),
+    h('div', { class: 'bar' }, h('button', { class: 'primary', onclick: async () => {
+      const values = {}; for (const [k, i] of Object.entries(bInputs)) if (i.value !== '' && +i.value !== +i.dataset.cur) values[k] = +i.value;
+      const r = await call(() => api('PUT', 'trade-settings', { values }), null); if (r) { toast(`${r.changed}件を保存しました`); go('world'); } } }, '銀行の設定を保存'))));
+
+  // ---- ギャング(組織・手下・襲撃・賭け)
+  const gk = await api('GET', 'gang');
+  const gInputs = {};
+  const gset = (gk.settings || []).map(it => { const i = tnum(it.value, it.min, it.max, Number.isInteger(it.def) && Number.isInteger(it.min) ? 1 : 0.01); i.dataset.cur = it.value; gInputs[it.key] = i; return tfield(it.label, i, it.note); });
+  wrap.append(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'ギャング(組織・手下・襲撃・賭け)'),
+    h('p', { class: 'hint' }, `プレイヤーが作る組織です。手下(NPC)は5つの能力と${gk.skillCount}種類のスキルを持ちます。襲撃は相手の同意なしに行われますが、財布の現金の一部だけ・預金は奪えない・安全な場所やオフラインの人は対象外・クールダウンありです。お金は、賭けの元手(組織の資金)・給料・訓練で出ていき、勝ちの一部だけが組織に戻ります。`),
+    (gk.orgs || []).length ? h('table', {}, h('tr', {}, ['ID', '名前', 'ボス', '人数', '手下', '資金', '評判', 'ランク', ''].map(x => h('th', {}, x))),
+      ...gk.orgs.map(o => h('tr', {}, h('td', {}, o.id), h('td', {}, o.name), h('td', {}, o.boss), h('td', {}, String(o.members)), h('td', {}, String(o.npcs)), h('td', {}, G0(o.treasury)), h('td', {}, G0(o.rep)), h('td', {}, String(o.rank)),
+        h('td', {}, h('button', { class: 'danger', onclick: async () => { if (confirm(`「${o.name}」を解散しますか?(資金は組員に分けられます)`)) { const r = await call(() => api('POST', 'gang/dissolve', { id: o.id }), null); if (r) { toast(r.message || 'OK', r.ok === false); go('world'); } } } }, '解散'))))) : h('p', { class: 'hint' }, 'まだ組織がありません。'),
+    h('h4', {}, 'ギャングの設定'), h('div', { class: 'row' }, ...gset),
+    h('div', { class: 'bar' }, h('button', { class: 'primary', onclick: async () => {
+      const values = {}; for (const [k, i] of Object.entries(gInputs)) if (i.value !== '' && +i.value !== +i.dataset.cur) values[k] = +i.value;
+      const r = await call(() => api('PUT', 'trade-settings', { values }), null); if (r) { toast(`${r.changed}件を保存しました`); go('world'); } } }, 'ギャングの設定を保存'))));
+
+  // ---- コンシェルジュ・倉庫番(清掃・朝の届け物・ルームサービス・通報・見回り・迷子の馬)
+  const cInputs = {};
+  const cset = (set.items || []).filter(it => it.group === 'コンシェルジュ・倉庫番').map(it => { const i = tnum(it.value, it.min, it.max, Number.isInteger(it.def) && Number.isInteger(it.min) ? 1 : 0.01); i.dataset.cur = it.value; cInputs[it.key] = i; return tfield(it.label, i, it.note); });
+  wrap.append(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'コンシェルジュ・倉庫番(バベルの塔)'),
+    h('p', { class: 'hint' }, 'マンションの階のコンシェルジュ(清掃・朝の届け物・ルームサービス)と、倉庫の階の倉庫番(見回り・壁の補修・迷子の馬)、不審者の通報の設定です。係はその階にプレイヤーがいるときだけ出ます。'),
+    h('div', { class: 'row' }, ...cset),
+    h('div', { class: 'bar' }, h('button', { class: 'primary', onclick: async () => {
+      const values = {}; for (const [k, i] of Object.entries(cInputs)) if (i.value !== '' && +i.value !== +i.dataset.cur) values[k] = +i.value;
+      const r = await call(() => api('PUT', 'trade-settings', { values }), null); if (r) { toast(`${r.changed}件を保存しました`); go('world'); } } }, 'コンシェルジュ・倉庫番の設定を保存'))));
+
   // ---- 数値の設定
   const items = set.items.filter(it => it.group === '世界イベント');
   const inputs = {};

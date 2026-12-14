@@ -65,6 +65,9 @@ public final class UiService {
         Net.sendUi(p, screen, Json.write(vm));
     }
 
+    /** ジョブ手帳・ダウンの画面を、サーバーの側から開く。 */
+    public void openJob(ServerPlayer p, String arg) { send(p, "babel", arg, null, true); }
+
     private void send(ServerPlayer p, String screen, String arg, String toast, boolean ok) {
         Map<String, Object> vm;
         try {
@@ -108,7 +111,11 @@ public final class UiService {
                 return cu;
             }
             case "teleport": return tp.screen(p);
+            case "bank": synchronized (ks.ranchLock()) { return ks.bank().counterVm(p, arg); }   // 銀行の受付の専用画面
             case "babel":
+                if (arg != null && arg.startsWith("job")) return ks.jobs().screen(p, arg);   // ジョブ手帳(塔がなくても開ける)
+                if (arg != null && arg.startsWith("bank")) return ks.bank().screen(p, arg);   // 銀行(窓口・タブレット・金庫の扉)
+                if (arg != null && arg.startsWith("gang")) return ks.gang().screen(p, arg);   // 組織(タブレット)
                 if (ks.babel() == null) throw new IllegalStateException("バベルの塔は使えません");
                 return ks.babel().screen(p, arg);
             case "casino":
@@ -185,13 +192,13 @@ public final class UiService {
         m.put("apt", Json.map("turf", a.turf.name(), "dirt", a.dirt.name(), "sprint", a.sprint.name(), "mile", a.mile.name(), "middle", a.middle.name(),
                 "long", a.longD.name(), "nige", a.nige.name(), "senko", a.senko.name(), "sashi", a.sashi.name(), "oikomi", a.oikomi.name()));
         List<Object> sk = new ArrayList<>();
-        for (String id : h.skills) { Skill s = data().skills.get(id); if (s != null) sk.add(Json.map("id", id, "name", s.name, "desc", s.description, "rarity", s.rarity.name())); }
+        for (String id : h.skills) { Skill s = data().skills.get(id); if (s != null) sk.add(Json.map("id", id, "name", s.name, "desc", s.description, "rarity", s.rarity.name(), "icon", s.iconKind())); }
         m.put("skills", sk);
         List<Object> learn = new ArrayList<>();
         for (Skill s : data().skills.all()) {
             if (s.isUnique() || h.skills.contains(s.id)) continue;
             boolean hint = h.hints.contains(s.id);
-            learn.add(Json.map("id", s.id, "name", s.name, "desc", s.description, "cost", hint ? (int) Math.ceil(s.cost * 0.8) : s.cost, "hint", hint, "rarity", s.rarity.name()));
+            learn.add(Json.map("id", s.id, "name", s.name, "desc", s.description, "cost", hint ? (int) Math.ceil(s.cost * 0.8) : s.cost, "hint", hint, "rarity", s.rarity.name(), "icon", s.iconKind()));
         }
         learn.sort((x, y) -> Boolean.compare((Boolean) ((Map<?, ?>) y).get("hint"), (Boolean) ((Map<?, ?>) x).get("hint")));
         m.put("learnable", learn);
@@ -246,7 +253,7 @@ public final class UiService {
         for (Training.Feed f : Training.FEEDS.values()) {
             int have = countItem(p, f.id);
             if (have <= 0) continue;
-            feeds.add(Json.map("item", f.id, "label", f.label, "have", have, "text", BlackConfig.feedText(f), "premium", Ranch.isPremiumFeed(f.id)));
+            feeds.add(Json.map("item", f.id, "icon", f.iconKind(), "label", f.label, "have", have, "text", BlackConfig.feedText(f), "premium", Ranch.isPremiumFeed(f.id)));
         }
         feeds.sort((x, y) -> Boolean.compare(Json.b((Map<String, Object>) y, "premium", false), Json.b((Map<String, Object>) x, "premium", false)));
         m.put("feeds", feeds);
@@ -293,7 +300,7 @@ public final class UiService {
         m.put("kinds", kinds);
         List<Object> feeds = new ArrayList<>();
         for (Training.Feed f : Training.FEEDS.values())
-            feeds.add(Json.map("item", f.id, "label", f.label, "have", countItem(p, f.id), "fatigue", f.fatigue, "mood", f.mood, "buffKind", f.buffKind, "buffMul", f.buffMul));
+            feeds.add(Json.map("item", f.id, "icon", f.iconKind(), "label", f.label, "have", countItem(p, f.id), "fatigue", f.fatigue, "mood", f.mood, "buffKind", f.buffKind, "buffMul", f.buffMul));
         m.put("feeds", feeds);
         m.put("cooldownMs", Math.max(0, Training.CFG.cooldownMs - (now - h.lastTrainMs)));
         m.put("restCooldownMs", Math.max(0, Training.CFG.restCooldownMs - (now - h.lastRestMs)));
@@ -562,6 +569,13 @@ public final class UiService {
             if (badge > 0) app.put("badge", badge);
             l.add(app);
         }
+        if (Bank.enabled()) l.add(Json.map("screen", "babel", "arg", "bank", "label", "銀行", "icon", "銀", "color", 0xC9A227, "desc", "預ける・引き出す・融資"));
+        if (TradeSettings.i("gang.on") == 1 && data().gang.orgOf(me) != null) l.add(Json.map("screen", "babel", "arg", "gang", "label", "組織", "icon", "組", "color", 0x8E2B35, "desc", "手下・資金・仲間"));
+        // ジョブ手帳(ジョブに就いている人は、ジョブの名前で出る)
+        { Jobs.Profile jp = data().jobs.profile(me); boolean has = jp != null && jp.job != null;
+          Map<String, Object> app = Json.map("screen", "babel", "arg", "job", "label", has ? jp.job.label : "ジョブ", "icon", "職", "color", 0x4FB3A9, "desc", has ? "ランク" + jp.rank + "・手帳と特訓" : "就く・契約・特訓");
+          if (has && jp.job == Jobs.Job.VET) { int c = data().downs.calls().size(); if (c > 0) app.put("badge", c); }
+          l.add(app); }
         // 裏パスポートを一度でも手に入れた人にだけ、悪魔のアイコンが増える(ここで持ち物の使用・パスポートの解放ができる)
         if (ks.trade() != null && SpecialItems.enabled() && ks.trade().black.everHad(p.getStringUUID()))
             l.add(Json.map("screen", "black", "label", "闇市", "icon", "魔", "color", 0xB71C1C, "desc", "裏の品物・解放"));
@@ -663,6 +677,36 @@ public final class UiService {
             String screen = Json.str(a, "screen", AFTER.getOrDefault(action, ""));
             String arg = Json.str(a, "arg", horseId);
             if (action.startsWith("sale.") || action.startsWith("market.") || action.startsWith("pfarm.")) { tradeAction(p, action, a); return; }
+            if (action.startsWith("babel.bank.") || (action.equals("babel.view") && Json.str(a, "arg", "").startsWith("bank"))) {   // 銀行
+                Map<String, Object> jr;
+                if (action.equals("babel.view")) jr = Json.map("msg", "", "ok", true, "next", "babel", "nextArg", Json.str(a, "arg", "bank"));
+                else synchronized (ks.ranchLock()) { jr = ks.bank().action(p, action, a); }
+                String jmsg = Json.str(jr, "msg", ""); boolean jok = Json.b(jr, "ok", true);
+                if ("!close".equals(Json.str(jr, "next", ""))) {
+                    push(p, "babel", Json.map("close", true, "toast", jmsg, "ok", jok));
+                    if (!jmsg.isEmpty()) ks.bars().toast(p.getUUID(), (jok ? "§a" : "§c") + jmsg, now());
+                } else send(p, "babel", Json.str(jr, "nextArg", "bank"), jmsg.isEmpty() ? null : jmsg, jok);
+                return;
+            }
+            if (action.startsWith("babel.gang.") || (action.equals("babel.view") && Json.str(a, "arg", "").startsWith("gang"))) {   // 組織(タブレット)
+                Map<String, Object> jr;
+                if (action.equals("babel.view")) jr = Json.map("msg", "", "ok", true, "next", "babel", "nextArg", Json.str(a, "arg", "gang"));
+                else synchronized (ks.ranchLock()) { jr = ks.gang().action(p, action, a); }
+                String jmsg = Json.str(jr, "msg", ""); boolean jok = Json.b(jr, "ok", true);
+                send(p, "babel", Json.str(jr, "nextArg", "gang"), jmsg.isEmpty() ? null : jmsg, jok);
+                return;
+            }
+            if (action.startsWith("babel.job.") || (action.equals("babel.view") && Json.str(a, "arg", "").startsWith("job"))) {   // ジョブ手帳
+                Map<String, Object> jr;
+                if (action.equals("babel.view")) jr = Json.map("msg", "", "ok", true, "next", "babel", "nextArg", Json.str(a, "arg", "job"));
+                else synchronized (ks.ranchLock()) { jr = ks.jobs().action(p, action, a); }
+                String jmsg = Json.str(jr, "msg", ""); boolean jok = Json.b(jr, "ok", true);
+                if ("!close".equals(Json.str(jr, "next", ""))) {
+                    push(p, "babel", Json.map("close", true, "toast", jmsg, "ok", jok));
+                    if (!jmsg.isEmpty()) ks.bars().toast(p.getUUID(), (jok ? "§a" : "§c") + jmsg, now());
+                } else send(p, "babel", Json.str(jr, "nextArg", "job"), jmsg.isEmpty() ? null : jmsg, jok);
+                return;
+            }
             if (action.startsWith("babel.") && ks.babel() != null) {   // 競馬協会(バベルの塔): エレベーター・窓口
                 Map<String, Object> br;
                 synchronized (ks.ranchLock()) { br = ks.babel().action(p, action, a); }
@@ -671,6 +715,18 @@ public final class UiService {
                     push(p, "babel", Json.map("close", true, "toast", msg, "ok", bok));
                     if (!msg.isEmpty()) ks.bars().toast(p.getUUID(), (bok ? "§a" : "§c") + msg, now());
                 } else send(p, "babel", Json.str(br, "nextArg", "lift"), msg.isEmpty() ? null : msg, bok);
+                return;
+            }
+            if (action.startsWith("bank.") && !action.startsWith("bank.build")) {   // 銀行の受付の専用画面(預け入れ・引き出し・融資・会員ランク)
+                Map<String, Object> bv;
+                synchronized (ks.ranchLock()) { bv = ks.bank().uiAction(p, action, a); }
+                if (bv != null) push(p, "bank", bv);
+                return;
+            }
+            if (action.startsWith("train.")) {   // ジョブ訓練場の専用画面(遊び方・ミニゲーム・結果)
+                Map<String, Object> tv;
+                synchronized (ks.ranchLock()) { tv = ks.train().uiAction(p, action, a); }
+                if (tv != null) push(p, "train", tv);
                 return;
             }
             if (action.equals("casino.leave") && ks.babel() != null) {   // 席を立った: 途中のブラックジャックを終わらせるだけ(画面は返さない)

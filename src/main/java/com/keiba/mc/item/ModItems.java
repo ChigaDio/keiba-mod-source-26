@@ -93,6 +93,28 @@ public final class ModItems {
 
     public static final DeferredItem<Item> BINOCULARS = ITEMS.register("binoculars",
             () -> new BinocularsItem(itemProperties("binoculars").stacksTo(1)));
+    /**
+     * 馬探屋の望遠鏡: 野生の馬のほうを向いて右クリックすると、遠くからようすをのぞき見て、コメントでおおまかな能力がわかる。
+     * 使えるのは馬探屋だけ(競馬協会の受付でもらえる)。見える距離・コメントの詳しさは、ランクとスキルで変わる。
+     */
+    public static final class TelescopeItem extends Item {
+        public TelescopeItem(Properties p) {
+            super(p);
+        }
+
+        @Override
+        public InteractionResult use(Level level, Player player, InteractionHand hand) {
+            if (!level.isClientSide() && player instanceof ServerPlayer sp) {
+                KeibaServer k = KeibaServer.get();
+                if (k != null && k.wild() != null)
+                    k.wild().peek(sp);
+            }
+            return InteractionResult.SUCCESS_SERVER;
+        }
+    }
+
+    public static final DeferredItem<Item> TELESCOPE = ITEMS.register("telescope",
+            () -> new TelescopeItem(itemProperties("telescope").stacksTo(1)));
     public static final DeferredItem<Item> STUD_BOOK = ITEMS.register("stud_book",
             () -> new BookItem(itemProperties("stud_book").stacksTo(1), "studmarket"));
 

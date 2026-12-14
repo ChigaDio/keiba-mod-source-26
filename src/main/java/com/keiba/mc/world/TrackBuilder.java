@@ -55,6 +55,16 @@ public final class TrackBuilder {
         return !JOBS.isEmpty();
     }
 
+    /** この競馬場は、いま生成の最中(順番待ちを含む)か。生成は数分かけて段階的に進み、位置や施設の記録は最初から入るため、建ち終わったかの判定に使う。 */
+    public static boolean isBuilding(Venue v) {
+        if (v == null)
+            return false;
+        for (Job j : JOBS)
+            if (j.v == v || (j.v != null && j.v.id != null && j.v.id.equals(v.id)))
+                return true;
+        return false;
+    }
+
     private static final class Op {
         final long pos;
         final BlockState st;

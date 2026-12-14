@@ -23,10 +23,15 @@ public final class RaceInstance {
         public boolean com;
         /** 登録時の手数料を払ったか */
         public boolean feePaid;
+        /** 主戦騎手(プレイヤー)のUUIDと、馬主から預かった騎乗料(レース後に騎手へ・取り消しなら馬主へ返す) */
+        public String jockeyUuid = "";
+        public long jockeyFee;
+        /** このレースで着けた装備(馬鉄屋の装備のID。カンマ区切り)。レース後に耐久が減る */
+        public String gear = "";
 
         public Map<String, Object> toMap() {
             return Json.map("horseId", horseId, "ownerUuid", ownerUuid, "ownerName", ownerName, "style", style.name(),
-                    "number", number, "gate", gate, "com", com, "feePaid", feePaid);
+                    "number", number, "gate", gate, "com", com, "feePaid", feePaid, "jockeyUuid", jockeyUuid, "jockeyFee", jockeyFee, "gear", gear);
         }
 
         public static Entry fromMap(Map<String, Object> m) {
@@ -35,6 +40,7 @@ public final class RaceInstance {
             e.style = Json.en(m, "style", Enums.Style.class, Enums.Style.SENKO);
             e.number = Json.i(m, "number", 0); e.gate = Json.i(m, "gate", 0); e.com = Json.b(m, "com", false);
             e.feePaid = Json.b(m, "feePaid", false);
+            e.jockeyUuid = Json.str(m, "jockeyUuid", ""); e.jockeyFee = Json.l(m, "jockeyFee", 0); e.gear = Json.str(m, "gear", "");
             return e;
         }
     }

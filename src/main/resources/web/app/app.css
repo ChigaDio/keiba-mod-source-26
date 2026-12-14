@@ -278,3 +278,12 @@ a.back { font-size: 13px; color: var(--mute); }
 @keyframes ugsiren { 0% { box-shadow: inset 6px 0 0 -2px #D33B3B; } 50% { box-shadow: inset 6px 0 0 -2px #3B6BD3; } }
 @media (prefers-reduced-motion: reduce) { .ugev.raid { animation: none; } }
 @media (max-width: 640px) { .ugev { flex-wrap: wrap; } .ugev .ugr { flex-direction: row; align-items: center; } }
+
+/* ---------- アイコン(icons.js が data-ic を付ける) ---------- */
+.top nav a[data-ic], .foot a[data-ic] { display: inline-flex; align-items: center; }
+.top nav a[data-ic] { padding: 6px 10px; }
+.top nav a[data-ic]::before { width: 1.05em; height: 1.05em; margin-right: .38em; }
+.sec[data-ic] { align-items: center; }
+.sec[data-ic]::before { --ic-c: var(--ink-3, #5a6a60); margin-right: 0; }
+.foot a[data-ic]::before { opacity: .75; }
+@media (max-width: 1360px) { .top { flex-wrap: wrap; row-gap: 6px; } .top nav { order: 3; flex: 1 0 100%; flex-wrap: wrap; overflow: visible; } .top .brand { margin-right: auto; } }

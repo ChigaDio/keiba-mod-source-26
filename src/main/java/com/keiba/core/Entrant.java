@@ -41,6 +41,8 @@ public final class Entrant {
     public Livery.Menko menko;
     /** 勝負服の持ち主(プレイヤーのUUID)。勝負服の登録を引くのに使う。 */
     public String silkOwner = "";
+    /** 主戦騎手(プレイヤーのジョブ)の腕: {仕掛け, 折り合い, 位置取り, ゲート, 終いの伸び} 各0〜1。騎手がいなければ null(走りは従来のまま) */
+    public double[] jfx;
 
     /** 画面や描画が使う勝負服。柄の指定が無ければ、色だけの無地。 */
     public Livery.Silks silksOrPlain() {
@@ -59,6 +61,7 @@ public final class Entrant {
         e.skills = new ArrayList<>(skills); e.player = player; e.number = number; e.gate = gate;
         e.jockey = jockey; e.condition = condition; e.temper = temper; e.jockeyName = jockeyName; e.ownerName = ownerName; e.nick = nick; e.look = look; e.invader = invader; e.silks = silks;
         e.silkDesign = silkDesign == null ? null : silkDesign.copy(); e.menko = menko == null ? null : menko.copy(); e.silkOwner = silkOwner;
+        e.jfx = jfx == null ? null : jfx.clone();
         return e;
     }
 
@@ -66,8 +69,11 @@ public final class Entrant {
         return Json.map("id", id, "name", name, "stats", stats.toMap(), "apt", apt.toMap(), "style", style.name(),
                 "skills", new ArrayList<Object>(skills), "player", player, "number", number, "gate", gate,
                 "jockey", jockey, "condition", condition, "temper", temper.name(), "jockeyName", jockeyName, "ownerName", ownerName, "nick", nick, "look", look == null ? "" : look, "invader", invader, "silks", silks,
-                "silkDesign", silkDesign == null ? null : silkDesign.toMap(), "menko", menko == null ? null : menko.toMap(), "silkOwner", silkOwner);
+                "silkDesign", silkDesign == null ? null : silkDesign.toMap(), "menko", menko == null ? null : menko.toMap(), "silkOwner", silkOwner,
+                "jfx", jfx == null ? null : jfxList());
     }
+
+    private java.util.List<Object> jfxList() { java.util.List<Object> l = new ArrayList<>(); for (double v : jfx) l.add(v); return l; }
 
     public static Entrant fromMap(java.util.Map<String, Object> m) {
         Entrant e = new Entrant();
@@ -82,6 +88,8 @@ public final class Entrant {
         if (m.get("silkDesign") instanceof java.util.Map) e.silkDesign = Livery.Silks.fromMap(Json.obj(m, "silkDesign"));
         if (m.get("menko") instanceof java.util.Map) e.menko = Livery.Menko.fromMap(Json.obj(m, "menko"));
         e.silkOwner = Json.str(m, "silkOwner", "");
+        java.util.List<Object> jf = Json.list(m, "jfx");
+        if (jf.size() == 5) { e.jfx = new double[5]; for (int i = 0; i < 5; i++) e.jfx[i] = ((Number) jf.get(i)).doubleValue(); }
         return e;
     }
 }

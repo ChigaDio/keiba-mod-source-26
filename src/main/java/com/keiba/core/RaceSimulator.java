@@ -170,6 +170,8 @@ public final class RaceSimulator {
         boolean blocked, overtaking;
         // かかり
         boolean kakariPending, kakari;
+        /** 主戦騎手の腕(jfx)から決まる補正: 賢さの倍率への上乗せ・終いの速度への上乗せ・位置取りの上手さ(騎手がいなければ全部0) */
+        double jPace, jKick, jPos;
         double kakariStartPos, kakariEnd;
         // 位置取り
         int posMode; // 0 通常 1 ペースアップ 2 ペースダウン
@@ -287,6 +289,7 @@ public final class RaceSimulator {
             H h = new H();
             Entrant e = field.get(i);
             h.idx = i; h.e = e;
+            if (e.jfx != null) { double jm = Jobs.jockeyMax(); h.jPace = jm * 2.0 * e.jfx[0]; h.jKick = 0.10 * jm * e.jfx[4]; h.jPos = 0.20 * e.jfx[2]; }
             h.rng = Rng.derive(spec.seed, i * 1000003L + 17);
             h.mood = 1.0 + 0.02 * e.condition;
             h.form = 1.0 + TUNING.dayForm * spec.chaos() * h.rng.gaussian();
@@ -303,11 +306,12 @@ public final class RaceSimulator {
                 delay += h.rng.range(0.3, 0.7);
                 events.add(new RaceResult.Event(0, i, "START_LATE", e.name + "は出遅れた!"));
             }
+            if (e.jfx != null) delay *= 1.0 - 0.30 * e.jfx[3];   // 主戦騎手のゲート
             h.startDelay = delay;
             // かかり判定
             double lg = StrictMath.log10(0.1 * Math.max(witBase, 1) + 1.0);
             double pk = (6.5 / lg) * (6.5 / lg) / 100.0;
-            h.kakariPending = h.rng.chance(Math.min(pk * e.temper.kakariMul, 0.6));
+            h.kakariPending = h.rng.chance(Math.min(pk * e.temper.kakariMul * (e.jfx == null ? 1.0 : 1.0 - 0.60 * e.jfx[1]), 0.6));   // 騎手の折り合い
             h.kakariStartPos = D * h.rng.range(2.0, 10.0) / SECTIONS;
             // 隊列の帯
             int s = e.style.ordinal();
@@ -456,7 +460,7 @@ public final class RaceSimulator {
         double sb = h.mood * (1.0 + buff);
         h.speedEff = Math.max(1, e.stats.speed * sb + groundSpeedMod);
         h.powerEff = Math.max(1, e.stats.power * sb * aSurf.surfaceMul() + groundPowerMod);
-        h.witEff = Math.max(1, e.stats.wit * sb * aStyle.styleWitMul() * (1.0 + 0.02 * e.jockey));
+        h.witEff = Math.max(1, e.stats.wit * sb * aStyle.styleWitMul() * (1.0 + 0.02 * e.jockey) * (1.0 + h.jPace));
         h.flexEff = Math.max(1, e.stats.flex * sb);
 
         // 区間ごとの速度ゆらぎ(賢さが高いほど良い側に寄る)
@@ -490,6 +494,7 @@ public final class RaceSimulator {
         double cs = SPEED_COEF[e.style.ordinal()][2] + styleBias;
         double vSpurt = base * (cs + TUNING.spurtBonus) + vNormalBonus
                 + StrictMath.sqrt(450.0 * (h.powerEff + h.flexEff) / 2.0) * 0.002;
+        if (h.jKick > 0) vSpurt *= 1.0 + h.jKick;   // 騎手の終いの伸び
         // 残りHPでスパートを最後まで維持できるか。足りない分は「部分スパート」(連続的に速度が落ちる)
         h.spurtRatio = 0;
         if (phase >= 2 && h.hp > 0) {
@@ -506,7 +511,7 @@ public final class RaceSimulator {
         // 位置取り(ペースアップ/ダウン)
         if (phase <= 1 && !h.kakari && (frame + h.idx * 3) % RaceResult.FPS == 0) {
             int r = h.rankNow;
-            double skill = 0.55 + 0.4 * Math.min(1.0, h.witEff / 1200.0);
+            double skill = 0.55 + 0.4 * Math.min(1.0, h.witEff / 1200.0) + h.jPos;
             if (h.rng.chance(skill)) {
                 if (r < h.bandLo) { h.posMode = 2; h.posModeEnd = t + h.rng.range(1.5, 4.0); }
                 else if (r > h.bandHi) { h.posMode = 1; h.posModeEnd = t + h.rng.range(1.5, 5.0); }

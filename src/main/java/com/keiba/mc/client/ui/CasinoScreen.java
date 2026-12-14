@@ -9,16 +9,15 @@ import java.util.*;
 
 /**
  * 競馬協会のカジノの画面(スロット・ブラックジャック・ルーレット)。結果の計算はサーバー。ここは「見せ方」だけ。
- *  ・スロット: 3本のリールが順に止まる(1.2/1.8/2.4秒)。当たりは枠が点滅し、コインが噴き出す。大当たりは大きな帯。
+ *  ・スロット: SlotView(ドット絵の絵柄・上のステージの演出・台のデータ)。ボーナスや大きな払い出しのときだけコインが噴き出す。
  *  ・ブラックジャック: カードが山札から1枚ずつ配られ、勝負がついたらディーラーの伏せ札がめくれる。
  *  ・ルーレット: 盤の数字の帯が回って減速し、中央の針で止まる(4.2秒)。当たった数字は光る。
  *  ・チップの数字は、演出が終わってから変わる(先に結果が分からないように)。
+ *  ・画面の大きさ: パネルは決まった大きさ(仮想の大きさ)で組み、画面に収まらないときは、まるごと縮小して描く(ボタンが見切れたり、説明と重なったりしない)。
  * UNVERIFIED: 26.4 の実機未確認(SaleBidScreen / ViewScreen と同じ描画の作法で書いている)。
  */
 public final class CasinoScreen extends Screen {
     private static final int BG = 0xF00F1F17, FELT = 0xFF14402A, GOLD = 0xFFE3B64F, TEXT = 0xFFE8EFE9, DIM = 0xFF93AA9A, GREEN = 0xFF4FBF7F, RED = 0xFFE0645C, LINE = 0xFF2B4A39;
-    private static final int[] SYM_BG = { 0xFFB82A22, 0xFF7A4A1E, 0xFF202020, 0xFFD9A93A, 0xFF2E8B57, 0xFFC2316A, 0xFFCFC93A };
-    private static final int[] SYM_FG = { 0xFFFFFFFF, 0xFFFFFFFF, 0xFFE3B64F, 0xFF3A2A00, 0xFFFFFFFF, 0xFFFFFFFF, 0xFF3A3A00 };
     private static final int[] WHEEL = { 0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26 };
     private static final String[] SUIT = { "♠", "♥", "♦", "♣" };
     private static final String[] RANK = { "", "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K" };
@@ -43,17 +42,18 @@ public final class CasinoScreen extends Screen {
     private String arg = "", game = "slot", err = "", msg = "";
     private boolean msgOk = true, vip, enabled = true;
     private long minBet = 1, maxBet = 1, bet = 1, chips, shownChips, lastSeq = -1, chipsAt, finalChips;
-    private final String[] symLabel = { "７", "馬", "BAR", "ベル", "四つ葉", "さくらんぼ", "レモン" };
-    private final long[] symTriple = new long[7];
+    private final SlotView sv = new SlotView();
+    private final SmartSlotView ssv = new SmartSlotView();
+    private boolean smart, helpOpen;
+    private int helpPage;
+    private float sc = 1f;             // 画面に収めるための縮小率
+    private int panelX, panelY;        // パネルの左上(縮小後の座標)
     // 共通の演出
     private long animStart, animEnd;
     private long payout, lastBet;
     private boolean big, anim;
     private String banner = "";
     private int bannerColor = GOLD;
-    // スロット
-    private int[] reels = { 0, 1, 2 };
-    private boolean slotRun;
     // ブラックジャック
     private final List<Card> pc = new ArrayList<>(), dc = new ArrayList<>();
     private boolean bjActive, bjCanDouble;
@@ -94,10 +94,8 @@ public final class CasinoScreen extends Screen {
         maxBet = Math.max(minBet, Json.l(vm, "max", minBet));
         bet = Math.max(minBet, Math.min(maxBet, bet <= 1 ? minBet : bet));
         chips = Json.l(vm, "chips", 0);
-        for (Map<String, Object> s : listOf(vm, "symbols")) {
-            int i = indexOfSym(Json.str(s, "id", ""));
-            if (i >= 0) { symLabel[i] = Json.str(s, "label", symLabel[i]); symTriple[i] = Json.l(s, "triple", 0); }
-        }
+        smart = Json.b(vm, "smart", false);
+        if (game.equals("slot")) { if (smart) ssv.load(vm); else sv.load(vm); }
         long seq = Json.l(vm, "seq", 0);
         String action = Json.str(vm, "action", "");
         boolean fresh = seq != lastSeq;
@@ -124,12 +122,6 @@ public final class CasinoScreen extends Screen {
         finalChips = chips;
     }
 
-    private static int indexOfSym(String id) {
-        String[] s = { "SEVEN", "HORSE", "BAR", "BELL", "CLOVER", "CHERRY", "LEMON" };
-        for (int i = 0; i < s.length; i++) if (s[i].equals(id)) return i;
-        return -1;
-    }
-
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> listOf(Map<String, Object> m, String k) {
         List<Map<String, Object>> out = new ArrayList<>();
@@ -139,13 +131,21 @@ public final class CasinoScreen extends Screen {
 
     private void startSlot() {
         Map<String, Object> s = Json.obj(vm, "slot");
-        List<Object> r = Json.list(s, "reels");
-        for (int i = 0; i < 3 && i < r.size(); i++) reels[i] = ((Number) r.get(i)).intValue();
-        payout = Json.l(s, "payout", 0); lastBet = Json.l(s, "bet", 0); big = Json.b(s, "big", false);
-        shownChips = Json.l(vm, "chipsBefore", chips) ; // 賭け金は引かれたあと
-        shownChips = Json.l(vm, "chipsBefore", chips) - lastBet;
-        slotRun = true; animEnd = animStart + 2600;
+        if (smart) ssv.start(s, animStart); else sv.start(s, animStart);
+        payout = Json.l(s, "payout", 0); lastBet = Json.l(s, "bet", 0);
+        long charged = Json.l(s, "charged", 0), endTotal = Json.l(s, "endTotal", 0);
+        String role = Json.str(s, "role", "NONE");
+        boolean bonusRole = role.equals("BIG") || role.equals("REG") || role.equals("RUSH");
+        big = bonusRole || endTotal > 0 && endTotal >= lastBet * 40;
+        shownChips = Json.l(vm, "chipsBefore", chips) - charged;
+        banner = "";
+        animEnd = smart ? ssv.tEnd : sv.tEnd;
+        if (endTotal > 0) { banner = "ボーナス終了  合計 +" + endTotal + "枚"; bannerColor = GOLD; payout = Math.max(payout, endTotal); }
+        else if (!bonusRole && payout > 0 && !Json.b(s, "free", false)) { banner = Json.str(s, "label", ""); bannerColor = payout >= lastBet * 3 ? GOLD : GREEN; }
+        // コインが噴き出すのは、ボーナスと大きな払い出しのときだけ(小さな役では出さない)
+        slotCoins = bonusRole || endTotal > 0 || (!Json.b(s, "free", false) && payout >= lastBet * 3);
     }
+    private boolean slotCoins;
 
     private void startRoulette() {
         Map<String, Object> s = Json.obj(vm, "rl");
@@ -233,33 +233,45 @@ public final class CasinoScreen extends Screen {
 
     // ------------------------------------------------------------------ 描画の部品
 
-    private void center(GuiGraphicsExtractor g, String s, int cx, int y, int c) { g.text(font, s, cx - font.width(s) / 2, y, c, false); }
+    void center(GuiGraphicsExtractor g, String s, int cx, int y, int c) { g.text(font, s, cx - font.width(s) / 2, y, c, false); }
 
-    private void btn(GuiGraphicsExtractor g, String label, int x, int y, int w, boolean enabled, int color, Runnable r) {
+    void btn(GuiGraphicsExtractor g, String label, int x, int y, int w, boolean enabled, int color, Runnable r) {
         g.fill(x, y, x + w, y + 16, enabled ? 0xF01B3025 : 0xF03A4A41);
         g.fill(x, y, x + w, y + 2, enabled ? color : 0xFF2B4A39);
         center(g, label, x + w / 2, y + 5, enabled ? TEXT : DIM);
         if (enabled) hits.add(new Hit(x, y, x + w, y + 16, r));
     }
 
-    private boolean busy() { return anim; }
+    boolean busy() { return anim; }
+
+    // SlotView から使う小さな道具
+    net.minecraft.client.gui.Font fontOf() { return font; }
+    int tWidth(String s) { return font.width(s); }
+    void tCenter(GuiGraphicsExtractor g, String s, int cx, int y, int c) { center(g, s, cx, y, c); }
+    void tText(GuiGraphicsExtractor g, String s, int x, int y, int c) { g.text(font, s, x, y, c, false); }
+    String fit(String s, int w) { return font.plainSubstrByWidth(s, Math.max(10, w)); }
 
     private void finishAnim() {
-        anim = false; slotRun = false; rlRun = false;
+        anim = false; rlRun = false; sv.finish(); ssv.finish();
         shownChips = finalChips;
-        if (payout > 0) {
+        if (game.equals("slot")) {
+            if (slotCoins) spawnCoins(big ? 90 : 30);
+            if (banner.isEmpty() && big) { banner = "BONUS!!"; bannerColor = GOLD; }
+        } else if (payout > 0) {
             if (banner.isEmpty()) { banner = (big ? "BIG WIN!  +" : "WIN  +") + payout; bannerColor = big ? GOLD : GREEN; }
             spawnCoins(big ? 90 : Math.min(40, 8 + (int) Math.min(30, payout / Math.max(1, lastBet) * 3)));
         }
     }
 
-    private int cx0() { return width / 2; }
+    /** パネルの決まった大きさ(縮小する前)。 */
+    private int vwOf() { return game.equals("rl") ? 470 : game.equals("slot") ? 480 : 420; }
+    private int vhOf() { return game.equals("slot") ? 392 : game.equals("bj") ? 276 : 296; }
 
     private void spawnCoins(int n) {
         Random r = new Random();
         for (int i = 0; i < n; i++) {
             Coin c = new Coin();
-            c.x = width / 2f + (r.nextFloat() - 0.5f) * 40; c.y = height * 0.62f;
+            c.x = panelX + vwOf() / 2f + (r.nextFloat() - 0.5f) * 40; c.y = panelY + vhOf() * 0.62f;
             c.vx = (r.nextFloat() - 0.5f) * 220; c.vy = -120 - r.nextFloat() * 220;
             c.born = now(); c.color = r.nextInt(3) == 0 ? 0xFFFFF0A0 : GOLD;
             coins.add(c);
@@ -270,7 +282,7 @@ public final class CasinoScreen extends Screen {
         for (Iterator<Coin> it = coins.iterator(); it.hasNext(); ) {
             Coin c = it.next();
             c.vy += 520 * dt; c.x += c.vx * dt; c.y += c.vy * dt;
-            if (now() - c.born > 2400 || c.y > height + 10) { it.remove(); continue; }
+            if (now() - c.born > 2400 || c.y > height / sc + 10) { it.remove(); continue; }
             g.fill((int) c.x, (int) c.y, (int) c.x + 4, (int) c.y + 4, c.color);
             g.fill((int) c.x + 1, (int) c.y + 1, (int) c.x + 3, (int) c.y + 3, 0xFFFFFFFF & (c.color | 0x00404040));
         }
@@ -305,8 +317,13 @@ public final class CasinoScreen extends Screen {
         lastTick = t;
         if (anim && t >= animEnd) finishAnim();
         g.fill(0, 0, width, height, 0xC0000000);
-        int pw = Math.min(width - 12, game.equals("rl") ? 470 : 420), ph = Math.min(height - 12, game.equals("slot") ? 262 : game.equals("bj") ? 270 : 292);
-        int px = (width - pw) / 2, py = (height - ph) / 2;
+        // 画面に収まるように、パネルまるごと縮小する(大きい画面では少しだけ拡大)
+        int pw = vwOf(), ph = vhOf();
+        sc = Math.max(0.3f, Math.min(1.35f, Math.min((width - 8f) / pw, (height - 8f) / ph)));
+        int px = Math.round((width / sc - pw) / 2f), py = Math.round((height / sc - ph) / 2f);
+        panelX = px; panelY = py;
+        g.pose().pushMatrix();
+        g.pose().scale(sc, sc);
         g.fill(px - 1, py - 1, px + pw + 1, py + ph + 1, vip ? 0xFFC58CFF : GOLD);
         g.fill(px, py, px + pw, py + ph, BG);
         g.fill(px, py, px + pw, py + 24, 0xF0182A21);
@@ -316,7 +333,9 @@ public final class CasinoScreen extends Screen {
         btn(g, "閉じる", px + pw - 56, py + 4, 50, true, RED, this::onClose);
         if (!err.isEmpty()) {
             center(g, err, px + pw / 2, py + 60, RED);
-            center(g, "1階の受付奥(チップ交換所)でパスポートを手に入れてください", px + pw / 2, py + 76, DIM);
+            String hint = Json.str(vm, "errorHint", "1階の受付奥(チップ交換所)でパスポートを手に入れてください");
+            center(g, hint, px + pw / 2, py + 76, DIM);
+            g.pose().popMatrix();
             super.extractRenderState(g);
             return;
         }
@@ -330,13 +349,15 @@ public final class CasinoScreen extends Screen {
         drawCoins(g, dt);
         if (!banner.isEmpty() && !anim) {
             boolean flash = (t / 200) % 2 == 0;
-            int bx = px + pw / 2, by = py + 30;
+            int bx = px + pw / 2, by = py + ph - 40;
+            if (game.equals("slot")) by = py + 270;   // 上のステージに重ならない所(リールの下の帯)
             int bw = font.width(banner) + 30;
             g.fill(bx - bw / 2, by - 3, bx + bw / 2, by + 15, 0xE0101C16);
             g.fill(bx - bw / 2, by - 3, bx + bw / 2, by - 1, flash ? bannerColor : 0xFF5A4A1F);
             g.fill(bx - bw / 2, by + 13, bx + bw / 2, by + 15, flash ? bannerColor : 0xFF5A4A1F);
             center(g, banner, bx, by + 3, bannerColor);
         }
+        g.pose().popMatrix();
         super.extractRenderState(g);
     }
 
@@ -344,76 +365,54 @@ public final class CasinoScreen extends Screen {
 
     private static double easeOut(double x) { x = Math.max(0, Math.min(1, x)); return 1 - Math.pow(1 - x, 3); }
 
-    private void drawSym(GuiGraphicsExtractor g, int idx, int x, int y, int w, int h) {
-        idx = Math.floorMod(idx, 7);
-        g.fill(x, y, x + w, y + h, SYM_BG[idx]);
-        g.fill(x, y, x + w, y + 1, 0x66FFFFFF);
-        g.fill(x, y + h - 1, x + w, y + h, 0x66000000);
-        center(g, symLabel[idx], x + w / 2, y + h / 2 - 4, SYM_FG[idx]);
-    }
-
-    /** 台の窓のまわりを流れる電球(回転中と当たりの間は速く、色もかわる。ふだんはゆっくり)。 */
-    private void marquee(GuiGraphicsExtractor g, int x, int y, int w, int h, long t, boolean fast) {
-        int step = 10, nx = w / step, ny = h / step;
-        int total = 2 * (nx + ny);
-        long phase = t / (fast ? 70 : 260);
-        int[] cols = {0xFFFFD34D, 0xFFFF5A5A, 0xFF66E0FF, 0xFFFF7BE0};
-        for (int i = 0; i < total; i++) {
-            int bx, by;
-            if (i < nx) { bx = x + i * step; by = y; }
-            else if (i < nx + ny) { bx = x + w - 4; by = y + (i - nx) * step; }
-            else if (i < 2 * nx + ny) { bx = x + w - 4 - (i - nx - ny) * step; by = y + h - 4; }
-            else { bx = x; by = y + h - 4 - (i - 2 * nx - ny) * step; }
-            boolean on = Math.floorMod(i - phase, 3) == 0;
-            int c = fast ? cols[(int) Math.floorMod(i / 3 + phase / 3, 4)] : 0xFFFFD34D;
-            g.fill(bx, by, bx + 4, by + 4, on ? c : 0xFF3A2A12);
-        }
-    }
-
     private void drawSlot(GuiGraphicsExtractor g, int px, int py, int pw, int ph, long t) {
-        int cell = 44, rw = 84, gap = 8, total = rw * 3 + gap * 2;
-        int rx = px + (pw - total) / 2, ry = py + 52;
-        g.fill(rx - 6, ry - 6, rx + total + 6, ry + cell * 3 + 6, FELT);
-        boolean won = !anim && payout > 0;
-        boolean flash = won && (t / 180) % 2 == 0;
-        g.fill(rx - 8, ry - 8, rx + total + 8, ry - 6, flash ? GOLD : LINE);
-        g.fill(rx - 8, ry + cell * 3 + 6, rx + total + 8, ry + cell * 3 + 8, flash ? GOLD : LINE);
-        marquee(g, rx - 14, ry - 14, total + 28, cell * 3 + 28, t, anim || won);
-        for (int i = 0; i < 3; i++) {
-            int x = rx + i * (rw + gap);
-            g.enableScissor(x, ry, x + rw, ry + cell * 3);
-            double pos;
-            if (slotRun && anim) {
-                long stopAt = 1200 + 600L * i;
-                double k = (t - animStart) / (double) stopAt;
-                double D = 21 + 7 * i;
-                pos = reels[i] - D * (1 - easeOut(k));
-                if (t - animStart >= stopAt) pos = reels[i];
-            } else {
-                pos = reels[i];
-            }
-            int base = (int) Math.floor(pos);
-            double frac = pos - base;
-            for (int r = -2; r <= 2; r++) {
-                int sy = ry + cell + (int) ((r - frac) * cell);   // 中央の行が基準
-                drawSym(g, base + r, x + 2, sy + 1, rw - 4, cell - 2);
-            }
-            g.fill(x, ry, x + rw, ry + 14, 0x66000000);
-            g.fill(x, ry + cell * 3 - 14, x + rw, ry + cell * 3, 0x66000000);
-            g.disableScissor();
+        if (smart) ssv.draw(this, g, px, py, pw, ph, t); else sv.draw(this, g, px, py, pw, ph, t);
+        boolean bonus = smart ? ssv.bonusMode() : sv.bonusMode();
+        int by = py + 290;
+        if (bonus) {
+            center(g, (smart ? "AT中" : "ボーナス中") + ": 賭け金はかかりません(" + (smart ? ssv.bet() : sv.bet()) + "枚がけ)", px + pw / 2, by + 6, GREEN);
+        } else {
+            betBar(g, px + 16, by - 2, pw - 32, true);
         }
-        g.fill(rx - 8, ry + cell, rx - 2, ry + cell + 2, GOLD);   // 当たりの線の目印
-        g.fill(rx + total + 2, ry + cell, rx + total + 8, ry + cell + 2, GOLD);
-        g.fill(rx - 8, ry + cell * 2 - 2, rx - 2, ry + cell * 2, GOLD);
-        g.fill(rx + total + 2, ry + cell * 2 - 2, rx + total + 8, ry + cell * 2, GOLD);
-        int by = ry + cell * 3 + 14;
-        betBar(g, px + 16, by, pw - 32, true);
-        int sw = 96, sx = px + pw / 2 - sw / 2;
-        btn(g, anim ? "回転中…" : "回す!", sx, by + 34, sw, !busy() && enabled && chips >= bet, GREEN, () -> ClientActions.send("casino.slot", "arg", arg, "bet", bet));
-        // 配当の一覧
-        StringBuilder sb = new StringBuilder("3つそろい: ");
-        for (int i = 0; i < 7; i++) sb.append(symLabel[i]).append(symTriple[i] > 0 ? "×" + symTriple[i] : "").append(i < 6 ? "  " : "");
-        g.text(font, font.plainSubstrByWidth(sb.toString(), pw - 20), px + 10, py + ph - 26, DIM, false);
+        int sw = 120, sx = px + pw / 2 - sw / 2, sy = py + 322;
+        boolean can = !busy() && enabled && (bonus || chips >= bet);
+        btn(g, anim ? "回転中…" : bonus ? (smart ? "ZERO RUSH!" : "ボーナスゲーム!") : "回す!", sx, sy, sw, can, GREEN, () -> ClientActions.send("casino.slot", "arg", arg, "bet", bet));
+        String[] pt = smart ? SmartSlotView.payTable() : SlotView.payTable();
+        g.text(font, font.plainSubstrByWidth(pt[0], pw - 20), px + 10, py + 346, DIM, false);
+        g.text(font, font.plainSubstrByWidth(pt[1], pw - 20), px + 10, py + 358, DIM, false);
+        btn(g, "ヘルプ", px + 130, py + 4, 46, true, GOLD, () -> { helpOpen = true; helpPage = 0; });
+        if (helpOpen) drawHelp(g, px, py, pw, ph);
+    }
+
+    /** ヘルプ(役・ボーナス・演出の説明)。開いている間は、ほかのボタンを押せない。 */
+    private void drawHelp(GuiGraphicsExtractor g, int px, int py, int pw, int ph) {
+        hits.clear();
+        String[][] pages = SlotHelp.pages(smart);
+        helpPage = Math.max(0, Math.min(pages.length - 1, helpPage));
+        int x = px + 10, y = py + 28, w = pw - 20, h2 = ph - 38;
+        g.fill(x - 1, y - 1, x + w + 1, y + h2 + 1, smart ? 0xFF38D8FF : GOLD);
+        g.fill(x, y, x + w, y + h2, 0xF2060B12);
+        String[] pg = pages[helpPage];
+        g.text(font, (smart ? "NEON ZERO ヘルプ  " : "スロット ヘルプ  ") + (helpPage + 1) + "/" + pages.length, x + 8, y + 7, DIM, false);
+        g.text(font, pg[0], x + 8, y + 22, smart ? 0xFF38D8FF : GOLD, false);
+        int ty = y + 40;
+        for (int i = 1; i < pg.length && ty < y + h2 - 30; i++) {
+            String s = pg[i];
+            boolean first = true;
+            while (!s.isEmpty() && ty < y + h2 - 30) {
+                String part = font.plainSubstrByWidth(s, w - 24 - (first ? 0 : 10));
+                if (part.isEmpty()) break;
+                g.text(font, (first ? "・" : "  ") + part, x + 10, ty, TEXT, false);
+                ty += 12;
+                s = s.substring(part.length());
+                first = false;
+            }
+            ty += 3;
+        }
+        int by = y + h2 - 24;
+        btn(g, "◀ 前", x + 8, by, 56, helpPage > 0, GOLD, () -> helpPage--);
+        btn(g, "次 ▶", x + 70, by, 56, helpPage < pages.length - 1, GOLD, () -> helpPage++);
+        btn(g, "ヘルプを閉じる", x + w - 108, by, 100, true, RED, () -> helpOpen = false);
     }
 
     // ------------------------------------------------------------------ ブラックジャック
@@ -508,7 +507,6 @@ public final class CasinoScreen extends Screen {
         // 盤(数字の帯)
         int sx = px + 10, sw = pw - 20, sy = py + 30, sh = 26;
         g.fill(sx, sy, sx + sw, sy + sh, FELT);
-        g.enableScissor(sx, sy, sx + sw, sy + sh);
         int cell = 26, n = WHEEL.length;
         double pos;
         int target = 0;
@@ -527,10 +525,11 @@ public final class CasinoScreen extends Screen {
             int idx = Math.floorMod(base + r, n);
             int x = mid + (int) ((r - frac) * cell) - cell / 2;
             int num = WHEEL[idx];
-            g.fill(x + 1, sy + 2, x + cell - 1, sy + sh - 2, numColor(num));
-            center(g, String.valueOf(num), x + cell / 2, sy + 9, 0xFFFFFFFF);
+            int fx1 = Math.max(x + 1, sx), fx2 = Math.min(x + cell - 1, sx + sw);   // 盤の枠からはみ出さないように切る
+            if (fx2 <= fx1) continue;
+            g.fill(fx1, sy + 2, fx2, sy + sh - 2, numColor(num));
+            if (x >= sx && x + cell <= sx + sw) center(g, String.valueOf(num), x + cell / 2, sy + 9, 0xFFFFFFFF);
         }
-        g.disableScissor();
         g.fill(mid - 1, sy - 3, mid + 1, sy + sh + 3, GOLD);   // 針
         g.fill(mid - 4, sy - 5, mid + 4, sy - 3, GOLD);
         if (!anim && rlNumber >= 0) center(g, "出た目: " + rlNumber, px + pw / 2, sy + sh + 4, TEXT);
@@ -574,7 +573,7 @@ public final class CasinoScreen extends Screen {
 
     @Override
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
-        double mx = event.x(), my = event.y();
+        double mx = event.x() / sc, my = event.y() / sc;   // 縮小して描いているので、クリックの位置も戻す
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (mx >= h.x1 && mx < h.x2 && my >= h.y1 && my < h.y2) {

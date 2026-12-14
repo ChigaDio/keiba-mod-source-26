@@ -102,7 +102,7 @@ public final class RanchLife {
     private List<Horse> residents(String uuid) {
         List<Horse> l = new ArrayList<>();
         for (Horse h : ks.data().horsesOf(uuid))
-            if (!h.deceased && h.location == Location.FARM)
+            if (!h.deceased && h.location == Location.FARM && !ks.paddock().holds(h.id))   // 馬探放牧ブロックで見ている馬は、牧場の自動移動に入れない
                 l.add(h);
         l.sort(Comparator.comparing(h -> h.id));
         return l;

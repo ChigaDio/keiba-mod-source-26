@@ -30,8 +30,16 @@ const ICON = {
   bill: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   set: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L5.5 8.5 3.5 8l-1 3 2 1v2l-2 1 1 3 2-.5 1.5 1.5-.5 2 3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z'
 };
-const NAV_BLACK = ['black', '闇市', 'black'];
-const NAV = [['home', 'ホーム', 'home'], ['stable', '厩舎', 'stable'], ['races', '出走', 'race'], ['custom', 'カスタムレース', 'race'], ['bet', '馬券', 'bet'], ['breeding', '種付け', 'breed'], ['sales', 'セール', 'sale'], ['market', '売買', 'market'], ['farms', '生産', 'farm'], ['syndicate', 'シンジケート', 'market'], ['quests', 'クエスト', 'result'], ['badges', 'バッジ', 'result'], ['letters', 'ファンレター', 'mail'], ['invoices', '請求書', 'bill'], ['farm', '牧場', 'farm'], ['exchange', '換金所', 'shop'], ['stocks', '株', 'market'], ['tipsters', '勝負師', 'bet'], ['company', '上場', 'farm'], ['shop', 'ショップ', 'shop'], ['livery', '勝負服', 'result'], ['results', '結果', 'result'], ['settings', '設定', 'set'], ['paper', 'ターフスポーツ', 'book'], ['docs', 'マイページドキュメント', 'book']];
+const NAV_BLACK = ['black', '闇市', 'mask'];
+// 3つめ=アイコン名(web/icons.css の名前)
+const NAV = [['home', 'ホーム', 'home'], ['stable', '厩舎', 'horse'], ['races', '出走', 'flag'], ['custom', 'カスタムレース', 'swap'], ['bet', '馬券', 'ticket'], ['breeding', '種付け', 'dna'], ['sales', 'セール', 'gavel'], ['market', '売買', 'market'], ['farms', '生産', 'tower'], ['syndicate', 'シンジケート', 'people'], ['quests', 'クエスト', 'scroll'], ['badges', 'バッジ', 'medal'], ['letters', 'ファンレター', 'mail'], ['invoices', '請求書', 'receipt'], ['farm', '牧場', 'farm'], ['exchange', '換金所', 'coin'], ['bank', '銀行', 'building'], ['gang', '組織', 'people'], ['stocks', '株', 'chart'], ['tipsters', '勝負師', 'crystal'], ['jobs', 'ジョブ', 'briefcase'], ['company', '上場', 'building'], ['shop', 'ショップ', 'bag'], ['livery', '勝負服', 'j_jockey'], ['results', '結果', 'trophy'], ['settings', '設定', 'gear'], ['paper', 'ターフスポーツ', 'newspaper'], ['docs', 'マイページドキュメント', 'book']];
+// スキルのアイコン: 属性(効果の種類)で絵と色、レア度で枠が変わる
+const TR_IC = { SPEED: 't_speed', STAMINA: 't_stamina', POWER: 't_power', WIT: 't_wit', FLEX: 't_flex', REST: 't_rest' };
+const GEAR_IC = { SHOE_TURF: 'g_turf', SHOE_DIRT: 'g_dirt', SHOE_WET: 'g_wet', BIT: 'g_bit', SADDLE: 'g_saddle', LIGHT_SHOE: 'g_shoe', HEAVY_SHOE: 'g_shoe', SNAFFLE: 'g_bit', RACING_SADDLE: 'g_saddle', BLINKERS: 'g_face', HOOD: 'g_face', SHADOW_ROLL: 'g_face', BANDAGE: 'g_leg', PROTECTOR: 'g_leg', COOLING_BOOTS: 'g_leg', BLANKET: 'g_body', GIRTH: 'g_body', NUMBER_CLOTH: 'g_body', CHARM_LUCK: 'g_charm', BELL: 'g_charm' };
+const fdIc = i => i && i.icon ? `<span class="fd-ic" data-i="${esc(i.icon)}">${KI(i.icon)}</span>` : '';
+const SK_LABEL = { sk_speed: '速度', sk_accel: '加速', sk_recover: '回復', sk_lane: '進路', sk_start: 'スタート', sk_calm: '折り合い', sk_debuff: '妨害', sk_stat: '能力アップ' };
+const skIc = s => `<span class="sk-ic ${esc(s.rarity || 'NORMAL')}" data-k="${esc(s.icon || 'sk_stat')}" title="${esc(SK_LABEL[s.icon] || 'スキル')}${s.rarity === 'UNIQUE' ? '・固有' : s.rarity === 'RARE' ? '・レア' : ''}">${KI(s.icon || 'sk_stat')}</span>`;
+const skLegend = () => `<div class="sk-legend">${Object.keys(SK_LABEL).map(k => `<span>${skIc({ icon: k })}${SK_LABEL[k]}</span>`).join('')}<span class="small muted">枠: 金=レア・虹=固有</span></div>`;
 const BK_SHAPE = { PASSPORT: 'M6 3h12v18H6zM9 8h6M9 12h6', FEED: 'M12 6c-4-3-9 0-7 6 1 4 4 8 7 6 3 2 6-2 7-6 2-6-3-9-7-6zM12 6V3', COAT: 'M9 3h6v3l3 4v9a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-9l3-4z', SEX: 'M12 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 13v8M9 18h6', AGE: 'M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9', BREED: 'M12 20C4 14 3 9 6 6c2-2 5-1 6 1 1-2 4-3 6-1 3 3 2 8-6 14z', BOOST: 'M12 3l7 9h-4v9H9v-9H5z', TUNE: 'M9 3h6v5l4 10a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3l4-10z', SABOTAGE: 'M12 3c5 0 8 4 8 8 0 3-2 4-3 5v3H7v-3c-1-1-3-2-3-5 0-4 3-8 8-8zM9 11h.01M15 11h.01', WARD: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z' };
 // 説明の行(「効果: ……」)を、ラベルと本文に分けて読みやすく並べる
 const bkLines = it => (it.lines && it.lines.length ? it.lines : String(it.text || '').split('\n')).map(l => { const k = l.indexOf(':'); return k > 0 && k < 8 ? `<div class="bk-line"><b class="${l.startsWith('注意') ? 'warn' : ''}">${esc(l.slice(0, k))}</b><span>${esc(l.slice(k + 1).trim())}</span></div>` : `<div class="bk-line"><span>${esc(l)}</span></div>`; }).join('');
@@ -128,11 +136,12 @@ document.addEventListener('click', e => {
 });
 const NAV_GROUPS = [
   ['', null, ['home']],
-  ['育成・出走', 'race', ['stable', 'races', 'custom', 'bet', 'results', 'livery']],
-  ['繁殖・売買', 'market', ['breeding', 'sales', 'market', 'farms', 'syndicate']],
+  ['育成・出走', 'flag', ['stable', 'races', 'custom', 'bet', 'results', 'livery']],
+  ['繁殖・売買', 'gavel', ['breeding', 'sales', 'market', 'farms', 'syndicate']],
   ['牧場', 'farm', ['farm']],
-  ['お金・まち', 'shop', ['exchange', 'stocks', 'company', 'shop', 'black', 'tipsters']],
-  ['記録・連絡', 'result', ['quests', 'badges', 'letters', 'invoices']],
+  ['ジョブ', 'briefcase', ['jobs']],
+  ['お金・まち', 'coin', ['exchange', 'bank', 'gang', 'stocks', 'company', 'shop', 'black', 'tipsters']],
+  ['記録・連絡', 'list', ['quests', 'badges', 'letters', 'invoices']],
   ['読みもの', 'book', ['paper', 'docs']],
   ['', null, ['settings']]
 ];
@@ -142,15 +151,15 @@ function shell(route, title, body) {
   const all = ME && ME.blackEver ? NAV.concat([NAV_BLACK]) : NAV;
   const by = {}; all.forEach(n => { by[n[0]] = n; });
   const opened = navOpenSet();
-  const item = ([r, l, ic]) => `<a class="nav ${route === r ? 'on' : ''}" href="#/${r}">${svg(ic)}<span>${l.replace('マイページドキュメント', 'マイページ<br>ドキュメント')}</span>${(r === 'letters' && ME.lettersUnread > 0) || (r === 'invoices' && ME.invoicesPending > 0) ? '<i class="nbang">!</i>' : ''}</a>`;
+  const item = ([r, l, ic]) => `<a class="nav ${route === r ? 'on' : ''}" href="#/${r}" data-r="${r}"><span class="nic">${KI(ic)}</span><span>${l.replace('マイページドキュメント', 'マイページ<br>ドキュメント')}</span>${(r === 'letters' && ME.lettersUnread > 0) || (r === 'invoices' && ME.invoicesPending > 0) ? '<i class="nbang">!</i>' : ''}</a>`;
   const prevScroll = (document.querySelector('.rail .navs') || {}).scrollTop || 0;
-  const nav = '<div class="navs">' + NAV_GROUPS.map(([gn, , ids]) => {
+  const nav = '<div class="navs">' + NAV_GROUPS.map(([gn, gic, ids]) => {
     const items = ids.filter(r => by[r]).map(r => by[r]);
     if (!items.length) return '';
     if (!gn) return `<div class="grp solo open"><div class="gb"><div class="gi">${items.map(item).join('')}</div></div></div>`;
     const has = items.some(n => n[0] === route), open = has || opened.has(gn);
     const bang = items.some(n => (n[0] === 'letters' && ME.lettersUnread > 0) || (n[0] === 'invoices' && ME.invoicesPending > 0));
-    return `<div class="grp ${open ? 'open' : ''} ${has ? 'has-on' : ''}" data-g="${gn}"><button type="button" class="gh" aria-expanded="${open}"><span class="gn">${gn}</span>${bang ? '<i class="nbang" style="position:static">!</i>' : ''}<i class="gc">${items.length}</i><span class="gv"></span></button><div class="gb"><div class="gi">${items.map(item).join('')}</div></div></div>`;
+    return `<div class="grp ${open ? 'open' : ''} ${has ? 'has-on' : ''}" data-g="${gn}"><button type="button" class="gh" aria-expanded="${open}"><span class="gn">${KI(gic, 'gicon')}${gn}</span>${bang ? '<i class="nbang" style="position:static">!</i>' : ''}<i class="gc">${items.length}</i><span class="gv"></span></button><div class="gb"><div class="gi">${items.map(item).join('')}</div></div></div>`;
   }).join('') + '</div>';
   app.innerHTML = `<div class="shell"><aside class="rail"><div class="brand"><b>マイ厩舎</b><span>競馬MOD</span></div>${nav}<div class="who"><b>${esc(ME.name)}</b>Minecraft ID</div></aside>
   <main class="main">${ugBanner()}${worldBanner(route === 'home')}${bcBanner()}<div class="topbar"><h2>${title}</h2><div class="purse" title="所持金"><b class="num">${G(ME.balance)}</b><span>G</span></div></div>${body}</main></div>`;
@@ -225,7 +234,7 @@ async function vHorse(id) {
   if (h.error) { shell('stable', '厩舎', `<div class="panel empty"><b>馬が見つかりません</b><a href="#/stable">厩舎に戻る</a></div>`); return; }
   const can = h.can, stock = (sh.items || []).filter(i => i.stock > 0);
   const K = [['SPEED', 'スピード訓練', 0], ['STAMINA', 'スタミナ訓練', 1], ['POWER', 'パワー訓練', 2], ['WIT', '賢さ訓練', 3], ['FLEX', '柔軟訓練', 4], ['REST', '放牧(休養)', -1]];
-  const tbtn = ([k, l, i]) => { const why = can[k]; return `<button class="btn" ${why ? 'disabled' : ''} data-act="train" data-id="${esc(h.id)}" data-k="${k}">${l}<small>${why ? esc(why) : (i >= 0 ? `${STAT[i]} ${h.stats[i]} / ${h.limit[i]}` : '疲労を回復・やる気UP')}</small></button>`; };
+  const tbtn = ([k, l, i]) => { const why = can[k]; return `<button class="btn" ${why ? 'disabled' : ''} data-act="train" data-id="${esc(h.id)}" data-k="${k}">${KI(TR_IC[k])}${l}<small>${why ? esc(why) : (i >= 0 ? `${STAT[i]} ${h.stats[i]} / ${h.limit[i]}` : '疲労を回復・やる気UP')}</small></button>`; };
   const gone = h.deceased;
   shell('stable', '厩舎', `
   <p class="small"><a href="#/stable">← 厩舎に戻る</a> ・ <a href="/history/#/h/${encodeURIComponent(h.id)}" target="_blank" rel="noopener">📜 競馬ヒストリーを見る</a></p>
@@ -246,11 +255,11 @@ async function vHorse(id) {
     <div class="small muted" style="margin-top:8px">訓練は${cdText(can.cooldownSettings.trainMin)}、放牧は${cdText(can.cooldownSettings.restMin)}、エサは${cdText(can.cooldownSettings.feedMin)}に1回(1頭ごと)</div>
     <div class="row" style="margin-top:12px"><button class="btn" data-act="vet" data-id="${esc(h.id)}" ${can.VET ? 'disabled' : ''}>獣医に診てもらう(${G(can.VET_FEE)}G)</button><span class="small muted">${can.VET ? esc(can.VET) : '健康と疲労が回復。怪我の療養が早まります'}</span></div></div>
   <div class="panel"><h3>エサ <small>ショップで買ったエサを与えます</small></h3>
-    ${stock.length ? `<div class="row">${stock.map(i => `<button class="btn" ${can.FEED ? 'disabled' : ''} data-act="feed" data-id="${esc(h.id)}" data-f="${esc(i.id)}">${esc(i.label)} ×${i.stock}</button>`).join('')}</div>${can.FEED ? `<div class="small muted" style="margin-top:6px">${esc(can.FEED)}</div>` : ''}` : '<div class="small muted">エサの在庫がありません。<a href="#/shop">ショップで買う</a></div>'}</div>
+    ${stock.length ? `<div class="row">${stock.map(i => `<button class="btn" ${can.FEED ? 'disabled' : ''} data-act="feed" data-id="${esc(h.id)}" data-f="${esc(i.id)}">${fdIc(i)}${esc(i.label)} ×${i.stock}</button>`).join('')}</div>${can.FEED ? `<div class="small muted" style="margin-top:6px">${esc(can.FEED)}</div>` : ''}` : '<div class="small muted">エサの在庫がありません。<a href="#/shop">ショップで買う</a></div>'}</div>
   <div class="panel" style="margin-top:16px"><h3>おすすめのレース <small>登録受付中で、この馬が出られるもの</small></h3>${(h.recommend || []).length ? h.recommend.map(r => `<div class="entry-row"><div style="flex:1"><b>[${esc(r.gradeLabel)}] ${esc(r.race)}</b> <small class="muted">${esc(r.surface)}${r.distance}m ・ ${esc(r.note)}</small></div><button class="btn pri sm" data-act="enterRec" data-i="${esc(r.instance)}" data-id="${esc(h.id)}" data-st="${esc(h.bestStyle || 'SENKO')}">出走登録</button></div>`).join('') : `<div class="small muted">${h.registered ? 'すでにレースに登録されています' : 'いま出られるレースはありません'}</div>`}</div>
   ${(h.rivals || []).length ? `<div class="panel" style="margin-top:16px"><h3>ライバル <small>同じレースで実力も着順も近かった相手</small></h3>${h.rivals.map(r => `<div class="entry-row" style="align-items:flex-start"><div style="flex:1"><b>${esc(r.otherName)}</b> <small class="muted">${esc(r.otherOwner)}</small><div class="small" style="color:var(--green,#1d6b4a)">「${esc(r.title)}」</div></div><div class="small num" style="text-align:right">通算${r.meets}度の対戦<br>${r.myWins}勝${r.otherWins}敗</div></div>`).join('')}</div>` : ''}
-  <div class="grid g2" style="margin-top:16px"><div class="panel"><h3>スキル <small>SP ${h.skillPoints}</small></h3>${h.skills.length ? h.skills.map(s => `<div class="skill"><span class="nm ${esc(s.rarity)}">${esc(s.name)}</span><span class="ds">${esc(s.desc)}</span></div>`).join('') : '<div class="small muted">まだスキルを覚えていません</div>'}
-    <details style="margin-top:10px"><summary>覚えられるスキル(${h.learnable.length})</summary>${h.learnable.slice(0, 40).map(s => `<div class="skill"><span class="nm ${esc(s.rarity)}">${esc(s.name)}</span><span class="ds">${esc(s.desc)}${s.hint ? ' ・ ヒントで割引' : ''}</span><button class="btn sm" data-act="skill" data-id="${esc(h.id)}" data-s="${esc(s.id)}" ${h.skillPoints < s.cost ? 'disabled' : ''}>${s.cost}SP</button></div>`).join('')}</details></div>
+  <div class="grid g2" style="margin-top:16px"><div class="panel"><h3>スキル <small>SP ${h.skillPoints}</small></h3>${skLegend()}${h.skills.length ? h.skills.map(s => `<div class="skill">${skIc(s)}<span class="nm ${esc(s.rarity)}">${esc(s.name)}</span><span class="ds">${esc(s.desc)}</span></div>`).join('') : '<div class="small muted">まだスキルを覚えていません</div>'}
+    <details style="margin-top:10px"><summary>覚えられるスキル(${h.learnable.length})</summary>${h.learnable.slice(0, 40).map(s => `<div class="skill">${skIc(s)}<span class="nm ${esc(s.rarity)}">${esc(s.name)}</span><span class="ds">${esc(s.desc)}${s.hint ? ' ・ ヒントで割引' : ''}</span><button class="btn sm" data-act="skill" data-id="${esc(h.id)}" data-s="${esc(s.id)}" ${h.skillPoints < s.cost ? 'disabled' : ''}>${s.cost}SP</button></div>`).join('')}</details></div>
   <div class="panel"><h3>血統・因子</h3><dl class="kv"><dt>父</dt><dd>${esc(h.sire || '—')}</dd><dt>母</dt><dd>${esc(h.dam || '—')}</dd><dt>近親度</dt><dd>${(h.inbreedF * 100).toFixed(1)}%</dd>${h.bloodNote ? `<dt>血統メモ</dt><dd>${esc(h.bloodNote)}</dd>` : ''}${h.studCount ? `<dt>種付け</dt><dd>${h.studCount}回 ・ 産駒 ${h.offspringWins}勝(G1 ${h.offspringG1})</dd>` : ''}</dl>
     ${h.factors.length ? `<div class="row" style="margin-top:8px">${h.factors.map(f => `<span class="chip warn">${esc(f.label)}</span>`).join('')}</div>` : ''}
     <div class="row" style="margin-top:14px"><button class="btn" data-act="rename" data-id="${esc(h.id)}" data-n="${esc(h.name)}">改名${h.renameFree ? '(無料)' : `(${G(h.renameFee)}G)`}</button>${h.canDebut ? `<button class="btn" data-act="debut" data-id="${esc(h.id)}" data-n="${esc(h.name)}">競走馬(2歳)にする</button>` : ''}${h.canRetire ? `<button class="btn" data-act="retire" data-id="${esc(h.id)}" data-n="${esc(h.name)}">引退させる</button>` : ''}</div></div></div>`}`);
@@ -399,7 +408,7 @@ async function vShop() {
   const s = await api('shop');
   s.items = (s.items || []).filter(i => !i.notForSale);   // 非売品の強いエサはショップに出さない(持っていれば馬の画面から与えられる)
   const groups = [...new Set(s.items.map(i => i.group))];
-  const card = i => `<div class="panel feed"><span class="stock num">在庫 ${i.stock}</span><div class="nm">${esc(i.label)}</div><div class="eff">${[i.fatigue ? `疲労-${i.fatigue}` : '', i.health ? `健康+${i.health}` : '', i.mood ? 'やる気UP' : '', i.fullness ? `満腹+${i.fullness}` : '', i.buff].filter(Boolean).join(' ・ ')}</div>
+  const card = i => `<div class="panel feed"><span class="stock num">在庫 ${i.stock}</span><div class="nm">${fdIc(i)}${esc(i.label)}</div><div class="eff">${[i.fatigue ? `疲労-${i.fatigue}` : '', i.health ? `健康+${i.health}` : '', i.mood ? 'やる気UP' : '', i.fullness ? `満腹+${i.fullness}` : '', i.buff].filter(Boolean).join(' ・ ')}</div>
     <div class="row sb"><span class="price num">${G(i.price)}G</span><span class="row" style="gap:6px"><input type="number" min="1" max="200" value="1" style="width:64px" aria-label="個数" id="q-${esc(i.id)}"><button class="btn pri sm" data-act="buy" data-f="${esc(i.id)}">買う</button></span></div></div>`;
   shell('shop', 'ショップ', `<div class="panel"><h3>エサ <small>${s.items.length}種類。買ったエサは倉庫に入り、馬の画面から与えます</small></h3>
   ${groups.map(g => `<h4 style="margin:14px 0 6px">${esc(g)}</h4><div class="grid g-auto">${s.items.filter(i => i.group === g).sort((a, b) => a.price - b.price).map(card).join('')}</div>`).join('')}</div>`);
@@ -653,6 +662,127 @@ async function vLetters() {
   ${rows ? `<ul class="lt-list">${rows}</ul>` : '<div class="empty"><b>まだ手紙は届いていません</b>しばらくすると、ファンから届きます。</div>'}</div>`);
 }
 // ---------------------------------------------------------------- 請求書
+async function vBank() {
+  fastMs = 10000;
+  const d = await api('bank');
+  if (!d.on) { shell('bank', '銀行', '<div class="panel empty"><b>銀行は、いまお休み中です</b></div>'); return; }
+  const built = (d.branches || []).filter(b => b.built);
+  const rk = d.rank || {};
+  const rkHex = '#' + ('000000' + (rk.rgb || 0x9AA3AE).toString(16)).slice(-6);
+  const ladder = (rk.ladder || []).map(l => `<tr${l.rank === rk.rank ? ' style="font-weight:700;background:rgba(255,201,40,.12)"' : ''}><td>ランク${l.rank} ${esc(l.name)}</td><td class="num">${l.cost ? G(l.cost) + ' G' : '無料'}</td><td>${l.pct}%</td><td>${l.feeMul}%</td><td>${l.loan ? l.loanMul + '%' : '—'}</td><td>${l.remote ? 'できる' : '見るだけ'}</td></tr>`).join('');
+  const rankPanel = rk.on ? `<div class="panel" style="margin-top:12px"><h3>会員ランク <span style="color:${rkHex}">ランク${rk.rank} ${esc(rk.name)}</span></h3>
+      <div class="small muted">${rk.rank >= rk.max ? 'いちばん上のランクです。' : '次のランク「' + esc(rk.nextName) + '」に上がる費用: <b class="num">' + G(rk.nextCost) + '</b> G(銀行の窓口の人に話しかけると、上がれます)'}</div>
+      ${d.remoteLocked ? '' : `<div class="small" style="margin-top:6px">いまの間隔(${rk.periodMin}分・残り${rk.perLeftMin}分): 入金 ${G(rk.perIn)} G − 引き出し ${G(rk.perOut)} G → 見込みの利子 <b class="num">${G(rk.perEst)}</b> G(利率 ${rk.pct}%) ・ これまでの利子 ${G(rk.interestTotal)} G</div>`}
+      <table class="tbl small" style="margin-top:8px"><thead><tr><th>ランク</th><th>費用</th><th>利率(間隔ごと)</th><th>手数料の倍率</th><th>融資枠</th><th>タブレット・マイページ</th></tr></thead><tbody>${ladder}</tbody></table></div>` : '';
+  if (d.remoteLocked) {
+    shell('bank', '銀行', `<div class="panel"><h3>あなたの口座</h3><div class="row sb"><span>預金 <b class="num" style="font-size:1.4em">${G(d.balance)}</b> G</span></div>
+      <div class="small" style="margin-top:8px;color:var(--warn,#c80)">${esc(d.lockMsg || '')}</div></div>${rankPanel}
+      <div class="panel" style="margin-top:12px"><h3>銀行の場所</h3>${built.length ? '<ul class="small">' + built.map(b => `<li>${esc(b.name)}(${b.size === 'L' ? '大' : '小'}) <span class="muted">${esc(b.dim)} ${b.x}, ${b.y}, ${b.z}</span></li>`).join('') + '</ul>' : '<span class="small muted">まだ銀行が建っていません</span>'}</div>`);
+    return;
+  }
+  const branches = built.length ? `<ul class="small">${built.map(b => `<li>${esc(b.name)}(${b.size === 'L' ? '大' : '小'}) <span class="muted">${esc(b.dim)} ${b.x}, ${b.y}, ${b.z}</span></li>`).join('')}</ul>` : '<span class="small muted">まだ銀行が建っていません</span>';
+  const loan = d.loan > 0 ? `<div class="panel" style="margin-top:12px"><h3>借りているお金 ${d.overdue ? '<small style="color:var(--bad)">期限切れ</small>' : ''}</h3>
+      <div class="row sb"><span>元金 <b class="num">${G(d.loan)}</b> G ・ いま返す額 <b class="num">${G(d.owed)}</b> G</span><span class="small muted">期限まで あと${Math.max(0, Math.floor(d.dueMin / 60))}時間(営業時間)</span></div>
+      <div class="row" style="margin-top:8px"><button class="btn pri" data-act="bkrepay">財布から返す</button></div></div>` : '';
+  const hist = (d.history || []).map(h => `<li class="small muted">${esc(h)}</li>`).join('');
+  shell('bank', '銀行', `<div class="panel"><h3>あなたの口座</h3>
+      <div class="row sb"><span>預金 <b class="num" style="font-size:1.4em">${G(d.balance)}</b> G</span><span>財布 <b class="num">${G(d.wallet)}</b> G</span></div>
+      <div class="small muted" style="margin-top:6px">預金は、死んでも失わず、金庫破りにも盗まれません。死ぬと、財布の現金の一部を失います(安全地帯をのぞく)。</div>
+      <div class="row" style="margin-top:10px"><label>金額 <input type="number" id="bk-amt" min="0" style="width:160px"> 万G</label>
+        <button class="btn" data-act="bkall" data-what="wallet">財布ぜんぶ</button><button class="btn" data-act="bkall" data-what="bank">預金ぜんぶ</button></div>
+      <div class="row" style="margin-top:8px"><button class="btn pri" data-act="bkdep">預ける${d.feeDeposit ? '(手数料 ' + d.feeDeposit + '%)' : ''}</button><button class="btn" data-act="bkwd">引き出す(手数料 ${d.feeRemote}%)</button>
+        <button class="btn" data-act="bkborrow">借りる(限度額 ${G(d.loanLimit)} G)</button></div>
+      <div class="small muted" style="margin-top:6px">銀行の窓口なら、引き出しの手数料は ${d.feeWithdraw}% です。融資の利息は1営業日 ${d.loanPct}%。預金の利息は1営業日 ${d.interestPct}%(金庫から払います)。信用 ${d.score}</div></div>
+    ${loan}${rankPanel}
+    <div class="panel" style="margin-top:12px"><h3>銀行の場所</h3>${branches}</div>
+    ${hist ? `<div class="panel" style="margin-top:12px"><h3>最近のできごと</h3><ul>${hist}</ul></div>` : ''}`);
+}
+// ---------------------------------------------------------------- ギャング(組織)
+const GGSKIN = ['#F0C8A0', '#E2B48C', '#D2A074', '#B98660'], GGHAIR = ['#1A1410', '#4A3322', '#6A6A6A', '#B07A2A', '#8A2A2A', '#D8D8D8'], GGSUIT = ['#15161B', '#2B2F45', '#3A2A2A', '#2E3B2E', '#4A4A52', '#5B2A2A', '#22344A', '#3B3326'];
+function ggLook(look, color) {
+  const p = [look & 3, (look >> 2) & 7, (look >> 5) & 3, (look >> 7) & 7, (look >> 10) & 7, (look >> 13) & 3];
+  const skin = GGSKIN[p[0]], hair = GGHAIR[p[1] % 6], suit = GGSUIT[p[3] % 8], acc = '#' + ('000000' + (color || 0x7A1F1F).toString(16)).slice(-6);
+  const hat = p[4] % 5, tie = p[5];
+  return `<svg width="44" height="56" viewBox="0 0 44 56" aria-hidden="true"><rect x="10" y="26" width="24" height="26" rx="3" fill="${suit}"/><rect x="19" y="26" width="6" height="14" fill="#EEE"/><rect x="21" y="28" width="2" height="12" fill="${tie === 0 ? '#AA1F1F' : tie === 1 ? acc : tie === 2 ? '#222' : '#C9A227'}"/><rect x="12" y="8" width="20" height="20" rx="4" fill="${skin}"/>${p[2] === 0 ? '' : `<rect x="12" y="8" width="20" height="${p[2] === 1 ? 5 : p[2] === 2 ? 8 : 4}" fill="${hair}"/>`}<rect x="16" y="16" width="3" height="3" fill="#222"/><rect x="25" y="16" width="3" height="3" fill="#222"/>${hat === 1 ? `<rect x="9" y="5" width="26" height="5" rx="2" fill="#111"/><rect x="13" y="0" width="18" height="7" fill="#111"/><rect x="13" y="5" width="18" height="2" fill="${acc}"/>` : hat === 2 ? `<rect x="12" y="2" width="20" height="8" rx="3" fill="${acc}"/>` : hat === 3 ? `<rect x="10" y="5" width="24" height="4" fill="#222"/><rect x="14" y="0" width="16" height="6" fill="#222"/>` : hat === 4 ? `<rect x="12" y="14" width="20" height="3" fill="#111"/>` : ''}<rect x="10" y="26" width="24" height="3" fill="${acc}"/></svg>`;
+}
+const ggBar = (v, max, col) => `<span class="gg-bar"><span style="width:${Math.max(0, Math.min(100, v * 100 / max))}%;background:${col || 'var(--pri,#4a7)'}"></span></span>`;
+const ggHex = c => '#' + ('000000' + (c || 0x7A1F1F).toString(16)).slice(-6);
+function ggRadar(ab, labels, col) {
+  const n = ab.length || 5, R = 44, cx = 60, cy = 58;
+  const pt = (i, k) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [Math.round((cx + Math.cos(a) * R * k) * 10) / 10, Math.round((cy + Math.sin(a) * R * k) * 10) / 10]; };
+  const ring = k => Array.from({ length: n }, (_, i) => pt(i, k).join(',')).join(' ');
+  const poly = ab.map((v, i) => pt(i, Math.max(0.06, Math.min(1, v / 100))).join(',')).join(' ');
+  const axes = ab.map((v, i) => { const e = pt(i, 1); const l = pt(i, 1.3); return `<line x1="${cx}" y1="${cy}" x2="${e[0]}" y2="${e[1]}" stroke="rgba(255,255,255,.14)"/><text x="${l[0]}" y="${l[1] + 3}" text-anchor="middle" font-size="9" fill="#C9C2AE">${esc((labels || [])[i] || '')}</text>`; }).join('');
+  return `<svg class="gg-radar" viewBox="0 0 120 118" width="132" height="130" aria-hidden="true">${[0.34, 0.67, 1].map(k => `<polygon points="${ring(k)}" fill="none" stroke="rgba(255,255,255,.14)"/>`).join('')}${axes}<polygon points="${poly}" fill="${col}" fill-opacity=".42" stroke="${col}" stroke-width="1.6"/></svg>`;
+}
+const ggUI = { tab: 'org', open: '' };
+async function vGang() {
+  fastMs = 8000;
+  const d = await api('gang');
+  const L = d.label || '組織';
+  if (!d.on) { shell('gang', L, `<div class="panel empty"><b>${esc(L)}は、いまお休み中です</b></div>`); return; }
+  const o = d.org;
+  const inv = (d.invites || []).map(i => `<div class="row sb"><span>「${esc(i.name)}」から誘い(${i.members}人)</span><span><button class="btn pri sm" data-act="gg" data-op="accept" data-id="${esc(i.id)}">入る</button> <button class="btn sm" data-act="gg" data-op="decline" data-id="${esc(i.id)}">断る</button></span></div>`).join('');
+  if (!o) {
+    shell('gang', L, `<div class="gg">${inv ? `<div class="panel"><h3>誘い</h3>${inv}</div>` : ''}<div class="panel" style="margin-top:12px"><h3>${esc(L)}を作る</h3>
+      <div class="small muted">仲間を集め、手下(NPC)を雇って、競馬場で賭けさせたり、お使い・襲撃・取り立てに出したりできます。費用 <b class="num">${G(d.createCost)}</b> G(消えます)。</div>
+      <div class="row" style="margin-top:8px"><input type="text" id="gg-name" maxlength="${d.nameMax}" placeholder="名前(${d.nameMax}文字まで)" style="flex:1;min-width:180px"><button class="btn pri" data-act="gg" data-op="create">作る</button></div>
+      <div class="small muted" style="margin-top:6px">襲撃は、相手の同意なしに行われます(財布の現金だけ・預金は奪えません・安全な場所やオフラインの人は対象外・クールダウンあり)。お金は銀行に預けて守りましょう。</div></div></div>`);
+    return;
+  }
+  const can = o.can || {};
+  const tabs = [['org', L], ['npc', `手下 (${o.npcs.length}/${o.slots})`], ['hire', '雇う'], ['ops', '作戦'], ['log', 'ログ']].map(([k, t]) => `<button class="gg-tab ${ggUI.tab === k ? 'on' : ''}" data-act="ggtab" data-tab="${k}">${t}</button>`).join('');
+  const gc = ggHex(o.color), prog = o.nextRep ? Math.min(100, o.rep * 100 / o.nextRep) : 100;
+  const head = `<section class="gg-crest"><div class="gg-emblem" aria-hidden="true"><span>${esc(o.name.slice(0, 1))}</span></div>
+    <div class="gg-id"><h2>${esc(o.name)}</h2><div class="gg-sub"><span class="gg-rank">${esc(o.rankName)}</span> ランク${o.rank} ・ あなたは ${esc(o.roleLabel)}</div>
+      <div class="gg-prog" role="img" aria-label="評判 ${G(o.rep)}"><i style="width:${prog}%"></i></div><div class="gg-subs">評判 ${G(o.rep)}${o.nextRep ? ' ・ 次のランクまで ' + G(Math.max(0, o.nextRep - o.rep)) : ' ・ 最高ランク'}</div></div>
+    <div class="gg-ledger"><div class="gg-k">組織の資金</div><div class="gg-v num">${G(o.treasury)}<small> G</small></div><div class="gg-shield">守り ${o.defense}%</div></div></section>`;
+  let body = '';
+  if (ggUI.tab === 'org') {
+    const mem = o.members.map(m => `<li class="gg-mem ${m.online ? 'on' : ''}"><span class="gg-av">${esc(m.name.slice(0, 1))}<i title="${m.online ? 'オンライン' : 'オフライン'}"></i></span><span class="gg-mn"><b>${esc(m.name)}</b><small class="gg-role r-${esc(m.role)}">${esc(m.roleLabel)}</small></span><span class="gg-act">${can.promote && m.role === 'MEMBER' ? `<button class="btn sm" data-act="gg" data-op="promote" data-uuid="${esc(m.uuid)}" data-role="CAPTAIN">幹部にする</button>` : ''}${can.promote && m.role === 'CAPTAIN' ? `<button class="btn sm" data-act="gg" data-op="promote" data-uuid="${esc(m.uuid)}" data-role="MEMBER">組員に戻す</button> <button class="btn sm" data-act="gg" data-op="transfer" data-uuid="${esc(m.uuid)}" data-sure="ボスを ${esc(m.name)} に譲りますか?">ボスを譲る</button>` : ''}${can.kick && m.role !== 'BOSS' && !(m.role === 'CAPTAIN' && o.role !== 'BOSS') ? ` <button class="btn sm" data-act="gg" data-op="kick" data-uuid="${esc(m.uuid)}" data-sure="${esc(m.name)} を追い出しますか?">追い出す</button>` : ''}</span></li>`).join('');
+    body = `<div class="panel"><h3>仲間</h3><ul style="list-style:none;padding:0">${mem}</ul>
+      ${can.invite ? `<div class="row" style="margin-top:8px"><input type="text" id="gg-inv" placeholder="誘うプレイヤーの名前" style="flex:1;min-width:160px"><button class="btn" data-act="gg" data-op="invite">誘う</button></div>` : ''}</div>
+      <div class="panel" style="margin-top:12px"><h3>資金</h3>
+        <div class="row"><label>金額 <input type="number" id="gg-amt" min="0" style="width:140px"> 万G</label><button class="btn pri" data-act="gg" data-op="donate">入れる</button>${can.withdraw ? '<button class="btn" data-act="gg" data-op="withdraw">引き出す(ボス)</button>' : ''}</div>
+        <div class="small muted" style="margin-top:6px">資金は、手下の給料・雇う費用・訓練・賭けの元手に使われます。ボスの引き出しは1日に上限があります。</div></div>
+      <div class="panel" style="margin-top:12px"><h3>設定</h3><div class="row">${o.role === 'BOSS' ? `<input type="text" id="gg-ren" maxlength="${d.nameMax}" value="${esc(o.name)}" style="width:200px"><button class="btn" data-act="gg" data-op="rename">名前を変える</button>` : ''}
+        <button class="btn" data-act="gg" data-op="leave" data-sure="${esc(L)}を抜けますか?">抜ける</button>${can.dissolve ? `<button class="btn danger" data-act="gg" data-op="dissolve" data-sure="解散しますか?(資金は組員で分け、手下は去ります)">解散する</button>` : ''}</div>
+        <div class="small muted" style="margin-top:6px">ボスが長く来ないと、幹部(いなければ古参の組員)がボスを引き継ぎます。</div></div>`;
+  } else if (ggUI.tab === 'npc' || ggUI.tab === 'ops') {
+    const skillOpts = (n) => d.skills.filter(s => n.ab[s.abil] >= s.need && (n.skills.find(k => k.id === s.id) || { lv: 0 }).lv < 5).map(s => `<option value="s:${s.id}">${esc(s.cat)}/${esc(s.name)}(段階${s.tier})</option>`).join('');
+    const card = n => {
+      const tasks = ['IDLE', 'WATCH', 'ERRAND', 'GUARD', 'AID'].map(t => ({ IDLE: '待機', WATCH: '観戦(賭け)', ERRAND: 'お使い', GUARD: '護衛', AID: '金庫破りの手伝い待ち' }[t] && `<button class="btn sm ${n.task === t ? 'pri' : ''}" data-act="gg" data-op="assign" data-npc="${n.id}" data-task="${t}" ${can.assign ? '' : 'disabled'}>${{ IDLE: '待機', WATCH: '観戦(賭け)', ERRAND: 'お使い', GUARD: '護衛', AID: '手伝い待ち' }[t]}</button>`)).join(' ');
+      const ab = n.ab.map((v, i) => `<div class="gg-ab"><span>${esc(d.abil[i])}</span>${ggBar(v, 100, gc)}<b class="num">${v}</b>${can.train && n.task !== 'TRAIN' ? `<button class="btn sm" data-act="gg" data-op="train" data-npc="${n.id}" data-what="a:${i}">鍛える</button>` : ''}</div>`).join('');
+      const sk = n.skills.map(s => `<span class="chip" title="${esc(s.desc)}">${esc(s.name)} Lv${s.lv}</span>`).join(' ') || '<span class="small muted">スキルなし</span>';
+      const ex = Math.min(100, n.xp * 100 / Math.max(1, n.need));
+      return `<article class="gg-card"><div class="gg-photo">${ggLook(n.look, o.color)}<span class="gg-no">No.${esc(String(n.id).slice(-3))}</span></div>
+        <div class="gg-main"><div class="gg-top"><h3>${esc(n.name)} <small>Lv${n.lv}</small></h3><span class="gg-task">${esc(n.taskLabel)}${n.leftMin ? ' ・ あと' + n.leftMin + '分' : ''}</span></div>
+        <div class="gg-meta"><span>経験 ${n.xp}/${n.need}<i class="gg-xp"><b style="width:${ex}%"></b></i></span><span>給料 ${G(n.wage)}/日</span><span>信頼 ${n.trust}${ggBar(n.trust, 100, n.trust < 30 ? '#c55' : '#6fbf8a')}</span>${n.unpaid ? '<b class="gg-bad">未払い' + n.unpaid + '日</b>' : ''}</div>
+        <div class="gg-body">${ggRadar(n.ab, d.abil, gc)}<div class="gg-abs">${ab}</div></div>
+        <div class="gg-skills"><span class="gg-lab">スキル ${n.skills.length}/${n.slots}</span> ${sk}</div>
+        <div class="gg-meta gg-rec"><span>賭け ${n.bets}回(当たり${n.wins})</span><span>お使い ${n.errands}回</span><span>襲撃 ${n.raids}回</span><span>稼ぎ ${G(n.earned)} G</span></div>
+        ${ggUI.tab === 'npc' ? `<div class="gg-seg">${tasks}</div>${can.train ? `<div class="row" style="margin-top:6px"><select id="gg-sk-${n.id}" ${n.task === 'TRAIN' ? 'disabled' : ''}>${skillOpts(n) || '<option value="">(覚えられるスキルなし)</option>'}</select><button class="btn sm" data-act="gg" data-op="trainsel" data-npc="${n.id}">スキルを訓練</button></div>` : ''}${can.hire ? `<div class="row" style="margin-top:6px"><button class="btn sm danger" data-act="gg" data-op="fire" data-npc="${n.id}" data-sure="${esc(n.name)} を辞めさせますか?">辞めさせる</button></div>` : ''}` : ''}</div></article>`;
+    };
+    if (ggUI.tab === 'npc') body = o.npcs.length ? o.npcs.map(card).join('') : '<div class="panel empty"><b>手下はまだいません</b><div class="small muted">「雇う」から、候補を雇いましょう</div></div>';
+    else {
+      const idle = o.npcs.filter(n => ['IDLE', 'WATCH', 'GUARD', 'AID'].includes(n.task));
+      const ops = (o.ops || []).map(r => `<li>${esc(r.target)} のもとへ ${r.npcs}人(あと${r.leftMin}分)</li>`).join('');
+      body = `${ops ? `<div class="panel"><h3>出ている襲撃</h3><ul>${ops}</ul></div>` : ''}<div class="panel" style="margin-top:12px"><h3>襲撃${can.raid ? '' : ' <small>(幹部以上)</small>'}</h3>
+        <div class="small muted">オンラインで、安全な場所にいない人だけが対象です。着くまで数分かかり、そのあいだ相手に知らせが出ます。奪えるのは財布の現金の一部だけ(預金は奪えません)。成功率は手下の能力・スキルと、相手の組織の守りで決まります。</div>
+        <div class="row" style="margin-top:8px"><select id="gg-tg"><option value="">相手をえらぶ</option>${(d.targets || []).map(t => `<option value="${esc(t.uuid)}">${esc(t.name)}</option>`).join('')}</select></div>
+        <div class="row" style="margin-top:8px">${idle.map(n => `<label class="chip"><input type="checkbox" class="gg-rn" value="${n.id}"> ${esc(n.name)}</label>`).join(' ') || '<span class="small muted">向かえる手下がいません</span>'}</div>
+        <div class="row" style="margin-top:8px"><button class="btn pri" data-act="gg" data-op="raid" ${can.raid ? '' : 'disabled'}>襲撃に向かわせる</button></div></div>
+        <div class="panel" style="margin-top:12px"><h3>取り立て</h3><div class="small muted">銀行の借金を期限までに返せなかった人から、財布の現金を取り立てます(手数料は銀行の金庫から)。いま対象: ${d.debtors}人</div>
+        <div class="row" style="margin-top:8px">${idle.map(n => `<button class="btn sm" data-act="gg" data-op="collect" data-npc="${n.id}" ${can.assign && d.debtors ? '' : 'disabled'}>${esc(n.name)}を行かせる</button>`).join(' ') || '<span class="small muted">向かえる手下がいません</span>'}</div></div>`;
+    }
+  } else if (ggUI.tab === 'hire') {
+    body = `<div class="panel"><h3>今日の候補 <small>(1営業日ごとに入れ替わります・手下 ${o.npcs.length}/${o.slots}人)</small></h3><div class="small muted">ランクが上がると、持てる手下が増えます。</div>${o.recruits.map(c => `<div class="row" style="gap:12px;margin-top:10px;align-items:center">${ggLook(c.look, o.color)}<div style="flex:1"><b>${esc(c.name)}</b> <span class="small muted">${c.ab.map((v, i) => d.abil[i] + v).join(' ')}</span><div class="small">${c.skills.length ? c.skills.map(s => `<span class="chip">${esc(s)}</span>`).join(' ') : '<span class="muted">スキルなし</span>'}</div></div><span class="num">${G(c.cost)} G</span><button class="btn pri sm" data-act="gg" data-op="hire" data-idx="${c.idx}" ${c.hired || !can.hire ? 'disabled' : ''}>${c.hired ? '雇った' : '雇う'}</button></div>`).join('')}</div>
+      <div class="panel" style="margin-top:12px"><h3>スキル一覧(${d.skills.length}種類)</h3>${[...new Set(d.skills.map(s => s.cat))].map(c => `<div style="margin-top:6px"><b>${esc(c)}</b> ${d.skills.filter(s => s.cat === c).map(s => `<span class="chip" title="${esc(s.desc)}(${esc(s.abilName)} ${s.need}以上)">${esc(s.name)}</span>`).join(' ')}</div>`).join('')}<div class="small muted" style="margin-top:6px">スキルは、必要な能力があれば訓練で覚えられ、最大Lv5まで育ちます。</div></div>`;
+  } else {
+    body = `<div class="panel"><h3>ログ</h3><ul>${o.log.map(l => `<li class="small">${esc(l)}</li>`).join('') || '<li class="muted small">まだありません</li>'}</ul></div>`;
+  }
+  shell('gang', L, `${inv ? `<div class="panel"><h3>誘い</h3>${inv}</div>` : ''}${head}<nav class="gg-tabs" aria-label="組織のメニュー">${tabs}</nav>${body}`.replace(/^/, '<div class="gg" style="--gc:' + gc + '">') + '</div>');
+}
 const inv = { tab: 'pay', to: '', toName: '', money: '', lines: [], found: null, foundKind: '' };
 const invSum = m => (m.summary || '');
 const invState = s => ({ PAID: '支払い済み', DECLINED: '断られた', CANCELED: '取り下げ', EXPIRED: '期限切れ' }[s] || '未払い');
@@ -690,6 +820,215 @@ async function vInvoices() {
       ${d.mc ? '' : '<div class="small muted" style="margin-top:6px">※このサーバーではマイクラのアイテムは請求できません(お金と闇市のアイテムのみ)</div>'}</div>`;
   }
   shell('invoices', '請求書', `${tabs}${body}`);
+}
+// ---------------------------------------------------------------- ジョブ
+const jb = { tab: 'main' };
+const JB_ICON = { VET: KI('j_vet'), TRAINER: KI('j_trainer'), JOCKEY: KI('j_jockey'), FARRIER: KI('j_farrier'), SCOUT: KI('j_scout') };
+const JB_STYLES = [['NIGE', '逃げ'], ['SENKO', '先行'], ['SASHI', '差し'], ['OIKOMI', '追込']];
+function jbBar(v, max, w) { const p = Math.max(0, Math.min(100, Math.round(v / Math.max(1, max) * 100))); return `<span class="jb-bar"><i style="width:${p}%"></i></span>`; }
+async function vJobs() {
+  fastMs = 10000;
+  const d = await api('jobs');
+  if (!d.enabled) { shell('jobs', 'ジョブ', '<div class="panel empty"><b>ジョブは、いまお休み中です</b></div>'); return; }
+  const me = d.me, pend = d.contracts.filter(c => c.canAccept).length + d.reqs.length;
+  const tabs = [['main', me ? me.label : 'ジョブ'], ['hire', '契約をたのむ'], ['contracts', `契約${pend ? ' (' + pend + ')' : ''}`], ['board', '依頼ボード'], ['leaders', 'リーディング']];
+  if (me && me.job === 'TRAINER') { tabs.push(['entry', '出走登録']); tabs.push(['care', '預かった馬の世話']); }
+  if (me && me.job === 'SCOUT') tabs.push(['wild', `捕まえた馬${(d.caught || []).length ? ' (' + d.caught.length + ')' : ''}`]);
+  if (me && (me.job === 'JOCKEY' || me.job === 'TRAINER')) tabs.push(['train', '訓練場']);
+  if (me && (me.job === 'FARRIER' || (d.gears || []).length || (d.shelf || []).length)) tabs.push(['gear', `装備${(d.shelf || []).length ? ' (' + d.shelf.length + ')' : ''}`]);
+  tabs.push(['fair', `ジョブフェス${((d.fair || {}).active || []).some(x => x.mine) ? ' ●' : ''}`]);
+  if (me) tabs.push(['fac', '施設']);
+  if (!tabs.some(t => t[0] === jb.tab)) jb.tab = 'main';
+  const tb = `<div class="row" style="margin-bottom:12px">${tabs.map(([k, l]) => `<button class="btn ${jb.tab === k ? 'pri' : ''}" data-act="jbtab" data-t="${k}">${esc(l)}</button>`).join('')}</div>`;
+  let body = '';
+  if (jb.tab === 'main') body = jbMain(d, me);
+  else if (jb.tab === 'hire') body = jbHire(d);
+  else if (jb.tab === 'contracts') body = jbContracts(d);
+  else if (jb.tab === 'board') body = jbBoard(d, me);
+  else if (jb.tab === 'leaders') body = jbLeaders(d);
+  else if (jb.tab === 'care') body = jbCare(d);
+  else if (jb.tab === 'wild') body = jbWild(d);
+  else if (jb.tab === 'train') body = jbTrain(d);
+  else if (jb.tab === 'gear') body = jbGear(d);
+  else if (jb.tab === 'fair') body = jbFair(d);
+  else if (jb.tab === 'fac') body = jbFac(d, me);
+  else body = jbEntry(d);
+  shell('jobs', 'ジョブ', tb + (jb.tab === 'main' ? jbFairBanner(d) : '') + body);
+}
+function jbMain(d, me) {
+  if (!me) {
+    const rem = (d.remembered || []).map(r => `${esc(r.label)}(ランク${r.rank})`).join('、');
+    return `<div class="panel"><h3>ジョブに就く <small>登録料 ${G(d.joinFee)}G</small></h3><p class="small muted">メインは馬主、ジョブはサブです。ひとつだけ就けます。ジョブチェンジは1日 ${d.changeMax}回まで(きょうはあと <b>${d.changeLeft}回</b>・毎朝${d.resetHour}時に戻ります)。辞めても、ランクと能力は記録されます${rem ? '(いま記録があるジョブ: ' + rem + ')' : ''}。</p>
+      <div class="grid g2">${d.jobs.map(j => `<div class="panel"><h3>${JB_ICON[j.id] || ''} ${esc(j.label)} <small>${j.count}人</small></h3><p class="small muted">${esc(j.desc)}</p><button class="btn pri" data-act="jbjoin" data-job="${j.id}">${esc(j.label)}になる</button></div>`).join('')}</div></div>`;
+  }
+  const next = me.rank >= 5 ? '最高ランクです' : `次のランクまで あと ${G(Math.max(0, me.nextXp - me.xp))}(経験値 ${G(me.xp)} / ${G(me.nextXp)})`;
+  let h = `<div class="grid g2"><div class="panel"><h3>${JB_ICON[me.job] || ''} ${esc(me.label)} <small>ランク${me.rank} ${esc(me.rankName)}</small></h3>
+    ${jbBar(me.xp - me.prevXp, Math.max(1, me.nextXp - me.prevXp))}<p class="small muted">${next}</p>
+    <dl class="kv"><dt>スキルポイント</dt><dd class="num">${me.points}</dd><dt>これまでの仕事</dt><dd class="num">${me.totalWork}回</dd><dt>ジョブチェンジ</dt><dd>きょうはあと ${d.changeLeft} / ${d.changeMax}回</dd>${me.job === 'VET' ? `<dt>医療費(1回)</dt><dd class="num">${G(me.vetFee)}G</dd>` : ''}</dl>
+    <div class="row" style="margin-top:10px"><button class="btn" data-act="jbleave">ジョブを辞める</button></div></div>`;
+  if (me.statList.length) {
+    h += `<div class="panel"><h3>能力 <small>いまのランクの上限 ${me.cap}</small></h3><ul class="jb-stats">${me.statList.map(s => `<li><span>${esc(s.label)}</span>${jbBar(s.value, 100)}<b class="num">${s.value}</b><button class="btn sm" data-act="jbspecial" data-stat="${s.id}" title="${G(s.cost)}G">特訓</button></li>`).join('')}</ul>
+      <p class="small muted">特訓は ${me.specialWaitMin > 0 ? '<b>あと' + me.specialWaitMin + '分</b>あとに' : 'いまできます'}(1回 ${G(me.statList[0].cost)}G〜・能力が高いほど高くなります)。総合力 <b>${me.rating}</b></p>
+      ${me.itemList.length ? `<h4 style="margin:10px 0 4px">能力アイテム <small>きょうはあと ${me.itemLeft}個</small></h4><ul class="small muted">${me.itemList.map(i => `<li>${esc(i.name)} → ${esc(i.stat)} +${i.gain}(ランク${i.minRank}から)</li>`).join('')}</ul><p class="small muted">ジョブ手帳(マイクラ内)で、持ち物のアイテムを使えます。</p>` : ''}</div>`;
+  } else h += `<div class="panel"><h3>このジョブについて</h3><p class="small muted">${esc((d.jobs.find(j => j.id === me.job) || {}).desc || '')}</p><p class="small muted">${me.job === 'VET' ? '倒れた人(ダウン)がいると、ジョブ手帳とログに知らせが届きます。受けると場所と距離がわかり、近づいて、倒れている人を右クリックで手当てして、蘇生します。' : 'このジョブの道具・作業は、順次ふえていきます。'}</p></div>`;
+  h += '</div>';
+  if (me.skillList.length) {
+    const have = me.skillList.filter(s => s.have).length;
+    h += `<div class="panel"><h3>スキル <small>ポイント ${me.points} ・ 覚えた ${have}/${me.skillList.length}</small></h3>
+      <p class="small muted">「前に必要」があるスキルは、そのスキルを先に覚えると解放されます。ランクが上がるほど深いスキルが出ます。覚えたスキルは、${G(me.skillResetFee || 0)}G で全部忘れて、ポイントを取り戻せます。</p>
+      <div class="grid g2">${me.skillList.map(s => `<div class="jb-skill ${s.have ? 'have' : ''}"><b>${esc(s.name)}</b> <small>ランク${s.minRank}〜 / ${s.cost}pt</small>${s.req ? `<div class="small muted">前に必要: ${esc(s.reqName || s.req)}${s.locked ? ' (まだ)' : ' (済)'}</div>` : ''}<div class="small muted">${esc(s.desc)}</div>${s.have ? '<span class="small">覚えています</span>' : `<button class="btn sm" data-act="jbskill" data-id="${s.id}" ${me.rank >= s.minRank && me.points >= s.cost && !s.locked ? '' : 'disabled'}>覚える</button>`}</div>`).join('')}</div>
+      ${have ? `<div class="row" style="margin-top:10px"><button class="btn" data-act="jbskillreset">スキルをリセットする</button></div>` : ''}</div>`;
+  }
+  if (me.job === 'TRAINER' || me.job === 'JOCKEY') {
+    h += `<div class="panel"><h3>依頼の受け付け</h3><div class="row"><button class="btn ${me.accepting ? 'pri' : ''}" data-act="jbacc" data-on="${me.accepting ? 0 : 1}">${me.accepting ? '受け付けています(押すと停止)' : '停止中(押すと再開)'}</button></div>
+      ${me.job === 'JOCKEY' ? `<label class="row" style="margin-top:8px">騎乗料(1レース・万G) <input type="number" id="jb-fee" min="0" max="${Math.floor(me.feeMax / 10000)}" value="${Math.floor(me.rideFee / 10000)}" style="width:140px"><button class="btn" data-act="jbfee">決める</button></label><p class="small muted">新しい契約から使われます。いまの契約を変えるには、馬主の承認が要ります。</p>`
+        : `<label class="row" style="margin-top:8px">希望する賞金の分け前(%) <input type="number" id="jb-wish" min="${me.shareMin}" max="${me.shareMax}" value="${me.shareWish}" style="width:100px"><button class="btn" data-act="jbwish">決める</button></label><p class="small muted">預かっている馬 ${me.held} / ${me.trainerCap}頭まで</p>`}</div>`;
+  }
+  return h;
+}
+const BD_STATE = { OPEN: '受付中', DONE: '完了', CANCELLED: '取り消し', EXPIRED: '期限切れ' };
+const JB_GROWTH = [['EARLY', '早熟'], ['SEMI_EARLY', '早め'], ['NORMAL', '普通'], ['SEMI_LATE', '遅め'], ['LATE', '晩成']];
+function jbBoard(d, me) {
+  const b = d.board || { mine: [], open: [], standing: [] };
+  const rankOpt = [1, 2, 3, 4, 5].map(r => `<option value="${r}">ランク${r}以上</option>`).join('');
+  const horseOpt = d.horses.map(h => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('');
+  const kindOpt = (d.gearKinds || []).map(k => `<option value="${esc(k.id)}">${esc(k.label)}</option>`).join('');
+  const C = d.candidates || { FARRIER: [], SCOUT: [] };
+  const cand = (lbl, l) => l.length ? `<optgroup label="${lbl}">${l.map(c => `<option value="${esc(c.uuid)}">${esc(c.name)}(ランク${c.rank}・信用${c.rep})</option>`).join('')}</optgroup>` : '';
+  const sel = (id, opts, any) => `<select id="${id}"><option value="">${any}</option>${opts.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>`;
+  const form = `<div class="panel"><h3>${KI('scroll')} 依頼を出す <small>報酬は出すときに預かり、完了で相手へ(手数料${b.feePct}%を引いて)・取り消しや期限切れで返ります</small></h3>
+    <div class="row"><select id="bd-type"><option value="GEAR">馬鉄屋へ: 装備を作って納めてほしい</option><option value="APPRAISE">馬探屋へ: 自分の馬を見立ててほしい</option><option value="HUNT">馬探屋へ: 条件に合う野生の馬を探して渡してほしい(血統探し)</option></select></div>
+    <div class="row" style="margin-top:6px"><label>装備 <select id="bd-kind">${kindOpt}</select></label><label>最低ランク <select id="bd-rank">${rankOpt}</select></label>
+      <label>鑑定する馬 <select id="bd-horse">${horseOpt || '<option value="">(馬がいません)</option>'}</select></label></div>
+    <div class="row" style="margin-top:6px"><label>血統探し:</label>${sel('bd-sex', [['COLT', '牡'], ['FILLY', '牝']], '性別を問わない')}${sel('bd-style', JB_STYLES, '脚質を問わない')}${sel('bd-growth', JB_GROWTH, '成長型を問わない')}
+      <label>素質 <select id="bd-q">${[1, 2, 3, 4, 5].map(q => `<option value="${q}">★${q}以上</option>`).join('')}</select></label></div>
+    <div class="row" style="margin-top:6px"><label>指名 <select id="bd-target"><option value="">だれでも(掲示板に出す)</option>${cand('馬鉄屋', C.FARRIER)}${cand('馬探屋', C.SCOUT)}</select></label>
+      <label>継続注文(回数) <input type="number" id="bd-times" min="1" max="${b.standTimes}" value="1" style="width:80px" title="2回以上にすると、前の依頼が終わるたびに、同じ依頼を自動で出し続けます"></label></div>
+    <label class="row" style="margin-top:8px">報酬(1回・万G) <input type="number" id="bd-reward" min="0" value="${Math.max(30, Math.floor(b.rewardMin / 10000))}" style="width:140px"><button class="btn pri" data-act="bdpost">依頼を出す</button></label>
+    <p class="small muted">同時に${b.maxOpen}件まで・${b.expireHours}時間で期限切れ。装備は、納められると あなたの持ち物(装備)になり、血統探しの馬は、あなたの牧場に届きます(牧場に空きが必要)。血統探しの報酬は ${G(b.huntRewardMin)}G 以上。
+      指名すると、その人にだけ見えます。継続注文は、回数ぶんの報酬を先に預かり(同時に${b.standMax}件まで・${b.standEveryMin}分あけて1件ずつ)、やめると残りが返ります。馬の鑑定は継続注文にできません。</p></div>`;
+  const stand = (b.standing || []).length ? `<div class="panel"><h3>継続注文</h3>${b.standing.map(s => `<div class="row sb" style="padding:6px 0;border-bottom:1px solid var(--line)"><span><b>${esc(s.what)}</b> ・ 1回 ${G(s.reward)}G ・ ${s.active ? `残り ${s.remaining}回(全${s.total}回)・預かり ${G(s.escrow)}G${s.target ? ' ・ 指名 ' + esc(s.target) : ''}` : '<span class="muted">終了</span>'}</span>${s.active ? `<button class="btn sm" data-act="bdstandcancel" data-id="${esc(s.id)}">やめる</button>` : ''}</div>`).join('')}</div>` : '';
+  const mine = b.mine.length ? `<div class="panel"><h3>自分の依頼</h3>${b.mine.map(r => `<div class="row sb" style="padding:6px 0;border-bottom:1px solid var(--line)"><span><b>${esc(r.jobLabel)}へ: ${esc(r.what)}</b>${r.minRank > 1 ? ' (ランク' + r.minRank + '以上)' : ''}${r.target ? ' ・ 指名 ' + esc(r.target) : ''} ・ 報酬 ${G(r.reward)}G ・ ${BD_STATE[r.state] || r.state}${r.state === 'OPEN' ? ' ・ あと' + Math.floor(r.leftMin / 60) + '時間' + (r.leftMin % 60) + '分' : ''}${r.worker ? ' ・ ' + esc(r.worker) + ' さん' : ''}${r.standing ? ' ・ 継続注文' : ''}${(r.result || []).length ? '<div class="small muted">' + r.result.map(esc).join(' / ') + '</div>' : ''}</span>${r.state === 'OPEN' ? `<button class="btn sm" data-act="bdcancel" data-id="${esc(r.id)}">${r.standing ? '注文をやめる' : '取り消す'}</button>` : ''}</div>`).join('')}</div>` : '';
+  const free = (d.gears || []).filter(g => !g.horseId && !g.broken);
+  const hunters = (r) => (d.caughtHorses || []).filter(h => (!r.sex || r.sex === h.sex) && (!r.style || r.style === h.style) && (!r.growth || r.growth === h.growth) && h.q >= (r.minQ || 1));
+  const open = (me && (me.job === 'FARRIER' || me.job === 'SCOUT')) ? `<div class="panel"><h3>引き受けられる依頼 <small>${esc(me.label)}向け・信用 ${b.rep}</small></h3>${b.open.length ? b.open.map(r => {
+    let act;
+    if (r.type === 'GEAR') { const ok = free.filter(g => g.kind === r.kind && g.makerRank >= r.minRank); act = ok.length ? `<select id="bd-g-${esc(r.id)}">${ok.map(g => `<option value="${esc(g.id)}">${esc(g.label)} ランク${g.makerRank}作・耐久${g.dur}</option>`).join('')}</select><button class="btn pri sm" data-act="bdgear" data-id="${esc(r.id)}">納めて引き受ける</button>` : '<span class="small muted">合う装備がありません</span>'; }
+    else if (r.type === 'HUNT') { const ok = hunters(r); act = ok.length ? `<select id="bd-h-${esc(r.id)}">${ok.map(h => `<option value="${esc(h.id)}">${esc(h.name)}(${esc(h.sexLabel)}・${esc(h.styleLabel)}・${esc(h.growthLabel)}・★${h.q})</option>`).join('')}</select><button class="btn pri sm" data-act="bdhunt" data-id="${esc(r.id)}">渡して引き受ける</button>` : '<span class="small muted">条件に合う、捕まえた馬がいません</span>'; }
+    else act = `<button class="btn pri sm" data-act="bdappraise" data-id="${esc(r.id)}">鑑定して引き受ける</button>`;
+    return `<div class="row sb" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${r.toMe ? '<span class="tag">あなたへ指名</span> ' : ''}${r.npc ? '<span class="tag">街の依頼</span> ' : ''}<b>${esc(r.what)}</b>${r.minRank > 1 ? ' (ランク' + r.minRank + '以上)' : ''} ・ ${esc(r.owner)}${r.npc ? '' : ' さん'} ・ 受け取り ${G(r.pay)}G${r.bonusPct > 0 ? ' <b>(+' + r.bonusPct + '%の上乗せ中)</b>' : ''} ・ あと${Math.floor(r.leftMin / 60)}時間${r.leftMin % 60}分</span><span class="row">${act}</span></div>`;
+  }).join('') : '<div class="small muted">いま引き受けられる依頼はありません</div>'}</div>` : '<div class="panel"><p class="small muted">馬鉄屋・馬探屋に就くと、ここで他の人の依頼を引き受けられます(街の人の依頼も出ます)。</p></div>';
+  return jbFairBanner(d) + form + stand + mine + open;
+}
+function jbFairBanner(d) {
+  const f = ((d.fair || {}).active || []).filter(x => x.mine);
+  return f.map(x => `<div class="panel" style="border-left:4px solid ${esc(x.color)}"><b>${esc(x.icon)} ${esc(x.label)} 開催中</b> <small>あと${x.leftMin}分 ・ 経験値 +${x.xpPct}%</small><div class="small muted">${esc(x.summary)} ・ あなたは <b>${x.my}pt</b>${x.myRank ? '(' + x.myRank + '位)' : ''}</div></div>`).join('');
+}
+function jbFair(d) {
+  const F = d.fair || { active: [], next: [], recent: [] };
+  if (!F.enabled) return '<div class="panel empty"><b>ジョブフェスは、いまお休み中です</b></div>';
+  const act = F.active.length ? F.active.map(x => `<div class="panel" style="border-left:4px solid ${esc(x.color)}"><h3>${esc(x.icon)} ${esc(x.label)} <small>${esc(x.jobLabel)}・あと${x.leftMin}分・参加${x.players}人${x.mine ? '・あなた ' + x.my + 'pt' + (x.myRank ? '(' + x.myRank + '位)' : '') : ''}</small></h3>
+    <p class="small muted">${esc(x.summary)}。${esc(x.jobLabel)}の経験値 +${x.xpPct}%。仕事をした分がポイントになります。</p>
+    ${x.top.length ? `<table class="board"><tbody>${x.top.map(t => `<tr${t.me ? ' class="me"' : ''}><td>${t.rank}位</td><td>${esc(t.name)}</td><td class="num">${t.pts}pt</td></tr>`).join('')}</tbody></table>` : '<div class="small muted">まだだれもポイントがありません</div>'}</div>`).join('') : '<div class="panel empty"><b>いま開催中のフェスはありません</b></div>';
+  const nx = `<div class="panel"><h3>次のフェス <small>${F.everyMin}分おき・${F.durMin}分間(営業時間のみで数えます)</small></h3><div class="grid g2">${F.next.map(n => `<div class="small"><b>${esc(n.icon)} ${esc(n.label)}</b> <span class="muted">(${esc(n.jobLabel)})</span> ・ ${n.inMin < 0 ? 'まもなく' : '約' + n.inMin + '分後'}<div class="muted">${esc(n.summary)}</div></div>`).join('')}</div></div>`;
+  const rec = (F.recent || []).length ? `<div class="panel"><h3>最近の結果</h3>${F.recent.map(r => `<div class="small" style="padding:4px 0;border-bottom:1px solid var(--line)"><b>${esc(r.label)}</b> ${(r.results || []).filter(x => x.place).map(x => `${x.place}位 ${esc(x.name)}(${x.pts}pt)`).join(' / ') || '<span class="muted">入賞者なし</span>'}</div>`).join('')}</div>` : '';
+  return act + nx + rec;
+}
+function jbFac(d, me) {
+  const L = d.facilities || [];
+  if (!L.length) return '<div class="panel empty"><b>施設を建てるには、ジョブに就いてください</b></div>';
+  return `<div class="panel"><p class="small muted">ジョブごとの専用施設です。お金を払ってレベルを上げると、そのジョブで働くときの効果が上がります(レベルNにはランクN以上が必要)。施設はジョブを辞めても残ります。</p></div>
+    <div class="grid g2">${L.map(f => `<div class="panel"><h3>${KI(f.icon)} ${esc(f.name)} <small>${esc(f.jobLabel)}・レベル ${f.level} / ${f.max}</small></h3>${jbBar(f.level, f.max)}
+      <ul class="small">${f.effects.map(e => `<li>${esc(e)}</li>`).join('')}</ul>
+      ${f.level < f.max ? `<div class="small muted">次(レベル${f.level + 1}): ${f.nextEffects.map(esc).join('・')}</div><div class="row" style="margin-top:6px"><button class="btn pri sm" data-act="facup" data-job="${esc(f.job)}" ${f.canUpgrade ? '' : 'disabled'}>強化する(${G(f.nextCost)}G)</button>${f.reason ? `<span class="small muted">${esc(f.reason)}</span>` : ''}</div>` : '<div class="small muted">最大レベルです</div>'}</div>`).join('')}</div>`;
+}
+function jbLeaders(d) {
+  const tbl = (rows, jockey) => rows.length ? `<table class="board"><thead><tr><th>順位</th><th>名前</th><th>ランク</th><th>${jockey ? '騎乗' : '出走'}</th><th>勝ち</th>${jockey ? '<th>3着内</th>' : ''}<th>勝率</th></tr></thead><tbody>${rows.map(r => `<tr><td class="num">${r.rank}</td><td>${esc(r.name)}</td><td class="num">${r.jobRank}</td><td class="num">${r.runs}</td><td class="num">${r.wins}</td>${jockey ? `<td class="num">${r.top3}</td>` : ''}<td class="num">${r.winRate}%</td></tr>`).join('')}</tbody></table>` : '<div class="small muted">まだ記録がありません(レースに出ると記録されます)</div>';
+  const L = d.leaders || {};
+  return `<div class="panel"><h3 data-ic="j_jockey">騎手リーディング</h3>${tbl(L.JOCKEY || [], true)}</div><div class="panel"><h3 data-ic="j_trainer">調教師リーディング <small>預かった馬の成績</small></h3>${tbl(L.TRAINER || [], false)}</div>`;
+}
+function jbCare(d) {
+  if (!d.held.length) return '<div class="panel empty"><b>預かっている馬がいません</b></div>';
+  const fl = (d.feedList || []).map(f => `<option value="${esc(f.id)}">${esc(f.label)}</option>`).join('');
+  return `<div class="panel"><p class="small muted">預かった馬を調教し、エサをあげられます。牧場の設備とエサの在庫は馬主のものを使います(エサが無いとあげられません)。調教の間隔は馬主の調教と共通です。やるたびに経験値が入ります。</p></div>
+    <div class="grid g2">${d.held.map((c, i) => `<div class="panel"><h3>${esc(c.name)} <small>馬主 ${esc(c.owner)}</small></h3>
+      <div class="row">${(d.trainKinds || []).map(k => `<button class="btn sm" data-act="jbtrain" data-h="${esc(c.horse)}" data-kind="${k.id}">${KI(TR_IC[k.id])} ${esc(k.label)}</button>`).join('')}</div>
+      <div class="row" style="margin-top:6px"><select id="jb-f-${i}">${fl}</select><button class="btn sm" data-act="jbfeed" data-h="${esc(c.horse)}" data-i="${i}">エサをあげる</button></div></div>`).join('')}</div>`;
+}
+function jbWild(d) {
+  const w = d.caught || [];
+  return `<div class="panel"><h3>捕まえた馬 <small>${w.length} / ${d.herdCap || 0}頭 ・ 望遠鏡のレベル ${d.scopeLevel || 0}</small></h3>
+    <p class="small muted">馬を探して捕まえるのは、マイクラの世界の中でします。馬の出現ブロックのまわりにいる野生馬を、望遠鏡(バベルの受付でもらえます)でのぞいて様子を見て、気に入った馬に近づいて右クリックで捕まえます。捕まえた馬は、ここで確認して、売る・セリに出す・逃がすができます。</p></div>
+    ${w.length ? `<div class="grid g2">${w.map(x => `<div class="panel"><h3>${esc(x.name || '名無し')} <small>${esc(x.rank)} ・ ${esc(x.sexLabel)} ${x.age}歳</small></h3>
+      <dl class="kv"><dt>系統</dt><dd>${esc(x.lineage)}</dd><dt>脚質</dt><dd>${esc(x.styleLabel)}</dd><dt>成長</dt><dd>${esc(x.growthLabel)}</dd><dt>毛色</dt><dd>${esc(x.coat)}</dd></dl>
+      <div class="row" style="margin-top:8px"><a class="btn sm pri" href="#/market">売る(売買)</a><a class="btn sm" href="#/sales">セリに出す</a>
+        <button class="btn sm" data-act="jbrelease" data-h="${esc(x.id)}" ${x.canRelease ? '' : 'disabled'}>逃がす</button></div>
+      ${x.onSale ? '<p class="small muted">いま出品中です</p>' : ''}${!x.canRelease && x.releaseNote ? `<p class="small muted">${esc(x.releaseNote)}</p>` : ''}</div>`).join('')}</div>` : '<div class="panel empty">捕まえている馬はいません</div>'}`;
+}
+function jbTrain(d) {
+  const t = d.train || {};
+  if (!t.on) return '<div class="panel empty">ジョブ訓練場は、いまお休みです</div>';
+  const sites = (t.sites || []).filter(s => s.built);
+  const gs = t.games || [];
+  return `<div class="panel"><h3>ジョブ訓練場 <small>きょうはあと ${t.left ?? 0} / ${t.max ?? 0}回 ・ これまで ${t.total ?? 0}回</small></h3>
+    <p class="small muted">広間にならぶトレーニング台で、ミニゲームを遊ぶと、成績に応じて能力の経験がたまり、いっぱいになると能力が上がります。台は、マイクラの中の訓練場で右クリックします(参加費 ${G(t.fee || 0)}G)。</p>
+    ${sites.length ? `<ul class="small">${sites.map(s => `<li>${esc(s.name)}: ${esc(s.dim)} ${s.x}, ${s.y}, ${s.z}</li>`).join('')}</ul>` : '<p class="small muted">まだ建っている訓練場がありません(管理者が建てます)。</p>'}</div>
+    ${gs.length ? `<div class="grid g2">${gs.map(g => `<div class="panel"><h3>${esc(g.label)} <small>${esc(g.statLabel)} ${g.value}</small></h3>
+      ${jbBar(Math.min(g.exp, g.need), Math.max(1, g.need))}<p class="small muted">経験 ${g.exp} / ${g.need}${g.best ? ' ・ 自己ベスト ' + esc(g.best) : ''}</p><p class="small">${esc(g.howto)}</p><p class="small muted">${g.world ? '世界の中で遊ぶ(台のまわりを使う)' : '画面で遊ぶ'}</p></div>`).join('')}</div>` : ''}`;
+}
+function jbGear(d) {
+  const mine = d.gears || [], shelf = d.shelf || [];
+  const horses = d.horses.map(h => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('');
+  const item = (g, shop) => `<div class="panel"><h3><span class="gear-ic" data-k="${esc(g.kind)}">${KI(GEAR_IC[g.kind] || 'g_shoe')}</span>${esc(g.label)} <small>${esc(g.makerName)}作(ランク${g.makerRank}) ・ 効果 +${g.effectPct}%${g.tough ? ' ・ 丈夫' : ''}</small></h3>
+    ${jbBar(g.dur, Math.max(1, g.maxDur))}<p class="small muted">耐久 ${g.dur} / ${g.maxDur}${g.broken ? '(壊れています)' : ''} ・ ${esc(g.desc)}${g.horse ? ' ・ 着けている馬: <b>' + esc(g.horse) + '</b>' : ''}${shop ? ' ・ <b>' + G(g.price) + 'G</b>' : g.price ? ' ・ 店に出し中 ' + G(g.price) + 'G' : ''}</p>
+    <div class="row">${shop ? (g.mine ? '<span class="small muted">自分の出品です</span>' : `<button class="btn pri sm" data-act="jbgbuy" data-id="${esc(g.id)}">買う</button>`)
+      : `${g.broken ? '' : `<select id="jb-gh-${esc(g.id)}">${horses}</select><button class="btn sm" data-act="jbgequip" data-id="${esc(g.id)}">着ける</button>`}${g.horseId ? `<button class="btn sm" data-act="jbgoff" data-id="${esc(g.id)}">はずす</button>` : ''}
+      ${!g.horseId && !g.price && !g.broken ? `<input type="number" id="jb-gp-${esc(g.id)}" min="0" placeholder="値段(万G)" style="width:130px"><button class="btn sm" data-act="jbglist" data-id="${esc(g.id)}">店に並べる</button>` : ''}
+      ${g.dur < g.maxDur ? `<select id="jb-gs-${esc(g.id)}"><option value="${esc(g.holder)}">自分で直す(馬鉄屋のとき)</option>${(d.smiths || []).map(p => `<option value="${esc(p.uuid)}">${esc(p.name)}(ランク${p.rank})</option>`).join('')}</select><button class="btn sm" data-act="jbgrep" data-id="${esc(g.id)}">直す</button>` : ''}`}</div></div>`;
+  return `<div class="panel"><p class="small muted">装備は馬鉄屋が材料から作り(マイクラの中・ジョブ手帳)、馬の蹄鉄・ハミ・鞍に着けると、能力が少し上がります。レースのたびにすり減り、壊れると効果がなくなります。馬を手放すと装備は外れます。</p></div>
+    <h3 style="margin:10px 0 6px">持っている装備</h3>${mine.length ? `<div class="grid g2">${mine.map(g => item(g, false)).join('')}</div>` : '<div class="panel empty">装備を持っていません</div>'}
+    <h3 style="margin:14px 0 6px">店の棚</h3>${shelf.length ? `<div class="grid g2">${shelf.map(g => item(g, true)).join('')}</div>` : '<div class="panel empty">いま売られている装備はありません</div>'}`;
+}
+function jbHire(d) {
+  if (!d.horses.length) return '<div class="panel empty"><b>契約できる馬がいません</b></div>';
+  const opt = id => `<select id="${id}">${d.horses.map(h => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('')}</select>`;
+  const card = (p, i, type) => `<div class="panel"><h3>${esc(p.name)} <small>${esc(p.rankName)}(ランク${p.rank})・総合力 ${p.rating}</small></h3>
+    <div class="small muted">${type === 'TRAINER' ? `希望の分け前 ${p.shareWish}% / 預かっている ${p.held}頭(最大${p.cap})` : `騎乗料 ${G(p.rideFee)}G / 1レース`}</div>
+    <ul class="jb-mini">${Object.entries(p.stats).map(([k, v]) => `<li><span>${esc(STATL[k] || k)}</span>${jbBar(v, 100)}<b class="num">${v}</b></li>`).join('')}</ul>
+    <div class="row" style="margin-top:6px">${opt('jb-h-' + i)}${type === 'TRAINER' ? `<label>分け前% <input type="number" id="jb-v-${i}" min="1" max="50" step="0.5" value="${p.shareWish}" style="width:80px"></label>` : `<label>騎乗料(万G) <input type="number" id="jb-v-${i}" min="0" value="${Math.floor(p.rideFee / 10000)}" style="width:110px"></label>`}</div>
+    ${type === 'TRAINER' ? `<div class="small muted" style="margin-top:6px">調教師が承認なしで登録してよい格: ${d.grades.map(g => `<label style="margin-right:6px"><input type="checkbox" class="jb-g-${i}" value="${g.id}">${esc(g.label)}</label>`).join('')}</div>` : ''}
+    <div class="row" style="margin-top:8px"><button class="btn pri" data-act="jbhire" data-type="${type}" data-pro="${esc(p.uuid)}" data-i="${i}">契約を申し込む</button></div></div>`;
+  return `<div class="panel"><h3>調教師</h3><p class="small muted">任せた馬を鍛え、レースに登録してもらえます。賞金の一部(10〜15%)が調教師のものになります。同じ調教師には5頭まで。</p></div>
+    <div class="grid g2">${d.trainers.length ? d.trainers.map((p, i) => card(p, 't' + i, 'TRAINER')).join('') : '<div class="panel empty">いま依頼を受け付けている調教師はいません</div>'}</div>
+    <div class="panel" style="margin-top:12px"><h3>騎手(主戦)</h3><p class="small muted">主戦に決めると、その馬の騎乗を任せます。名前はニュースに載ります。騎乗料はレースに登録するときに預かり、走ったあとに騎手へ払います。</p></div>
+    <div class="grid g2">${d.jockeys.length ? d.jockeys.map((p, i) => card(p, 'j' + i, 'JOCKEY')).join('') : '<div class="panel empty">いま依頼を受け付けている騎手はいません</div>'}</div>`;
+}
+const STATL = { efficiency: '調教効率', eye: '見立て', peak: '仕上げ', growth: '成長の見極め', care: '怪我の予防', pace: '仕掛け', calm: '折り合い', position: '位置取り', gate: 'ゲート', kick: '終いの伸び' };
+const CST = { PENDING: '承認待ち', ACTIVE: '契約中', ENDED: '終了' };
+function jbContracts(d) {
+  let h = '';
+  if (d.reqs.length) h += `<div class="panel"><h3>出走登録の承認 <small>調教師からのお願い</small></h3>${d.reqs.map(r => `<div class="row sb"><span>${esc(r.trainer)} さん → <b>${esc(r.horse)}</b> を「${esc(r.race)}」に出したい</span><span><button class="btn pri sm" data-act="jbreqok" data-id="${esc(r.id)}">承認して登録</button> <button class="btn sm" data-act="jbreqno" data-id="${esc(r.id)}">断る</button></span></div>`).join('')}</div>`;
+  if (!d.contracts.length) return h + '<div class="panel empty"><b>契約はありません</b><p class="small muted">「契約をたのむ」から、調教師や騎手に申し込めます。</p></div>';
+  h += d.contracts.map((c, i) => {
+    const mineOwner = c.mine === 'owner', other = mineOwner ? c.proName : c.ownerName;
+    const btn = [];
+    if (c.canAccept) btn.push(`<button class="btn pri sm" data-act="jbacpt" data-id="${c.id}">承認する</button><button class="btn sm" data-act="jbdecl" data-id="${c.id}">断る</button>`);
+    else if (c.state === 'PENDING') btn.push(`<button class="btn sm" data-act="jbdecl" data-id="${c.id}">取り下げ</button>`);
+    if (c.state === 'ACTIVE') { btn.push(`<button class="btn sm" data-act="jbchg" data-id="${c.id}" data-type="${c.type}">条件を変える</button>`); btn.push(`<button class="btn sm" data-act="jbend" data-id="${c.id}">解除</button>`); }
+    const ag = c.type === 'TRAINER' && mineOwner && c.state !== 'ENDED' ? `<div class="small muted" style="margin-top:6px">承認なしで登録してよい格: ${d.grades.map(g => `<label style="margin-right:6px"><input type="checkbox" class="jb-ag-${i}" value="${g.id}" ${c.autoGrades.includes(g.id) ? 'checked' : ''}>${esc(g.label)}</label>`).join('')}<button class="btn sm" data-act="jbgr" data-id="${c.id}" data-i="${i}">保存</button></div>` : (c.type === 'TRAINER' && c.autoGrades.length ? `<div class="small muted">自動承認の格: ${c.autoGrades.map(g => esc((d.grades.find(x => x.id === g) || {}).label || g)).join('、')}</div>` : '');
+    return `<div class="panel ${c.state === 'ENDED' ? 'dim' : ''}"><div class="row sb"><h3>${esc(c.typeLabel)} <small>${esc(c.horse)} ・ ${mineOwner ? (c.type === 'TRAINER' ? '調教師' : '騎手') : '馬主'}: ${esc(other)}</small></h3><span class="small">${CST[c.state]}</span></div>
+      <div class="small">条件: <b>${esc(c.valueText)}</b>${c.pendingText ? ` <span class="muted">(変更の申し込み: ${esc(c.pendingText)}${c.canAccept ? ' ・承認待ち' : ''})</span>` : ''}${c.state === 'ENDED' && c.endReason ? ` <span class="muted">(${esc(c.endReason)})</span>` : ''}</div>${ag}<div class="row" style="margin-top:8px">${btn.join('')}</div></div>`;
+  }).join('');
+  return h;
+}
+function jbEntry(d) {
+  if (!d.held.length) return '<div class="panel empty"><b>預かっている馬がいません</b><p class="small muted">馬主から契約の申し込みが届くと、ここに出ます。</p></div>';
+  if (!d.races.length) return '<div class="panel empty"><b>いま登録を受け付けているレースはありません</b></div>';
+  return `<div class="panel"><p class="small muted">契約で「承認なし」にしてもらった格のレースは、すぐ登録されます。それ以外は、馬主が承認すると登録されます。登録料は馬主が払います。地下レースは、馬主と調教師の両方が裏パスポートを持っているときだけ出せます。</p></div>
+    ${d.held.map((c, i) => `<div class="panel"><h3>${esc(c.name)} <small>馬主 ${esc(c.owner)} ・ 分け前 ${c.share}%</small></h3>${c.registered ? '<p class="small muted">すでにレースに登録されています</p>' : ''}
+      <div class="row"><select id="jb-r-${i}">${d.races.map(r => `<option value="${esc(r.id)}">${esc(r.name)}(${esc(r.gradeLabel)}${r.ug ? '・地下' : ''}) あと${ms(r.remainingMs)}</option>`).join('')}</select>
+      <select id="jb-s-${i}">${JB_STYLES.map(([k, l]) => `<option value="${k}" ${k === c.style ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <button class="btn pri" data-act="jbenter" data-id="${c.contract}" data-i="${i}">登録する</button></div></div>`).join('')}`;
 }
 // ---------------------------------------------------------------- 左下のログ(時間が経つと消える)
 let logLast = 0, logBusy = false;
@@ -839,6 +1178,45 @@ async function doAct(el) {
     case 'ltopen': ltOpen = ltOpen === d.id ? '' : d.id; if (ltOpen) await api('letters/read', { id: d.id }); return render();
     case 'ltall': await api('letters/readall', {}); return render();
     case 'ltclaim': return run('letters/claim', { id: d.id }, render);
+    case 'jbtab': jb.tab = d.t; return render();
+    case 'jbjoin': if (!confirm('このジョブに就きます(登録料がかかります)。よろしいですか?')) return; return run('jobs/join', { job: d.job }, render);
+    case 'bdpost': return run('jobs/boardpost', { type: $('#bd-type').value, kind: $('#bd-kind').value, minRank: +$('#bd-rank').value, horse: $('#bd-horse').value, reward: manG($('#bd-reward').value || 0),
+      target: $('#bd-target').value, times: +$('#bd-times').value || 1, sex: $('#bd-sex').value, style: $('#bd-style').value, growth: $('#bd-growth').value, minQ: +$('#bd-q').value || 1 }, render);
+    case 'bdstandcancel': if (!confirm('継続注文をやめます(残りの預かりが返ります)。よろしいですか?')) return; return run('jobs/boardstandcancel', { id: d.id }, render);
+    case 'bdhunt': return run('jobs/boardhunt', { id: d.id, horse: $('#bd-h-' + d.id).value }, render);
+    case 'facup': if (!confirm('この施設を強化します(建設費がかかります)。よろしいですか?')) return; return run('jobs/facup', { job: d.job }, render);
+    case 'bdcancel': return run('jobs/boardcancel', { id: d.id }, render);
+    case 'bdgear': return run('jobs/boardgear', { id: d.id, gear: $('#bd-g-' + d.id).value }, render);
+    case 'bdappraise': return run('jobs/boardappraise', { id: d.id }, render);
+    case 'jbtrain': return run('jobs/train', { horse: d.h, kind: d.kind }, render);
+    case 'jbfeed': return run('jobs/feed', { horse: d.h, feed: $('#jb-f-' + d.i).value }, render);
+    case 'jbgbuy': if (!confirm('この装備を買いますか?')) return; return run('jobs/gearbuy', { id: d.id }, render);
+    case 'jbgequip': return run('jobs/gearequip', { id: d.id, horse: $('#jb-gh-' + d.id).value }, render);
+    case 'jbgoff': return run('jobs/gearoff', { id: d.id }, render);
+    case 'jbglist': return run('jobs/gearlist', { id: d.id, price: manG($('#jb-gp-' + d.id).value || 0) }, render);
+    case 'jbgrep': return run('jobs/gearrepair', { id: d.id, smith: $('#jb-gs-' + d.id).value }, render);
+    case 'jbleave': if (!confirm('ジョブを辞めます。契約は終わりますが、ランクと能力は記録されます。よろしいですか?')) return; return run('jobs/leave', {}, render);
+    case 'jbspecial': return run('jobs/special', { stat: d.stat }, render);
+    case 'jbskill': return run('jobs/skill', { id: d.id }, render);
+    case 'jbskillreset': if (!confirm('覚えたスキルをすべて忘れます(リセット代がかかります)。よろしいですか?')) return; return run('jobs/skillreset', {}, render);
+    case 'jbrelease': if (!confirm('この馬を野に逃がします。もう戻りません。よろしいですか?')) return; return run('jobs/release', { horse: d.h }, render);
+    case 'jbacc': return run('jobs/accepting', { on: d.on === '1' }, render);
+    case 'jbfee': return run('jobs/ridefee', { fee: manG(($('#jb-fee') || {}).value || 0) }, render);
+    case 'jbwish': return run('jobs/sharewish', { pct: +(($('#jb-wish') || {}).value || 12) }, render);
+    case 'jbhire': {
+      const horse = ($('#jb-h-' + d.i) || {}).value, grades = [...document.querySelectorAll('.jb-g-' + d.i + ':checked')].map(x => x.value);
+      if (!horse) return toast('馬を選んでください', true);
+      const body = d.type === 'TRAINER' ? { type: 'TRAINER', pro: d.pro, horse, pct: +(($('#jb-v-' + d.i) || {}).value || 0), grades } : { type: 'JOCKEY', pro: d.pro, horse, fee: manG(($('#jb-v-' + d.i) || {}).value || 0) };
+      return run('jobs/propose', body, render);
+    }
+    case 'jbacpt': return run('jobs/accept', { id: d.id }, render);
+    case 'jbdecl': return run('jobs/decline', { id: d.id }, render);
+    case 'jbend': if (!confirm('この契約を解除します。登録済みのレースには、そのまま出ます。よろしいですか?')) return; return run('jobs/end', { id: d.id }, render);
+    case 'jbchg': { const v = prompt(d.type === 'TRAINER' ? '新しい分け前(%)を入力' : '新しい騎乗料(万G)を入力'); if (v === null || v === '') return; return run('jobs/change', d.type === 'TRAINER' ? { id: d.id, pct: +v } : { id: d.id, fee: manG(v) }, render); }
+    case 'jbgr': { const grades = [...document.querySelectorAll('.jb-ag-' + d.i + ':checked')].map(x => x.value); return run('jobs/grades', { id: d.id, grades }, render); }
+    case 'jbenter': { const inst = ($('#jb-r-' + d.i) || {}).value, style = ($('#jb-s-' + d.i) || {}).value; if (!inst) return toast('レースを選んでください', true); return run('jobs/enter', { contract: d.id, inst, style }, render); }
+    case 'jbreqok': return run('jobs/reqok', { id: d.id }, render);
+    case 'jbreqno': return run('jobs/reqno', { id: d.id }, render);
     case 'invtab': inv.tab = d.t; return render();
     case 'invto': inv.to = d.u; inv.toName = d.n; return render();
     case 'invdel': inv.lines.splice(+d.i, 1); return render();
@@ -847,6 +1225,24 @@ async function doAct(el) {
     case 'invsend': { invKeep(); const j = await api('invoices/create', { to: inv.to, money: manG(inv.money || 0), lines: inv.lines.map(l => ({ k: l.k, id: l.id, n: l.n })), note: ($('#inv-note') || {}).value || '' }); toast(j.ok ? j.message : j.error, !j.ok); if (j.ok) { inv.to = ''; inv.toName = ''; inv.money = ''; inv.lines = []; inv.found = null; inv.tab = 'sent'; } return render(); }
     case 'invpay': if (!confirm('この請求を支払いますか?')) return; return run('invoices/pay', { id: d.id }, render);
     case 'invdecline': return run('invoices/decline', { id: d.id }, render);
+    case 'bkdep': case 'bkwd': case 'bkborrow': { const el = document.getElementById('bk-amt'); const v = Math.round(Number(el && el.value) * 10000); if (!(v > 0)) { toast('金額(万G)を入れてください', true); return; } const path = a === 'bkdep' ? 'deposit' : a === 'bkwd' ? 'withdraw' : 'borrow'; return run('bank/' + path, { amount: v }, render); }
+    case 'ggtab': ggUI.tab = d.tab; return render();
+    case 'gg': {
+      const op = d.op, v = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+      if (d.sure && !confirm(d.sure)) return;
+      const body = {};
+      for (const k of ['id', 'uuid', 'role', 'npc', 'task', 'what', 'idx']) if (d[k] !== undefined) body[k] = k === 'idx' ? Number(d[k]) : d[k];
+      let path = op;
+      if (op === 'create') body.name = v('gg-name');
+      else if (op === 'invite') body.name = v('gg-inv');
+      else if (op === 'rename') body.name = v('gg-ren');
+      else if (op === 'donate' || op === 'withdraw') { body.amount = Math.round(Number(v('gg-amt')) * 10000); if (!(body.amount > 0)) { toast('金額(万G)を入れてください', true); return; } }
+      else if (op === 'trainsel') { path = 'train'; body.what = v('gg-sk-' + d.npc); if (!body.what) { toast('スキルをえらんでください', true); return; } }
+      else if (op === 'raid') { body.target = v('gg-tg'); body.npcs = [...document.querySelectorAll('.gg-rn:checked')].map(e => e.value); if (!body.target || !body.npcs.length) { toast('相手と手下をえらんでください', true); return; } }
+      return run('gang/' + path, body, render);
+    }
+    case 'bkall': { const j = await api('bank'); const el = document.getElementById('bk-amt'); if (el) el.value = Math.floor((d.what === 'wallet' ? j.wallet : j.balance) / 10000); return; }
+    case 'bkrepay': return run('bank/repay', {}, render);
     case 'invcancel': return run('invoices/cancel', { id: d.id }, render);
     case 'worldhost': { const j = await api('world/host', {}); toast(j.ok ? j.message : (j.error || j.message), !j.ok); return render(); }
     case 'ugbribe': { const j = await api('ugevent/bribe', {}); toast(j.ok ? j.message : (j.error || j.message), !j.ok); return render(); }
@@ -1153,7 +1549,7 @@ async function render() {
       case 'stable': await vStable(); break; case 'horse': await vHorse(decodeURIComponent(arg || '')); break; case 'races': await vRaces(); break; case 'custom': await vCustom(); break;
       case 'watch': await vWatch(decodeURIComponent(arg || '')); break; case 'bet': await vBet(arg ? decodeURIComponent(arg) : ''); break; case 'breeding': await vBreeding(); break; case 'farm': await vFarm(); break; case 'shop': await vShop(); break; case 'exchange': await vExchange(); break; case 'livery': await vLivery(); break;
       case 'sales': await vSales(); break; case 'sale': await vSale(decodeURIComponent(arg || '')); break; case 'market': await vMarket(); break; case 'farms': await vFarms(); break; case 'pfarm': await vPFarm(decodeURIComponent(arg || '')); break;
-      case 'syndicate': await vSyndicate(); break; case 'quests': await vQuests(); break; case 'letters': await vLetters(); break; case 'invoices': await vInvoices(); break; case 'badges': await vBadges(); break; case 'black': await vBlack(); break; case 'results': await vResults(); break; case 'settings': await vSettings(); break; case 'paper': await vPaper(); break; case 'stocks': await vStocks(); break; case 'tipsters': await vTipsters(); break; case 'company': await vCompany(); break; case 'docs': await vDocs(); break; default: await vHome();
+      case 'syndicate': await vSyndicate(); break; case 'quests': await vQuests(); break; case 'letters': await vLetters(); break; case 'invoices': await vInvoices(); break; case 'bank': await vBank(); break; case 'gang': await vGang(); break; case 'badges': await vBadges(); break; case 'black': await vBlack(); break; case 'results': await vResults(); break; case 'settings': await vSettings(); break; case 'paper': await vPaper(); break; case 'stocks': await vStocks(); break; case 'tipsters': await vTipsters(); break; case 'jobs': await vJobs(); break; case 'company': await vCompany(); break; case 'docs': await vDocs(); break; default: await vHome();
     }
   } catch (x) { if (x.message !== 'login') { app.innerHTML = `<div class="main"><div class="panel empty"><b>読み込めませんでした</b>${esc(x.message || x)}<br><button class="btn" onclick="location.reload()">再読み込み</button></div></div>`; } }
   refreshAt = Date.now() + (fastMs || 15000);

@@ -14,21 +14,7 @@ public class CasinoTests {
     }
 
     static void run() {
-        // ---- スロット
-        check(Math.abs(Casino.slotRtp() - 0.95) < 0.01, "スロットの理論還元率は約95%: " + Casino.slotRtp());
-        check(Casino.slotMult(0, 0, 0) == 500 && Casino.slotMult(6, 6, 6) == 8 && Casino.slotMult(5, 5, 5) == 12, "揃いの倍率");
-        check(Casino.slotMult(5, 1, 2) == 0.4 && Casino.slotMult(5, 5, 2) == 2.0 && Casino.slotMult(1, 2, 3) == 0, "さくらんぼ");
-        Random r = new Random(7);
-        long bet = 0, pay = 0; int n = 400_000;
-        for (int i = 0; i < n; i++) { Casino.SlotResult s = Casino.spin(r, 100, 100); bet += 100; pay += s.payout; }
-        double rtp = pay / (double) bet;
-        check(rtp > 0.88 && rtp < 1.02, "スロット試行の還元率: " + rtp);
-        long pay2 = 0; r = new Random(7);
-        for (int i = 0; i < 100_000; i++) pay2 += Casino.spin(r, 100, 50).payout;
-        check(pay2 < pay / 2.0 * 1.2 && pay2 > 0, "払い戻し係数50%で半分ほどになる");
-        Casino.SlotResult big = null;
-        for (int i = 0; i < 2_000_000 && big == null; i++) { Casino.SlotResult s = Casino.spin(r, 10, 100); if (s.big) big = s; }
-        check(big != null && big.payout >= 500 && big.toMap().containsKey("reels"), "大当たりの形");
+        Random r;   // スロットは SlotTests
 
         // ---- ルーレット
         check("green".equals(Casino.rlColor(0)) && "red".equals(Casino.rlColor(1)) && "black".equals(Casino.rlColor(2)) && "red".equals(Casino.rlColor(36)), "色");

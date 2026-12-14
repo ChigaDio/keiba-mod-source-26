@@ -124,7 +124,11 @@ public final class Scheduler {
         if (!CpuOwner.isCpu(id)) hooks.notifyPlayer(id, m);
     }
 
-    public Scheduler(GameData data, Economy economy) { this.data = data; this.economy = economy; data.quests.eco = economy; }
+    public Scheduler(GameData data, Economy economy) { this.data = data; this.economy = economy; data.quests.eco = economy; data.bank.eco = economy; data.gang.eco = economy;
+        data.gang.bettor = new Gang.Bettor() {
+            public List<OpenRace> open(long now) { return openRaces(now); }
+            public String buy(String instId, String id, String name, int pick, long amount, long now) { return Scheduler.this.buy(instId, id, name, Enums.BetType.WIN, new int[]{pick}, amount, now); }
+        }; }
 
     // ------------------------------------------------------------------ 読み込み
 
@@ -263,6 +267,7 @@ public final class Scheduler {
         if (def.entryFee > 0 && !economy.withdraw(ownerUuid, def.entryFee)) return "登録料(" + Money.fmt(def.entryFee) + ")が足りません";
         RaceInstance.Entry e = new RaceInstance.Entry();
         e.horseId = h.id; e.ownerUuid = ownerUuid; e.ownerName = ownerName; e.style = style; e.feePaid = def.entryFee > 0;
+        data.jobs.onRegister(e, h, ownerUuid, nowMs);
         inst.entries.add(e);
         syncReg(h);
         data.saveHorse(h);
@@ -306,6 +311,7 @@ public final class Scheduler {
         inst.entries.remove(e);
         RaceDef def = data.races.get(inst.raceId);
         if (e.feePaid && def != null) economy.deposit(ownerUuid, def.entryFee);
+        data.jobs.refundRide(e);
         Horse h = data.horse(horseId);
         if (h != null) { syncReg(h); data.saveHorse(h); }
         save(inst);
@@ -325,6 +331,25 @@ public final class Scheduler {
     private static boolean bettingPhase(State s) { return s == State.PREP || s == State.TRANSFER || s == State.STABLE || s == State.PADDOCK; }
 
     public static boolean bettingOpen(State s) { return s == State.PREP || s == State.TRANSFER || s == State.STABLE || s == State.PADDOCK; }
+
+    /** 手下(NPC)が使う、みんなが見られる情報だけ: いま馬券を売っているレースと、単勝のオッズ(結果は見えない)。 */
+    public static final class OpenRace {
+        public final String instId, name; public final double[] winOdds; public final long closeMs;
+        OpenRace(String i, String n, double[] o, long c) { instId = i; name = n; winOdds = o; closeMs = c; }
+    }
+
+    public synchronized List<OpenRace> openRaces(long nowMs) {
+        List<OpenRace> l = new ArrayList<>();
+        for (RaceInstance inst : instances.values()) {
+            RaceFactory.Prepared p = prepared.get(inst.id);
+            if (p == null || !bettingOpen(inst, nowMs) || Underground.isRace(p.def)) continue;
+            RaceDef d = data.races.get(inst.raceId);
+            double[] o = p.pool.winOdds();
+            int n = Math.min(o.length, p.pool.betSize);
+            l.add(new OpenRace(inst.id, d == null ? inst.raceId : d.name, Arrays.copyOf(o, n), estimate(inst, nowMs)[1]));
+        }
+        return l;
+    }
 
     /** 馬券購入。成功なら null、失敗なら理由。 */
     public synchronized String buy(String instId, String playerId, String playerName, Enums.BetType type, int[] picks, long amount, long nowMs) {
@@ -396,8 +421,11 @@ public final class Scheduler {
         }
     }
 
+    private long jobsTickMs;
+
     public synchronized void tick(long nowMs) {
         applySettings();
+        if (nowMs - jobsTickMs >= 60_000L) { jobsTickMs = nowMs; try { data.jobs.tick(nowMs); data.scout.tick(nowMs); data.board.tick(nowMs); data.fair.tick(nowMs); } catch (RuntimeException ex) { System.err.println("[keiba] ジョブの定期処理に失敗: " + ex); } }
         openSlots(nowMs);
         for (Venue v : data.venues.values()) {
             if (!v.enabled || v.rotation.isEmpty()) continue;
@@ -736,6 +764,7 @@ public final class Scheduler {
             if (why != null) {
                 it.remove();
                 if (e.feePaid) economy.deposit(e.ownerUuid, def.entryFee);
+                data.jobs.refundRide(e);
                 if (h != null) { syncReg(h, inst); data.saveHorse(h); }
                 tellPlayer(e.ownerUuid, "出走取消: " + (h == null ? e.horseId : h.name) + "(" + why + ")" + (e.feePaid ? " 登録料は返金しました" : ""));
             }
@@ -762,6 +791,7 @@ public final class Scheduler {
         }
         RaceFactory.closeEntries(inst, def, venue, hm, new ArrayList<>(data.cpuHorses.values()), data.dummies.values(), invaders, data.skills, nowMs, Training.CFG.yearMs);
         data.applyLiveries(inst.entrants);
+        try { data.jobs.applyJockeys(inst); data.craft.apply(inst, def); } catch (RuntimeException ex) { System.err.println("[keiba] 騎手・装備の反映に失敗: " + ex); }
         try { RivalBonus.applyToField(data.rivals, inst.entrants, hm); } catch (RuntimeException ex) { System.err.println("[keiba] ライバルボーナスの適用に失敗: " + ex); }
         for (RaceInstance.Entry e : inst.entries) if (!e.com) {
             Horse h = hm.get(e.horseId);
@@ -799,6 +829,7 @@ public final class Scheduler {
             if (e.com || kept.contains(e)) continue;
             it.remove();
             if (e.feePaid) economy.deposit(e.ownerUuid, def.entryFee);
+            data.jobs.refundRide(e);
             Horse h = hm.get(e.horseId);
             if (h != null) { syncReg(h, inst); data.saveHorse(h); }
             tellPlayer(e.ownerUuid, "抽選漏れ: " + (h == null ? e.horseId : h.name) + "は定員(" + def.maxField + "頭)を超えたため「" + def.name + "」に出られませんでした" + (e.feePaid ? "(登録料は返金)" : ""));
@@ -898,6 +929,7 @@ public final class Scheduler {
         if (inst.settled) return;
         Map<String, Horse> hm = horseMap(inst);
         List<Betting.Ticket> ts = tickets.computeIfAbsent(inst.id, k -> new ArrayList<>());
+        { long turnover = 0; for (Betting.Ticket t0 : ts) turnover += t0.amount; try { data.bank.onTurnover(turnover); } catch (RuntimeException ex) { /* 銀行の失敗でレースを止めない */ } }
         Rng rng = Rng.derive(inst.seed, 0x5E771E);
         Settlement.Report rep = Settlement.settle(p, ts, hm, data.titles.values(), data.crowns.values(), data.races::get, rng);
         EventSlot slot = slotOf(inst);
@@ -917,6 +949,9 @@ public final class Scheduler {
         if (p.def.jackpot && inst.finishNumbers.length > 0) {   // キャリーオーバー: 的中者に積み立てを分配(いなければ持ち越し)
             try { rep.payments.addAll(data.jackpot.settle(inst, p.def, ts, inst.finishNumbers, p.pool.betSize, rep.messages, nowS)); } catch (RuntimeException ex) { System.err.println("[keiba] ジャックポットの精算に失敗: " + ex); }
         }
+        data.jobs.splitInPlace(rep.payments, nowS);
+        { List<String> ord = new ArrayList<>(); if (p.result != null) for (int oi : p.result.order) ord.add(p.field.get(oi).id); data.jobs.settleRides(inst, ord, nowS); }
+        try { data.craft.wear(inst, nowS); } catch (RuntimeException ex) { System.err.println("[keiba] 装備のすり減りの計算に失敗: " + ex); }
         for (Settlement.Payment pay : rep.payments) data.club.pay(economy, pay, nowS);
         for (Settlement.Payment pay : rep.payments) if (!pay.horseId.isEmpty()) { try { data.badges.onPrize(pay.playerId, pay.amount, nowS); } catch (RuntimeException ex) { /* 同上 */ } }
         Stocks stk = data.stocks;
@@ -939,6 +974,7 @@ public final class Scheduler {
         for (RaceInstance.Entry e : inst.entries) {
             if (e.com) continue;
             if (e.feePaid && def != null) economy.deposit(e.ownerUuid, def.entryFee);
+            data.jobs.refundRide(e);
             Horse h = data.horse(e.horseId);
             if (h != null) { syncReg(h, inst); if (livePhase(e.horseId) == null) h.location = Enums.Location.FARM; data.saveHorse(h); }
             tellPlayer(e.ownerUuid, "レース中止: " + why);

@@ -52,6 +52,10 @@ final class BabelApi {
                 for (Object o : Json.list(in, "prizes")) l.add(Babel.Prize.fromMap(Json.obj0(o)));
                 return res(b.savePrizes(l));
             }
+            case "slot": return res(b.setSlotSetting(Json.str(in, "key", ""), Json.i(in, "setting", 0)));
+            case "slot-all": return res(b.setSlotSettingAll(Json.i(in, "floor", 0), Json.i(in, "setting", 0)));
+            case "slot-ovr": return res(b.setSlotOvr(Json.str(in, "key", ""), Json.str(in, "ovr", ""), Json.d(in, "value", 0)));
+            case "slot-ovr-all": return res(b.setSlotOvrAll(Json.i(in, "floor", 0), Json.str(in, "ovr", ""), Json.d(in, "value", 0)));
             case "prizes-default": return res(b.resetPrizes());
             default: throw new WebAdmin.HttpError(404, "そのAPIはありません");
         }

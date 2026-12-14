@@ -83,6 +83,7 @@ public final class AutoRaces {
         if (def.entryFee > 0 && !economy.withdraw(ownerUuid, def.entryFee)) return "登録料(" + Money.fmt(def.entryFee) + ")が足りません";
         RaceInstance.Entry e = new RaceInstance.Entry();
         e.horseId = h.id; e.ownerUuid = ownerUuid; e.ownerName = ownerName; e.style = style; e.feePaid = def.entryFee > 0;
+        data.jobs.onRegister(e, h, ownerUuid, nowMs);
         inst.entries.add(e);
         h.registeredRaceId = inst.id;
         data.saveHorse(h);
@@ -100,6 +101,7 @@ public final class AutoRaces {
         inst.entries.remove(e);
         RaceDef def = data.races.get(inst.raceId);
         if (e.feePaid && def != null) economy.deposit(ownerUuid, def.entryFee);
+        data.jobs.refundRide(e);
         Horse h = data.horse(horseId);
         if (h != null) { h.registeredRaceId = ""; data.saveHorse(h); }
         save(inst);
@@ -171,6 +173,7 @@ public final class AutoRaces {
         for (RaceInstance.Entry e : inst.entries) {
             if (e.com) continue;
             if (e.feePaid && d != null) economy.deposit(e.ownerUuid, d.entryFee);
+            data.jobs.refundRide(e);
             Horse h = data.horse(e.horseId);
             if (h != null) { h.registeredRaceId = ""; data.saveHorse(h); }
             say(e.ownerUuid, "warn", "自動レースが中止されたため、出走登録を取り消しました", System.currentTimeMillis());
@@ -193,6 +196,7 @@ public final class AutoRaces {
             if (why != null) {
                 it.remove();
                 if (e.feePaid) economy.deposit(e.ownerUuid, def.entryFee);
+                data.jobs.refundRide(e);
                 if (h != null) { h.registeredRaceId = ""; data.saveHorse(h); }
                 say(e.ownerUuid, "warn", "出走取消: " + (h == null ? e.horseId : h.name) + "(" + why + ")" + " — " + def.name, nowMs);
             } else hm.put(h.id, h);
@@ -201,6 +205,7 @@ public final class AutoRaces {
         RaceFactory.decideConditions(inst, def, virtualVenue);
         RaceFactory.closeEntries(inst, def, virtualVenue, hm, new ArrayList<>(data.cpuHorses.values()), data.dummies.values(), data.skills, nowMs, Training.CFG.yearMs);
         data.applyLiveries(inst.entrants);
+        try { data.jobs.applyJockeys(inst); data.craft.apply(inst, def); } catch (RuntimeException ex) { System.err.println("[keiba] 騎手・装備の反映に失敗: " + ex); }
         for (RaceInstance.Entry e : inst.entries) if (!e.com) {
             Horse h = hm.get(e.horseId);
             if (h != null) Eligibility.onEntered(h, def);
@@ -213,6 +218,9 @@ public final class AutoRaces {
         }
         Rng rng = Rng.derive(inst.seed, 0x5E771E);
         Settlement.Report rep = Settlement.settle(p, new ArrayList<>(), all, data.titles.values(), data.crowns.values(), data.races::get, rng);
+        data.jobs.splitInPlace(rep.payments, nowMs);
+        { List<String> ord = new ArrayList<>(); if (p.result != null) for (int oi : p.result.order) ord.add(p.field.get(oi).id); data.jobs.settleRides(inst, ord, nowMs); }
+        try { data.craft.wear(inst, nowMs); } catch (RuntimeException ex) { System.err.println("[keiba] 装備のすり減りの計算に失敗: " + ex); }
         for (Settlement.Payment pay : rep.payments) data.club.pay(economy, pay, nowMs);
         for (String hid : rep.changedHorses) { Horse h = all.get(hid); if (h != null) data.saveHorse(h); }
         // 結果レコード

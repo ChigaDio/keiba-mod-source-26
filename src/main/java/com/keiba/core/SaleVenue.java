@@ -25,6 +25,8 @@ public final class SaleVenue {
     public long minReserve = 30_000;                        // 最低価格の下限
     public int maxLots = 24;                            // 1回に並べる頭数の上限
     public String lineage = "";                         // 系統名(空=不問・部分一致)
+    /** 野生専用のセリ: 馬探屋が野生から捕まえた馬だけを扱う */
+    public boolean wildOnly = false;
 
     // ---- スケジュール
     public List<Integer> startMinutes = new ArrayList<>(List.of(21 * 60));  // 開始時刻(その日の何分目か)
@@ -48,6 +50,7 @@ public final class SaleVenue {
     /** この会場に出せる馬か。出せるなら null、だめなら理由。 */
     public String accepts(Horse h, long now) {
         if (h.deceased) return "亡くなっています";
+        if (wildOnly && !h.caught) return "このセリは、馬探屋が野生から捕まえた馬だけを扱います";
         Cat c = CpuOwner.catOf(h, now, Training.CFG.yearMs);
         if (c == null) return "この馬はセールに出せません(セン馬の引退馬など)";
         if (!cats.isEmpty() && !cats.contains(c)) return "このセールでは" + catsLabel() + "だけを扱います(この馬は" + c.label + ")";
@@ -129,7 +132,7 @@ public final class SaleVenue {
         List<Object> sm = new ArrayList<>(); for (int m : startMinutes) sm.add(m);
         return Json.map("id", id, "name", name, "description", description, "enabled", enabled, "cats", cl,
                 "minAge", minAge, "maxAge", maxAge, "minWins", minWins, "maxWins", maxWins, "minG1", minG1, "sexRule", sexRule,
-                "minReserve", minReserve, "maxLots", maxLots, "lineage", lineage,
+                "minReserve", minReserve, "maxLots", maxLots, "lineage", lineage, "wildOnly", wildOnly,
                 "startMinutes", sm, "intervalMin", intervalMin, "offsetMin", offsetMin, "dayMask", dayMask, "listingMin", listingMin, "zoneOffsetMin", zoneOffsetMin == Integer.MIN_VALUE ? "" : (Object) zoneOffsetMin,
                 "dim", dim, "x", x, "y", y, "z", z, "facing", facing, "built", built, "note", note);
     }
@@ -141,7 +144,7 @@ public final class SaleVenue {
         for (Object o : Json.list(m, "cats")) { Cat c = Trade.catParse(o.toString()); if (c != null) v.cats.add(c); }
         v.minAge = Json.i(m, "minAge", 0); v.maxAge = Json.i(m, "maxAge", 0); v.minWins = Json.i(m, "minWins", 0); v.maxWins = Json.i(m, "maxWins", -1);
         v.minG1 = Json.i(m, "minG1", 0); v.sexRule = Json.str(m, "sexRule", "");
-        v.minReserve = Json.l(m, "minReserve", 30_000); v.maxLots = Math.max(1, Json.i(m, "maxLots", 24)); v.lineage = Json.str(m, "lineage", "");
+        v.minReserve = Json.l(m, "minReserve", 30_000); v.maxLots = Math.max(1, Json.i(m, "maxLots", 24)); v.lineage = Json.str(m, "lineage", ""); v.wildOnly = Json.b(m, "wildOnly", false);
         List<Integer> sm = new ArrayList<>();
         for (Object o : Json.list(m, "startMinutes")) if (o instanceof Number n) { int k = n.intValue(); if (k >= 0 && k < 1440) sm.add(k); }
         if (m.containsKey("startMinutes")) v.startMinutes = sm;

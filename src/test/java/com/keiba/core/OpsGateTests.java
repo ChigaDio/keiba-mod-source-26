@@ -161,8 +161,8 @@ public class OpsGateTests {
         TradeHub hub = new TradeHub(dH, new Economy(stH), new Scheduler(dH, new Economy(stH)), new AutoRaces(dH, new Economy(stH)));
         hub.seedDefaults(System.currentTimeMillis());
         List<SaleVenue> vs = hub.sales.venues();
-        check(vs.size() == 4 && vs.stream().allMatch(v -> v.intervalMin >= 60 && v.listingMin == 60), "標準のセール会場は、すべて間隔で開く(" + vs.size() + "会場)");
-        check(vs.stream().map(v -> v.intervalMin + "/" + v.offsetMin).distinct().count() == 4, "会場ごとに間隔と開始をずらしてある");
+        check(vs.size() == 5 && vs.stream().allMatch(v -> v.intervalMin >= 60 && v.listingMin == 60), "標準のセール会場は、すべて間隔で開く(" + vs.size() + "会場)");
+        check(vs.stream().map(v -> v.intervalMin + "/" + v.offsetMin).distinct().count() == 5, "会場ごとに間隔と開始をずらしてある");
         Ops.reset(); TradeSettings.reset();
         // 古い設定(時間・時刻)から、分ごとの設定へ引き継ぐ
         Store stM = new JsonFileStore(Files.createTempDirectory("opsmig"));

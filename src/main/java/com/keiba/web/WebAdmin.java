@@ -643,6 +643,11 @@ public final class WebAdmin {
                 return tradeApi.admin(method, seg, in, query, System.currentTimeMillis());
             case "black-items": case "black-feeds": case "black-passport": return BlackAdminApi.handle(data.store, tradeApi.hub() == null ? null : tradeApi.hub().black, method, seg, in);
             case "ops": return OpsApi.handle(data, tradeApi.hub(), method, seg, in, System.currentTimeMillis());
+            case "job-fair": return JobsApi.adminFair(data, method, seg, in, System.currentTimeMillis());
+            case "wild-points": return JobsApi.adminWild(data, method, seg, in, System.currentTimeMillis());
+            case "bank": return BankApi.admin(data, method, seg, in, System.currentTimeMillis());
+            case "gang": return GangApi.admin(data, method, seg, in, System.currentTimeMillis());
+            case "train-sites": return JobsApi.adminTrain(data, method, seg, in, System.currentTimeMillis());
             case "world-events": return WorldApi.admin(data, method, seg, in, System.currentTimeMillis());
             case "tipsters": return TipstersApi.admin(data, scheduler, method, seg, in, System.currentTimeMillis());
             case "backup": {   // バックアップの一覧・いますぐ保存・復元の予約・削除

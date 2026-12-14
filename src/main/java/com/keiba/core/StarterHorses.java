@@ -28,10 +28,13 @@ public final class StarterHorses {
     }
 
     /** 幼駒を1頭作る。同じ seed なら同じ馬(IDは呼び出し側で付ける)。 */
-    public static Horse foal(long seed, Sex sex, long birthMs, String id, SkillLibrary lib) {
+    public static Horse foal(long seed, Sex sex, long birthMs, String id, SkillLibrary lib) { return foal(seed, sex, birthMs, id, lib, 470); }
+
+    /** 親の能力(parentLevel)を変えられる版。馬探屋が見つける野生の馬は、品質ごとにここを変える。 */
+    public static Horse foal(long seed, Sex sex, long birthMs, String id, SkillLibrary lib, int parentLevel) {
         Rng rng = new Rng(seed);
-        Horse sire = wildParent("s" + seed, Sex.COLT, rng, 470);
-        Horse dam = wildParent("d" + seed, Sex.FILLY, rng, 470);
+        Horse sire = wildParent("s" + seed, Sex.COLT, rng, parentLevel);
+        Horse dam = wildParent("d" + seed, Sex.FILLY, rng, parentLevel);
         Horse f = Genetics.breed(sire, dam, rng.nextLong(), birthMs, id, lib);
         f.sex = sex;
         f.name = ComHorses.name(rng, new HashSet<>());

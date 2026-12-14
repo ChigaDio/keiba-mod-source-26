@@ -152,6 +152,7 @@ public class MyPageTests {
         // 条件を満たさないレース
         String minor = null;
         for (Object o : Json.list(get("/my/api/schedule", ck).j, "auto")) { @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) o; if (Json.str(m, "raceId", "").equals("auto_debut_dirt")) minor = Json.str(m, "instance", ""); }
+        data.horse("h-s0").injuredUntilMs = 0; // 乱数の怪我で別理由のエラーにならないように
         Resp bad = post("/my/api/race/enter", Map.of("instance", minor, "horse", "h-s0", "style", "SENKO"), ck);
         check(!Json.b(bad.j, "ok", true) && Json.str(bad.j, "error", "").contains("2歳"), "3歳以上の馬は新馬戦(ダート)に出られない: " + bad.raw);
         // 結果まで進める

@@ -40,17 +40,32 @@ public final class BabelCommands {
                         .executes(BabelCommands::remove))
                 .then(Commands.literal("floor")
                         .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
-                        .then(Commands.argument("floor", IntegerArgument.integer(1, BabelPlan.FLOORS)).executes(BabelCommands::floor)))
+                        .then(Commands.argument("floor", IntegerArgument.integer(1, BabelPlan.FLOORS)).suggests(Sug.of("1", "2", "3", "4", "5", "6", "7", "13", "21")).executes(BabelCommands::floor)))
                 .then(Commands.literal("release")
                         .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
-                        .then(Commands.argument("room", IntegerArgument.integer(100, 3000)).executes(BabelCommands::release)))
+                        .then(Commands.argument("room", IntegerArgument.integer(100, 3000)).suggests(Sug.ROOMS).executes(BabelCommands::release)))
                 .then(Commands.literal("resetroom")
                         .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
-                        .then(Commands.argument("room", IntegerArgument.integer(100, 3000)).executes(BabelCommands::resetRoom)))
+                        .then(Commands.argument("room", IntegerArgument.integer(100, 3000)).suggests(Sug.ROOMS).executes(BabelCommands::resetRoom)))
+                .then(Commands.literal("kpi")
+                        .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
+                        .executes(BabelCommands::kpi))
+                .then(Commands.literal("slots")
+                        .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
+                        .executes(BabelCommands::slots))
+                .then(Commands.literal("slot")
+                        .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
+                        .then(Commands.argument("floor", IntegerArgument.integer(2, 3)).suggests(Sug.of("2", "3"))
+                                .then(Commands.argument("id", IntegerArgument.integer(1, 24)).suggests(Sug.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24"))
+                                        .then(Commands.argument("setting", IntegerArgument.integer(1, 6)).suggests(Sug.of("1", "2", "3", "4", "5", "6")).executes(BabelCommands::slotSet)))))
+                .then(Commands.literal("slotall")
+                        .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
+                        .then(Commands.argument("floor", IntegerArgument.integer(0, 3)).suggests(Sug.of("0", "2", "3"))
+                                .then(Commands.argument("setting", IntegerArgument.integer(1, 6)).suggests(Sug.of("1", "2", "3", "4", "5", "6")).executes(BabelCommands::slotAll))))
                 .then(Commands.literal("chips")
                         .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
-                        .then(Commands.argument("player", StringArgument.word())
-                                .then(Commands.argument("count", IntegerArgument.integer(-100000000, 100000000)).executes(BabelCommands::chips)))));
+                        .then(Commands.argument("player", StringArgument.word()).suggests(Sug.PLAYERS)
+                                .then(Commands.argument("count", IntegerArgument.integer(-100000000, 100000000)).suggests(Sug.of("1000", "10000", "-1000")).executes(BabelCommands::chips)))));
         return l;
     }
 
@@ -238,5 +253,77 @@ public final class BabelCommands {
         }
         say(c, "§6[バベル] §f" + name + " のチップ: " + total + "枚");
         return 1;
+    }
+
+    private static String yen(long v) { return String.format(java.util.Locale.ROOT, "%,d", v); }
+
+    private static int kpi(CommandContext<CommandSourceStack> c) {
+        KeibaServer k = need(c);
+        if (k == null)
+            return 0;
+        java.util.Map<String, Object> m;
+        synchronized (k.ranchLock()) {
+            m = k.trade().babel.casinoKpi(System.currentTimeMillis());
+        }
+        say(c, "§6[バベル] §fカジノKPI(差枚=お客さん側。マイナスは店の勝ち。枚はチップ)");
+        for (String key : new String[]{"normal", "smart"}) {
+            java.util.Map<String, Object> s = com.keiba.core.Json.obj(com.keiba.core.Json.obj(m, "slot"), key);
+            say(c, "§7" + (key.equals("normal") ? "スロット(2階)" : "スマスロ(3階)") + ": " + com.keiba.core.Json.l(s, "machines", 0) + "台 総回転 " + yen(com.keiba.core.Json.l(s, "games", 0)) + "G 賭け " + yen(com.keiba.core.Json.l(s, "bet", 0))
+                    + " 払い戻し " + yen(com.keiba.core.Json.l(s, "out", 0)) + " 差枚 " + yen(com.keiba.core.Json.l(s, "diff", 0)) + " 還元 " + Math.round(com.keiba.core.Json.d(s, "rtp", 0) * 1000) / 10.0 + "% 当り "
+                    + com.keiba.core.Json.l(s, "bonuses", 0) + "回 本日 " + yen(com.keiba.core.Json.l(s, "today", 0)) + "G " + yen(com.keiba.core.Json.l(s, "todayDiff", 0)) + "枚");
+        }
+        for (String key : new String[]{"bj", "rl"}) {
+            java.util.Map<String, Object> s = com.keiba.core.Json.obj(m, key);
+            say(c, "§7" + (key.equals("bj") ? "ブラックジャック" : "ルーレット") + ": " + yen(com.keiba.core.Json.l(s, "n", 0)) + "回 賭け " + yen(com.keiba.core.Json.l(s, "bet", 0)) + " 払い戻し " + yen(com.keiba.core.Json.l(s, "out", 0))
+                    + " 差枚 " + yen(com.keiba.core.Json.l(s, "diff", 0)) + " 還元 " + Math.round(com.keiba.core.Json.d(s, "rtp", 0) * 1000) / 10.0 + "% 最大 " + yen(com.keiba.core.Json.l(s, "max", 0)) + " 勝ち " + com.keiba.core.Json.l(s, "win", 0) + "回");
+        }
+        return 1;
+    }
+
+    private static int slots(CommandContext<CommandSourceStack> c) {
+        KeibaServer k = need(c);
+        if (k == null)
+            return 0;
+        java.util.List<Object> l;
+        synchronized (k.ranchLock()) {
+            l = k.trade().babel.slotsView();
+        }
+        say(c, "§6[バベル] §fスロットの台(階:番号=設定 / 遊んだ数 / 還元率)。設定は /keiba babel slot <階> <番号> <1〜6>");
+        StringBuilder sb = new StringBuilder();
+        for (Object o : l) {
+            java.util.Map<String, Object> m = com.keiba.core.Json.obj0(o);
+            sb.append(com.keiba.core.Json.str(m, "key", "")).append("=").append(com.keiba.core.Json.l(m, "setting", 0)).append("(").append(com.keiba.core.Json.l(m, "games", 0)).append("G ")
+                    .append(Math.round(com.keiba.core.Json.d(m, "rtp", 0) * 100)).append("%)");
+            if (!com.keiba.core.Json.str(m, "occupant", "").isEmpty()) sb.append("[").append(com.keiba.core.Json.str(m, "occupant", "")).append("]");
+            sb.append("  ");
+            if (sb.length() > 180) { say(c, "§7" + sb); sb.setLength(0); }
+        }
+        if (sb.length() > 0)
+            say(c, "§7" + sb);
+        return 1;
+    }
+
+    private static int slotSet(CommandContext<CommandSourceStack> c) {
+        KeibaServer k = need(c);
+        if (k == null)
+            return 0;
+        com.keiba.core.Babel.Res r;
+        synchronized (k.ranchLock()) {
+            r = k.trade().babel.setSlotSetting(IntegerArgument.getInteger(c, "floor") + ":" + IntegerArgument.getInteger(c, "id"), IntegerArgument.getInteger(c, "setting"));
+        }
+        if (r.ok) say(c, "§6[バベル] §f" + r.msg); else fail(c, r.msg);
+        return r.ok ? 1 : 0;
+    }
+
+    private static int slotAll(CommandContext<CommandSourceStack> c) {
+        KeibaServer k = need(c);
+        if (k == null)
+            return 0;
+        com.keiba.core.Babel.Res r;
+        synchronized (k.ranchLock()) {
+            r = k.trade().babel.setSlotSettingAll(IntegerArgument.getInteger(c, "floor"), IntegerArgument.getInteger(c, "setting"));
+        }
+        if (r.ok) say(c, "§6[バベル] §f" + r.msg); else fail(c, r.msg);
+        return r.ok ? 1 : 0;
     }
 }

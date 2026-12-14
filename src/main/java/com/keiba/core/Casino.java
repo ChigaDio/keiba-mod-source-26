@@ -5,73 +5,12 @@ import java.util.*;
 /**
  * カジノの計算(スロット・ルーレット・ブラックジャック)。お金やチップの出し入れはしない(Babel が行う)。
  * 乱数(Random)は呼び出し側が渡す。払い戻し係数 payoutPct(100=標準)で全体の還元率を上下できる。
- * スロットの理論還元率は約95%、ルーレットはヨーロピアン(0〜36)で約97.3%、ブラックジャックはベーシックストラテジーで約99%。
+ * スロットは Slot、ルーレットはヨーロピアン(0〜36)で約97.3%、ブラックジャックはベーシックストラテジーで約99%。
  */
 public final class Casino {
     private Casino() {}
 
-    // ================================================================== スロット
-    public static final String[] SYM = {"SEVEN", "HORSE", "BAR", "BELL", "CLOVER", "CHERRY", "LEMON"};
-    public static final String[] SYM_LABEL = {"７", "馬", "BAR", "ベル", "四つ葉", "さくらんぼ", "レモン"};
-    static final int[] WEIGHT = {3, 5, 8, 12, 16, 20, 26};
-    static final int[] TRIPLE = {500, 150, 55, 28, 15, 12, 8};
-    static final int CHERRY = 5;
-
-    public static final class SlotResult {
-        public final int[] reels = new int[3];
-        public long bet, payout; public double mult; public String label = ""; public boolean big;
-        public Map<String, Object> toMap() {
-            List<Object> r = new ArrayList<>();
-            for (int v : reels) r.add((long) v);
-            return Json.map("reels", r, "bet", bet, "payout", payout, "mult", mult, "label", label, "big", big);
-        }
-    }
-
-    public static List<Object> symList() {
-        List<Object> l = new ArrayList<>();
-        for (int i = 0; i < SYM.length; i++) l.add(Json.map("id", SYM[i], "label", SYM_LABEL[i], "triple", (long) TRIPLE[i]));
-        return l;
-    }
-
-    private static int pickSym(Random rng) {
-        int total = 0;
-        for (int w : WEIGHT) total += w;
-        int r = rng.nextInt(total);
-        for (int i = 0; i < WEIGHT.length; i++) { r -= WEIGHT[i]; if (r < 0) return i; }
-        return WEIGHT.length - 1;
-    }
-
-    /** 3つのリールの出目に対する倍率(賭け金に掛ける。払い戻し係数の前)。 */
-    public static double slotMult(int a, int b, int c) {
-        if (a == b && b == c) return TRIPLE[a];
-        int n = (a == CHERRY ? 1 : 0) + (b == CHERRY ? 1 : 0) + (c == CHERRY ? 1 : 0);
-        return n == 2 ? 2.0 : n == 1 ? 0.4 : 0.0;
-    }
-
-    public static SlotResult spin(Random rng, long bet, double payoutPct) {
-        SlotResult r = new SlotResult();
-        for (int i = 0; i < 3; i++) r.reels[i] = pickSym(rng);
-        r.bet = bet;
-        r.mult = slotMult(r.reels[0], r.reels[1], r.reels[2]);
-        r.payout = Math.round(bet * r.mult * payoutPct / 100.0);
-        boolean triple = r.reels[0] == r.reels[1] && r.reels[1] == r.reels[2];
-        r.big = triple && TRIPLE[r.reels[0]] >= 50;
-        if (triple) r.label = SYM_LABEL[r.reels[0]] + " ×3 (" + TRIPLE[r.reels[0]] + "倍)";
-        else if (r.mult >= 2) r.label = "さくらんぼ ×2 (2倍)";
-        else if (r.mult > 0) r.label = "さくらんぼ (0.4倍)";
-        else r.label = "はずれ";
-        return r;
-    }
-
-    /** 理論上の還元率(払い戻し係数100のとき)。 */
-    public static double slotRtp() {
-        int total = 0;
-        for (int w : WEIGHT) total += w;
-        double sum = 0;
-        for (int a = 0; a < 7; a++) for (int b = 0; b < 7; b++) for (int c = 0; c < 7; c++)
-            sum += (double) WEIGHT[a] * WEIGHT[b] * WEIGHT[c] / ((double) total * total * total) * slotMult(a, b, c);
-        return sum;
-    }
+    // スロットは {@link Slot}(台ごとの設定・ボーナス・演出つき)。
 
     // ================================================================== ルーレット(ヨーロピアン: 0〜36)
     private static final Set<Integer> RED = new HashSet<>(Arrays.asList(1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36));

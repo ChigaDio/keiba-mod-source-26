@@ -83,7 +83,7 @@ public class BabelPlanTests {
         // ---- 全部のブロックを敷き詰める
         BabelPlan.Sink sink = new BabelPlan.Sink() {
             public void fill(int x0, int y0, int z0, int x1, int y1, int z1, String b) {
-                check(b != null && Pattern.matches("minecraft:[a-z_]+(\\[[a-z_]+=[a-z0-9_]+(,[a-z_]+=[a-z0-9_]+)*\\])?", b), "ブロック名の形: " + b);
+                check(b != null && Pattern.matches("(minecraft|keiba):[a-z_]+(\\[[a-z_]+=[a-z0-9_]+(,[a-z_]+=[a-z0-9_]+)*\\])?", b), "ブロック名の形: " + b);
                 check(x0 <= x1 && y0 <= y1 && z0 <= z1, "fill の範囲が正順");
                 check(p.inBox(x0, y0, z0) && p.inBox(x1, y1, z1), "範囲が敷地の中: " + b);
                 for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) { if (b.equals("minecraft:air")) W.remove(k(x, y, z)); else W.put(k(x, y, z), b); }
@@ -94,16 +94,8 @@ public class BabelPlanTests {
         };
         for (int st = 0; st < BabelPlan.stageCount(); st++) p.buildStage(st, sink);
         check(W.size() > 200_000, "ブロックが十分にある: " + W.size());
-        // ゲレンデ(雪の丘): 部屋の中に雪ブロックがあり、ランクが高いほど雪の量が多い。丘の上でも頭がつかえない
-        {
-            int[] snow = new int[4];
-            for (Map.Entry<Long, String> e : W.entrySet()) {
-                if (!e.getValue().equals("minecraft:snow_block")) continue;
-                int f = p.floorOfY((int) (e.getKey() & 0xFFF) - 2048);
-                if (f >= BabelPlan.MANSION_FIRST && f <= BabelPlan.MANSION_LAST) snow[BabelPlan.tier(f)]++;
-            }
-            check(snow[0] > 0 && snow[0] < snow[1] && snow[1] < snow[2] && snow[2] < snow[3], "ゲレンデの雪はランクが高いほど広い: " + Arrays.toString(snow));
-        }
+        // バルコニー: ランクが高いほど奥行きが深い
+        { int[] dp = BabelPlan.TERRACE_DEPTH; check(dp[0] >= 3 && dp[0] < dp[1] && dp[1] < dp[2] && dp[2] < dp[3], "バルコニーはランクが高いほど深い: " + Arrays.toString(dp)); }
         // 貴重なブロック(換金所で換金できるもの・鉱石)を使っていない
         Set<String> used = new TreeSet<>();
         for (String b : W.values()) used.add(name(b));
@@ -194,13 +186,28 @@ public class BabelPlanTests {
                 int cells = 0, okc = 0;
                 for (int x = r.x0; x <= r.x1; x++) for (int z = r.z0; z <= r.z1; z++) { cells++; boolean any = false; for (int y = S + 1; y <= S + 2; y++) if (inside.contains(k(OX + x, y, OZ + z))) any = true; if (any) okc++; }
                 check(okc >= cells / 2 && inside.contains(k(ix, S + 1, iz)), r.number + " の中に入れて、広く歩ける: " + okc + "/" + cells);
-                if (r.type.equals("mansion")) {   // ゲレンデがあっても、ベッドのそばまで歩いて行ける
+                if (r.type.equals("mansion")) {   // バルコニーがあっても、ベッドのそばまで歩いて行ける
                     int beds = 0, bedOk = 0;
                     for (int x = r.x0; x <= r.x1; x++) for (int z = r.z0; z <= r.z1; z++) for (int y = S + 1; y <= S + 2; y++) {
                         String b = at(OX + x, y, OZ + z);
                         if (b != null && b.contains("_bed[") && b.contains("part=foot")) { beds++; if (near(inside, OX + x, y, OZ + z)) bedOk++; }
                     }
                     check(beds >= 1 && bedOk == beds, r.number + " のベッドのそばまで歩ける: " + bedOk + "/" + beds);
+                    // バルコニーは部屋の外: 部屋の中に雪はなく、外壁の扉からバルコニーに出られる(仕切られていて、よその部屋のバルコニーへは行けない)
+                    int inSnow = 0;
+                    for (int x = r.x0; x <= r.x1; x++) for (int z = r.z0; z <= r.z1; z++) for (int y = S + 1; y <= S + 4; y++) { String b = at(OX + x, y, OZ + z); if (b != null && (b.contains("snow") || b.contains("packed_ice"))) inSnow++; }
+                    check(inSnow == 0, r.number + " の部屋の中に雪がない: " + inSnow);
+                    int Hh = BabelPlan.half(n), dcol = BabelPlan.terraceDoorCol(r, BabelPlan.tier(n)), Dd = (r.side == 'N' || r.side == 'S') ? r.z1 - r.z0 + 1 : r.x1 - r.x0 + 1;
+                    int[] wp = BabelPlan.roomP(r, Dd, dcol);
+                    int wx = wp[0], wz = wp[1];
+                    int vx = r.side == 'W' ? -1 : r.side == 'E' ? 1 : 0, vz = r.side == 'N' ? -1 : r.side == 'S' ? 1 : 0;
+                    String dr = at(OX + wx, S + 1, OZ + wz);
+                    check(dr != null && dr.contains("spruce_door[") && at(OX + wx, S + 2, OZ + wz).contains("half=upper"), r.number + " のバルコニーへの扉");
+                    int ax = OX + wx + vx * 2, az = OZ + wz + vz * 2;
+                    check(at(ax, S, az) != null && (at(ax, S, az).contains("spruce_planks") || at(ax, S, az).contains("smooth_stone") || at(ax, S, az).contains("polished_andesite") || at(ax, S, az).contains("smooth_quartz")) && inside.contains(k(ax, S + 1, az)), r.number + " の扉からバルコニーへ出られる");
+                    int far = BabelPlan.TERRACE_DEPTH[BabelPlan.tier(n)];
+                    check(at(OX + wx + vx * (far + 1), S + 1, OZ + wz + vz * (far + 1)) != null && at(OX + wx + vx * (far + 1), S + 2, OZ + wz + vz * (far + 1)) != null, r.number + " のバルコニーの先に手すり");
+                    check(!inside.contains(k(OX + wx + vx * (far + 3), S + 1, OZ + wz + vz * (far + 3))), r.number + " のバルコニーから外へは出られない");
                 }
                 // ほかの部屋の中にドアの外の通路からは入れない(ドアが閉じていれば壁): 壁の厚みの確認
                 check(!air(at(OX + r.doorX, S + 3, OZ + r.doorZ)), r.number + " のドアの上は壁/灯り");

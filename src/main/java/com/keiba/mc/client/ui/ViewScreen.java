@@ -41,6 +41,7 @@ public final class ViewScreen extends Screen {
     private EditBox input;
     /** 管理者タブレット: 入力欄の予測変換の対象にしているコマンド(カタログのid)。 */
     private String selCmd = "";
+    private String setSel = ""; // 管理者タブレット「数値の設定」で選んでいる設定のキー
     private int sugSel;
     private final List<String> sugList = new ArrayList<>();
     private int sugX, sugY, sugW;
@@ -158,6 +159,7 @@ public final class ViewScreen extends Screen {
         if (kind.startsWith("=")) {
             for (String o : kind.substring(1).split(","))
                 pool.add(o);
+
         } else if (!kind.isEmpty()) {
             for (Object o : Json.list(M(vm, "pools"), kind))
                 pool.add(String.valueOf(o));
@@ -295,14 +297,47 @@ public final class ViewScreen extends Screen {
 
     private int btn(GuiGraphicsExtractor g, String label, int x, int y, int mx, int my, boolean enabled, int color,
             Runnable r) {
-        int w = font.width(label) + 14;
+        return btn(g, "", label, x, y, mx, my, enabled, color, r);
+    }
+
+    /** アイコンつきのボタン(icon が空ならふつうのボタン)。アイコンは PixelIcons の名前。 */
+    private int btn(GuiGraphicsExtractor g, String icon, String label, int x, int y, int mx, int my, boolean enabled,
+            int color, Runnable r) {
+        boolean ic = icon != null && PixelIcons.has(icon);
+        int lead = ic ? PixelIcons.N + 2 : 0;
+        int w = font.width(label) + 14 + lead;
         boolean hov = enabled && mx >= x && mx < x + w && my >= y && my < y + 16 && my >= bodyTop && my < bodyBottom;
         rect(g, x, y, x + w, y + 16, !enabled ? DISABLED : hov ? HOVER : PANEL2);
         g.fill(x + 1, y, x + w - 1, y + 1, enabled ? color : LINE);
-        txt(g, label, x + 7, y + 4, enabled ? TEXT : DIM);
+        if (ic) {
+            Integer c = PixelIcons.colorOf(icon);
+            PixelIcons.draw(g, icon, x + 4, y - 1, enabled ? (c != null ? c : 0xE8EEE9) : 0x6A746E);
+        }
+        txt(g, label, x + 7 + lead, y + 4, enabled ? TEXT : DIM);
         if (enabled)
             hits.add(new Hit(x, y, x + w, y + 16, r));
         return w + 4;
+    }
+
+    /** スキルのアイコン(20x20の台座つき)。属性で絵と色、レア度で台座の枠が変わる(固有=金・レア=銀)。 */
+    private void skillIcon(GuiGraphicsExtractor g, Map<String, Object> s, int x, int y) {
+        String ic = Json.str(s, "icon", "sk_stat");
+        String r = Json.str(s, "rarity", "NORMAL");
+        int frame = "UNIQUE".equals(r) ? 0xFFFFC857 : "RARE".equals(r) ? 0xFFC9D2CC : 0xFF3A4A42;
+        int plate = "UNIQUE".equals(r) ? 0xFF4A3A12 : 0xFF14201A;
+        g.fill(x, y, x + 20, y + 20, frame);
+        g.fill(x + 1, y + 1, x + 19, y + 19, plate);
+        Integer c = PixelIcons.colorOf(ic);
+        PixelIcons.draw(g, ic, x + 1, y + 1, c != null ? c : 0xE8EEE9);
+    }
+
+    /** ブロックの "ic"(アイコン名)を (x,y) に描く。描いたら true。 */
+    private boolean blockIcon(GuiGraphicsExtractor g, Map<String, Object> b, int x, int y) {
+        String ic = Json.str(b, "ic", "");
+        if (ic.isEmpty() || !PixelIcons.has(ic)) return false;
+        Integer c = PixelIcons.colorOf(ic);
+        PixelIcons.draw(g, ic, x, y, c != null ? c : 0xE8EEE9);
+        return true;
     }
 
     private void bar(GuiGraphicsExtractor g, int x, int y, int w, double ratio, int color) {
@@ -680,6 +715,12 @@ public final class ViewScreen extends Screen {
         ClientActions.send(action, m);
     }
 
+    private static int mix(int a, int b, float k) {
+        k = Math.max(0f, Math.min(1f, k));
+        int r = (int) (((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * k), gg = (int) (((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * k), bb = (int) ((a & 255) + ((b & 255) - (a & 255)) * k);
+        return 0xFF000000 | (r << 16) | (gg << 8) | bb;
+    }
+
     private static int babelColor(String c) {
         if ("green".equals(c))
             return GREEN;
@@ -692,23 +733,138 @@ public final class ViewScreen extends Screen {
         for (Map<String, Object> b : L(vm, "blocks")) {
             String t = Json.str(b, "t", "p");
             switch (t) {
-                case "h":
+                case "h": {
                     y += 4;
                     rect(g, px + 8, y, px + pw - 8, y + 16, PANEL);
-                    txt(g, Json.str(b, "text", ""), px + 14, y + 4, GOLD);
+                    boolean ic = blockIcon(g, b, px + 12, y - 1);
+                    txt(g, Json.str(b, "text", ""), px + (ic ? 34 : 14), y + 4, GOLD);
                     y += 22;
                     break;
-                case "p":
-                    y = wrapText(g, Json.str(b, "text", ""), px + 14, y, pw - 30, TEXT) + 4;
+                }
+                case "p": {
+                    boolean ic = blockIcon(g, b, px + 12, y - 2);
+                    int ny = wrapText(g, Json.str(b, "text", ""), px + (ic ? 34 : 14), y, pw - (ic ? 52 : 30), TEXT) + 4;
+                    y = ic ? Math.max(ny, y + 20) : ny;
                     break;
-                case "dim":
-                    y = wrapText(g, Json.str(b, "text", ""), px + 14, y + 2, pw - 30, DIM) + 4;
+                }
+                case "dim": {
+                    boolean ic = blockIcon(g, b, px + 12, y);
+                    int ny = wrapText(g, Json.str(b, "text", ""), px + (ic ? 34 : 14), y + 2, pw - (ic ? 52 : 30), DIM) + 4;
+                    y = ic ? Math.max(ny, y + 22) : ny;
                     break;
-                case "kv":
-                    txt(g, Json.str(b, "k", ""), px + 14, y, DIM);
+                }
+                case "kv": {
+                    boolean ic = blockIcon(g, b, px + 12, y - 3);
+                    txt(g, Json.str(b, "k", ""), px + (ic ? 34 : 14), y, DIM);
                     txtR(g, Json.str(b, "v", ""), px + pw - 16, y, TEXT);
-                    y += 13;
+                    y += ic ? 17 : 13;
                     break;
+                }
+                case "scope": {
+                    // 野生馬の見立て: 左に能力のグラフ(範囲だけ。数値は出さない)、右に項目、下にスキル
+                    int lx = px + 14, lw = (pw - 36) / 2, rx = lx + lw + 12, y0 = y;
+                    int by = y0;
+                    txt(g, "素質のおおよそ", lx, by, GOLD);
+                    by += 13;
+                    for (Map<String, Object> bar : L(b, "bars")) {
+                        txt(g, Json.str(bar, "k", ""), lx, by, DIM);
+                        int tx0 = lx + 52, tx1 = lx + lw;
+                        g.fill(tx0, by + 1, tx1, by + 9, 0xFF2A2230);
+                        long lo = Json.l(bar, "lo", 0), hi = Json.l(bar, "hi", 0);
+                        int a = tx0 + (int) ((tx1 - tx0) * Math.max(0, Math.min(100, lo)) / 100), z = tx0 + (int) ((tx1 - tx0) * Math.max(0, Math.min(100, hi)) / 100);
+                        g.fill(a, by + 1, Math.max(a + 2, z), by + 9, 0xFFC9971C);
+                        by += 14;
+                    }
+                    int ry = y0;
+                    txt(g, "見立て", rx, ry, GOLD);
+                    ry += 13;
+                    for (Map<String, Object> row : L(b, "rows")) {
+                        txt(g, Json.str(row, "k", ""), rx, ry, DIM);
+                        txtR(g, Json.str(row, "v", ""), px + pw - 16, ry, TEXT);
+                        ry += 14;
+                    }
+                    y = Math.max(by, ry) + 2;
+                    StringBuilder sk = new StringBuilder("スキル: ");
+                    List<Object> known = Json.list(b, "skills");
+                    long hidden = Json.l(b, "hidden", -1);
+                    for (int i = 0; i < known.size(); i++) sk.append(i > 0 ? "、" : "").append(known.get(i));
+                    if (hidden < 0) sk.append(known.isEmpty() ? "???" : "、???");
+                    else if (hidden > 0) sk.append(known.isEmpty() ? "" : "、").append("???×").append(hidden);
+                    else if (known.isEmpty()) sk.append("なし");
+                    y = wrapText(g, sk.toString(), px + 14, y, pw - 30, TEXT) + 4;
+                    break;
+                }
+                case "crest": {
+                    // 組織の紋章つきヘッダー: 左に丸い紋章(組織の色)、中央に名前とランク・評判のゲージ、右に資金
+                    int col = 0xFF000000 | (int) Json.l(b, "color", 0x7A1F1F);
+                    int hh = 54, x0 = px + 8, x1 = px + pw - 8;
+                    for (int i = 0; i < hh; i += 2) g.fill(x0, y + i, x1, y + Math.min(hh, i + 2), mix(0xFF0B0F12, 0xFF1A242B, i / (float) hh));
+                    g.fill(x0 + (x1 - x0) * 3 / 5, y, x1, y + hh, mix(0xFF151C21, col, 0.30f));
+                    g.fill(x0, y, x1, y + 1, 0xFFC9A55A); g.fill(x0, y + hh - 1, x1, y + hh, 0xFFC9A55A);
+                    int ex = x0 + 8, ey = y + 8, es = 38;
+                    g.fill(ex, ey, ex + es, ey + es, 0xFFC9A55A);
+                    g.fill(ex + 2, ey + 2, ex + es - 2, ey + es - 2, col);
+                    g.fill(ex + 2, ey + 2, ex + es - 2, ey + 6, mix(col, 0xFFFFFFFF, 0.25f));
+                    String name = Json.str(b, "name", "");
+                    String ini = name.isEmpty() ? "?" : name.substring(0, name.offsetByCodePoints(0, 1));
+                    g.pose().pushMatrix(); g.pose().scale(2f, 2f);
+                    g.text(font, ini, Math.round((ex + es / 2f - font.width(ini)) / 2f), Math.round((ey + es / 2f - 8) / 2f), 0xFFFFF3D2, false);
+                    g.pose().popMatrix();
+                    int tx = ex + es + 10;
+                    g.pose().pushMatrix(); g.pose().scale(1.3f, 1.3f);
+                    g.text(font, font.plainSubstrByWidth(name, (int) ((x0 + (x1 - x0) * 3 / 5 - tx) / 1.3f)), Math.round(tx / 1.3f), Math.round((y + 7) / 1.3f), 0xFFFFF6DC, false);
+                    g.pose().popMatrix();
+                    txt(g, Json.str(b, "rankName", "") + " ランク" + Json.l(b, "rank", 1) + " ・ " + Json.str(b, "role", ""), tx, y + 24, 0xFFC9A55A);
+                    long rep = Json.l(b, "rep", 0), nx = Json.l(b, "nextRep", 0);
+                    int bw = (x0 + (x1 - x0) * 3 / 5) - tx - 10;
+                    g.fill(tx, y + 38, tx + bw, y + 42, 0xFF2A353D);
+                    g.fill(tx, y + 38, tx + (int) (bw * (nx > 0 ? Math.min(1.0, rep / (double) nx) : 1.0)), y + 42, 0xFFE3C477);
+                    txt(g, "評判 " + rep + (nx > 0 ? " / " + nx : "(最高)"), tx, y + 44 - 1, 0xFF8A9890);
+                    txtR(g, "組織の資金", x1 - 8, y + 6, 0xFFB5C0B8);
+                    txtR(g, Money.fmt(Json.l(b, "treasury", 0)), x1 - 8, y + 20, 0xFFFFE9A8);
+                    txtR(g, "守り " + Json.l(b, "defense", 0) + "%", x1 - 8, y + 36, 0xFFCFE0D8);
+                    y += hh + 6;
+                    break;
+                }
+                case "npc": {
+                    // 手下の手配書風カード: 左に似顔、右に名前・仕事・5つの能力のゲージ・スキル
+                    int col = 0xFF000000 | (int) Json.l(b, "color", 0x7A1F1F);
+                    List<Object> ab = Json.list(b, "ab"), lab = Json.list(b, "abil"), sk = Json.list(b, "skills");
+                    int hh = 20 + ab.size() * 11 + (sk.isEmpty() ? 0 : 14) + 8, x0 = px + 8, x1 = px + pw - 8;
+                    g.fill(x0, y, x1, y + hh, 0xFF151C21);
+                    g.fill(x0, y, x0 + 4, y + hh, col);
+                    g.fill(x0 + 4, y, x1, y + 1, 0xFF2A353D); g.fill(x0 + 4, y + hh - 1, x1, y + hh, 0xFF2A353D);
+                    long look = Json.l(b, "look", 0);
+                    int[] skin = {0xFFF0C8A0, 0xFFE2B48C, 0xFFD2A074, 0xFFB98660}, hair = {0xFF1A1410, 0xFF4A3322, 0xFF6A6A6A, 0xFFB07A2A, 0xFF8A2A2A, 0xFFD8D8D8}, suit = {0xFF15161B, 0xFF2B2F45, 0xFF3A2A2A, 0xFF2E3B2E, 0xFF4A4A52, 0xFF5B2A2A, 0xFF22344A, 0xFF3B3326};
+                    int fx = x0 + 12, fy = y + 8;
+                    g.fill(fx - 4, fy - 3, fx + 34, fy + 44, 0xFF26323A);
+                    g.fill(fx + 2, fy + 22, fx + 28, fy + 44, suit[(int) ((look >> 7) & 7) % 8]);
+                    g.fill(fx + 12, fy + 22, fx + 18, fy + 32, 0xFFEEEEEE);
+                    g.fill(fx + 13, fy + 23, fx + 17, fy + 33, col);
+                    g.fill(fx + 5, fy + 4, fx + 25, fy + 24, skin[(int) (look & 3)]);
+                    g.fill(fx + 5, fy + 4, fx + 25, fy + 4 + 6, hair[(int) ((look >> 2) & 7) % 6]);
+                    g.fill(fx + 9, fy + 13, fx + 12, fy + 16, 0xFF222222); g.fill(fx + 18, fy + 13, fx + 21, fy + 16, 0xFF222222);
+                    int tx = x0 + 52;
+                    txt(g, Json.str(b, "name", "") + "  Lv" + Json.l(b, "lv", 1), tx, y + 5, 0xFFFFF1CC);
+                    txtR(g, Json.str(b, "task", ""), x1 - 8, y + 5, 0xFFD8E6DF);
+                    int ay = y + 19;
+                    for (int i = 0; i < ab.size(); i++) {
+                        long v = ab.get(i) instanceof Number ? ((Number) ab.get(i)).longValue() : 0;
+                        txt(g, i < lab.size() ? String.valueOf(lab.get(i)) : "", tx, ay, 0xFF98A6A0);
+                        int bx0 = tx + 56, bx1 = x1 - 44;
+                        g.fill(bx0, ay + 2, bx1, ay + 8, 0xFF2A353D);
+                        g.fill(bx0, ay + 2, bx0 + (int) ((bx1 - bx0) * Math.max(0, Math.min(100, v)) / 100.0), ay + 8, mix(col, 0xFFFFFFFF, 0.18f));
+                        txtR(g, String.valueOf(v), x1 - 8, ay, 0xFFFFE9A8);
+                        ay += 11;
+                    }
+                    if (!sk.isEmpty()) {
+                        StringBuilder s2 = new StringBuilder();
+                        for (Object o : sk) s2.append(s2.length() > 0 ? " / " : "").append(o);
+                        txt(g, font.plainSubstrByWidth(s2.toString(), x1 - tx - 8), tx, ay + 2, 0xFFE9D9AE);
+                    }
+                    y += hh + 4;
+                    break;
+                }
                 case "gap":
                     y += 8;
                     break;
@@ -720,14 +876,15 @@ public final class ViewScreen extends Screen {
                         final Map<String, Object> args = Json.obj(it, "args");
                         boolean on = Json.b(it, "on", true);
                         String label = Json.str(it, "label", "");
-                        int w = font.width(label) + 18;
+                        String bic = Json.str(it, "ic", "");
+                        int w = font.width(label) + 18 + (PixelIcons.has(bic) ? PixelIcons.N + 2 : 0);
                         if (column) {
                             x = px + 14;
                         } else if (x + w > px + pw - 12) {
                             x = px + 14;
                             y += 20;
                         }
-                        btn(g, label, x, y, mx, my, on, babelColor(Json.str(it, "color", "")), () -> actMap(action, args));
+                        btn(g, bic, label, x, y, mx, my, on, babelColor(Json.str(it, "color", "")), () -> actMap(action, args));
                         if (column) {
                             String note = Json.str(it, "note", "");
                             if (!on && !note.isEmpty())
@@ -948,7 +1105,8 @@ public final class ViewScreen extends Screen {
                 g.fill(bx + 5, by + 2, bx + 6, by + 7, 0xFFFFFFFF);
                 g.fill(bx + 5, by + 8, bx + 6, by + 9, 0xFFFFFFFF);
             }
-            hits.add(new Hit(cx, cy, cx + tw, cy + th, () -> ClientActions.open(sc, "")));
+            final String sarg = Json.str(a, "arg", "");
+            hits.add(new Hit(cx, cy, cx + tw, cy + th, () -> ClientActions.open(sc, sarg)));
             i++;
         }
         int rows = (apps.size() + cols - 1) / cols;
@@ -1162,6 +1320,8 @@ public final class ViewScreen extends Screen {
             return adminInfo(g, mx, my, y, here);
         if (tab.equals("event"))
             return adminEvent(g, mx, my, y, here);
+        if (tab.equals("set"))
+            return adminSettings(g, mx, my, y);
         txt(g, "ボタンを押すとそのコマンドを実行します。入力欄が要るものは、下の「入力」に書いてから押します。結果はチャット欄に出ます。", px + 12, y, DIM);
         y += 16;
         for (Map<String, Object> grp : L(vm, "groups")) {
@@ -1191,6 +1351,101 @@ public final class ViewScreen extends Screen {
             y += 4;
         }
         return y;
+    }
+
+    private static String numTxt(double v) {
+        return v == Math.rint(v) && Math.abs(v) < 9e15 ? String.format("%,d", (long) v) : String.valueOf(Math.round(v * 1000) / 1000.0);
+    }
+
+    /** 数値の設定: グループを選び → 設定を1つ選び → 入力欄の数字を「この値にする」。銀行・ギャング・コンシェルジュ・倉庫番などの数値はすべてここにあります。 */
+    private int adminSettings(GuiGraphicsExtractor g, int mx, int my, int y) {
+        final String group = Json.str(vm, "setGroup", "");
+        txt(g, "グループを選び、変えたい設定を選んで、下の入力欄に数字を書いて「この値にする」を押します。すぐ反映されます。", px + 12, y, DIM);
+        y += 16;
+        int x = px + 10;
+        for (Object o : (List<?>) vm.getOrDefault("setGroups", List.of())) {
+            final String n = String.valueOf(o);
+            int w = font.width(n) + 14;
+            if (x + w > px + pw - 10) {
+                x = px + 10;
+                y += 18;
+            }
+            x += bkChip(g, n, x, y, mx, my, n.equals(group) || group.startsWith(n + "|"), () -> {
+                setSel = "";
+                ClientActions.open("admin", "set|" + n);
+            });
+        }
+        y += 22;
+        final List<Map<String, Object>> machines = L(vm, "setMachines");
+        if (!machines.isEmpty()) {
+            txt(g, "台:", px + 12, y + 3, DIM);
+            x = px + 12 + font.width("台:") + 6;
+            final String base = Json.str(vm, "setBase", "");
+            for (Map<String, Object> mc : machines) {
+                final String mk = Json.str(mc, "key", "");
+                final String ml = Json.str(mc, "label", mk);
+                int w = font.width(ml) + 14;
+                if (x + w > px + pw - 10) {
+                    x = px + 12;
+                    y += 18;
+                }
+                x += bkChip(g, ml, x, y, mx, my, mk.equals(Json.str(vm, "setMachine", "")), () -> {
+                    setSel = "";
+                    ClientActions.open("admin", "set|" + base + "|" + mk);
+                });
+            }
+            y += 22;
+        }
+        Map<String, Object> sel = null;
+        for (Map<String, Object> it : L(vm, "setItems"))
+            if (Json.str(it, "key", "").equals(setSel))
+                sel = it;
+        final String here = "set|" + group;
+        rect(g, px + 8, y, px + pw - 8, y + (sel == null ? 18 : 48), PANEL);
+        if (sel == null) {
+            txt(g, "↓ 変えたい設定をクリックで選びます", px + 14, y + 5, DIM);
+            y += 24;
+        } else {
+            final String key = Json.str(sel, "key", "");
+            txt(g, Json.str(sel, "label", key), px + 14, y + 4, GOLD);
+            txt(g, "いま " + numTxt(Json.d(sel, "value", 0)) + "   既定 " + numTxt(Json.d(sel, "def", 0)) + "   範囲 " + numTxt(Json.d(sel, "min", 0)) + "〜" + numTxt(Json.d(sel, "max", 0)), px + 14, y + 17, TEXT);
+            String note = Json.str(sel, "note", "");
+            if (!note.isEmpty())
+                txt(g, font.plainSubstrByWidth(note, pw - 28), px + 14, y + 30, DIM);
+            y += 52;
+            int bx = px + 12;
+            bx += btn(g, "この値にする", bx, y, mx, my, true, GREEN, () -> act("admin.set", "key", key, "input", input.getValue(), "arg", here));
+            btn(g, "既定に戻す", bx, y, mx, my, true, GOLD, () -> act("admin.setdef", "key", key, "arg", here));
+            y += 24;
+            // -50 -10 -1 / +1 +10 +50 (小数の設定は 0.1・1・5 刻み)。範囲の外には出ません
+            final double cur = Json.d(sel, "value", 0), lo = Json.d(sel, "min", 0), hi = Json.d(sel, "max", 0);
+            boolean whole = Math.abs(lo - Math.rint(lo)) < 1e-9 && Math.abs(hi - Math.rint(hi)) < 1e-9 && Math.abs(Json.d(sel, "def", 0) - Math.rint(Json.d(sel, "def", 0))) < 1e-9
+                    && Math.abs(cur - Math.rint(cur)) < 1e-9;
+            final double u = whole ? 1.0 : 0.1;
+            final double[] ds = {-50 * u, -10 * u, -1 * u, 1 * u, 10 * u, 50 * u};
+            int sx = px + 12;
+            for (final double d : ds) {
+                String lb = (d > 0 ? "+" : "") + (d == Math.rint(d) ? String.valueOf((long) d) : String.valueOf(d));
+                sx += btn(g, lb, sx, y, mx, my, true, d < 0 ? RED : GREEN, () -> {
+                    double nv = Math.max(lo, Math.min(hi, Math.round((cur + d) * 100.0) / 100.0));
+                    act("admin.set", "key", key, "input", nv == Math.rint(nv) ? String.valueOf((long) nv) : String.valueOf(nv), "arg", here);
+                });
+            }
+            y += 24;
+        }
+        for (Map<String, Object> it : L(vm, "setItems")) {
+            final String key = Json.str(it, "key", "");
+            final boolean on = key.equals(setSel);
+            final boolean changed = Math.abs(Json.d(it, "value", 0) - Json.d(it, "def", 0)) > 1e-9;
+            if (on)
+                rect(g, px + 8, y - 1, px + pw - 8, y + 13, 0xFF2A2440);
+            String v = numTxt(Json.d(it, "value", 0));
+            txtR(g, v, px + pw - 14, y + 2, changed ? GOLD : TEXT);
+            txt(g, font.plainSubstrByWidth(Json.str(it, "label", key), pw - 40 - font.width(v)), px + 14, y + 2, on ? GOLD : TEXT);
+            hits.add(new Hit(px + 8, y - 1, px + pw - 8, y + 13, () -> setSel = key));
+            y += 15;
+        }
+        return y + 6;
     }
 
     private int adminPlayer(GuiGraphicsExtractor g, int mx, int my, int y, final String target) {
@@ -1727,8 +1982,9 @@ public final class ViewScreen extends Screen {
         }
         for (Map<String, Object> s : sk) {
             boolean uq = "UNIQUE".equals(Json.str(s, "rarity", ""));
-            txt(g, Json.str(s, "name", ""), L + 8, y, uq ? GOLD : TEXT);
-            y = wrapText(g, Json.str(s, "desc", ""), L + 100, y, W - 108, SUB_TEXT) + 3;
+            skillIcon(g, s, L + 6, y - 5);
+            txt(g, Json.str(s, "name", ""), L + 32, y, uq ? GOLD : TEXT);
+            y = Math.max(wrapText(g, Json.str(s, "desc", ""), L + 130, y, W - 138, SUB_TEXT) + 3, y + 19);
         }
         y += 6;
         return horseCardButtons(g, mx, my, y, L, hid);
@@ -1766,12 +2022,18 @@ public final class ViewScreen extends Screen {
             int ch = 30;
             rect(g, L, y, R, y + ch, 0xF00F1E17);
             g.fill(L + 1, y + 1, L + 4, y + ch - 1, prem ? 0xFFFFC857 : GREEN);
-            txt(g, Json.str(f, "label", item), L + 12, y + 5, prem ? 0xFFFFE08A : TEXT);
-            txt(g, "×" + Json.i(f, "have", 0), L + 12 + font.width(Json.str(f, "label", item)) + 6, y + 5, DIM);
+            String fic = Json.str(f, "icon", "");
+            int tl = PixelIcons.has(fic) ? 34 : 12;
+            if (tl > 12) {
+                Integer fc = PixelIcons.colorOf(fic);
+                PixelIcons.draw(g, fic, L + 12, y + 6, fc != null ? fc : 0xE8EEE9);
+            }
+            txt(g, Json.str(f, "label", item), L + tl, y + 5, prem ? 0xFFFFE08A : TEXT);
+            txt(g, "×" + Json.i(f, "have", 0), L + tl + font.width(Json.str(f, "label", item)) + 6, y + 5, DIM);
             String tx = Json.str(f, "text", "");
-            if (font.width(tx) > W - 130)
-                tx = font.plainSubstrByWidth(tx, W - 134) + "…";
-            txt(g, tx, L + 12, y + 17, SUB_TEXT);
+            if (font.width(tx) > W - 130 - (tl - 12))
+                tx = font.plainSubstrByWidth(tx, W - 134 - (tl - 12)) + "…";
+            txt(g, tx, L + tl, y + 17, SUB_TEXT);
             String lb = "与える";
             int bw = font.width(lb) + 18;
             btn(g, lb, R - bw - 4, y + 7, mx, my, blocked.isEmpty(), GREEN,
@@ -1957,9 +2219,10 @@ public final class ViewScreen extends Screen {
             y += 12;
         }
         for (Map<String, Object> s : sk) {
-            txt(g, "・" + Json.str(s, "name", "") + "  " + Json.str(s, "desc", ""), px + 20, y,
+            skillIcon(g, s, px + 16, y - 5);
+            txt(g, Json.str(s, "name", "") + "  " + Json.str(s, "desc", ""), px + 40, y + 1,
                     "UNIQUE".equals(Json.str(s, "rarity", "")) ? GOLD : TEXT);
-            y += 11;
+            y += 22;
         }
         List<Map<String, Object>> fac = L(vm, "factors");
         if (!fac.isEmpty()) {
@@ -1991,14 +2254,15 @@ public final class ViewScreen extends Screen {
             for (Map<String, Object> s : L(vm, "learnable")) {
                 final String sid = Json.str(s, "id", "");
                 boolean can = Json.i(vm, "sp", 0) >= Json.i(s, "cost", 0);
-                boolean hov = mx >= px + 14 && mx < px + pw - 14 && my >= y && my < y + 11 && my >= bodyTop
+                boolean hov = mx >= px + 14 && mx < px + pw - 14 && my >= y - 5 && my < y + 17 && my >= bodyTop
                         && my < bodyBottom;
-                txt(g, (Json.b(s, "hint", false) ? "★" : "・") + Json.str(s, "name", "") + " [" + Json.i(s, "cost", 0)
-                        + "SP] " + Json.str(s, "desc", ""), px + 18, y, can ? (hov ? GOLD : TEXT) : DIM);
+                skillIcon(g, s, px + 16, y - 5);
+                txt(g, (Json.b(s, "hint", false) ? "★" : "") + Json.str(s, "name", "") + " [" + Json.i(s, "cost", 0)
+                        + "SP] " + Json.str(s, "desc", ""), px + 40, y + 1, can ? (hov ? GOLD : TEXT) : DIM);
                 if (can)
-                    hits.add(new Hit(px + 14, y, px + pw - 14, y + 11,
+                    hits.add(new Hit(px + 14, y - 5, px + pw - 14, y + 17,
                             () -> act("skill.learn", "horse", hid, "skill", sid)));
-                y += 11;
+                y += 22;
                 if (++shown >= 40)
                     break;
             }
@@ -2079,9 +2343,14 @@ public final class ViewScreen extends Screen {
         for (Map<String, Object> f : L(vm, "feeds")) {
             final String item = Json.str(f, "item", "");
             int have = Json.i(f, "have", 0);
-            txt(g, Json.str(f, "label", "") + " ×" + have, px + 18, y + 4, have > 0 ? TEXT : DIM);
+            String fic2 = Json.str(f, "icon", "");
+            if (PixelIcons.has(fic2)) {
+                Integer fc2 = PixelIcons.colorOf(fic2);
+                PixelIcons.draw(g, fic2, px + 14, y - 1, have > 0 ? (fc2 != null ? fc2 : 0xE8EEE9) : 0x55605A);
+            }
+            txt(g, Json.str(f, "label", "") + " ×" + have, px + 36, y + 4, have > 0 ? TEXT : DIM);
             txt(g, "疲労-" + Json.i(f, "fatigue", 0)
-                    + (Json.i(f, "buffKind", -1) >= 0 ? "  強化×" + Json.d(f, "buffMul", 1) : ""), px + 170, y + 4, DIM);
+                    + (Json.i(f, "buffKind", -1) >= 0 ? "  強化×" + Json.d(f, "buffMul", 1) : ""), px + 190, y + 4, DIM);
             btn(g, "与える", px + pw - 70, y, mx, my, have > 0, GREEN, () -> act("feed", "horse", hid, "item", item));
             y += 20;
         }

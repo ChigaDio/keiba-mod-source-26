@@ -197,10 +197,11 @@ public class BabelTests {
             Babel.Res r = b.slot(c, cn, false, 100, now, rng);
             check(r.ok, "スロット1回");
             long delta = b.chips(c) - cb;
-            check(delta == Json.l(r.data, "payout", -1) - 100, "チップの増減は 払戻-賭け金");
-            spent += 100; won += Json.l(r.data, "payout", 0);
+            check(delta == Json.l(r.data, "payout", -1) - Json.l(r.data, "charged", -1), "チップの増減は 払戻-かかった賭け金");
+            spent += Json.l(r.data, "charged", 0); won += Json.l(r.data, "payout", 0);
         }
         check(won / (double) spent > 0.8 && won / (double) spent < 1.1, "スロットの還元率: " + won / (double) spent);
+        b.slotRelease("2:0", c, now, rng);   // 途中のボーナスは精算して席を空ける
         Babel.P pl = b.player(c);
         check(pl.plays >= 20000 && pl.totalBet >= spent && pl.totalWon >= won, "遊んだ記録");
         b.adminChips(c, -b.chips(c));
@@ -258,6 +259,62 @@ public class BabelTests {
         for (int i = 0; i < 200; i++) b.slot(c, cn, false, 5, now, rng);
         check(b.player(c).bigWins > 0, "大当たりの回数が数えられる");
         TradeSettings.reset();
+
+        // ---- カジノKPI・台のデータカウンタ
+        {
+            b.adminChips(c, 1_000_000);
+            Map<String, Object> k0 = b.casinoKpi(now);
+            long rl0 = Json.l(Json.obj(k0, "rl"), "n", 0), bj0 = Json.l(Json.obj(k0, "bj"), "n", 0), sl0 = Json.l(Json.obj(Json.obj(k0, "slot"), "normal"), "games", 0);
+            String mk = Babel.slotKey(2, 7);
+            long g0 = b.slotMachine(mk).games;
+            for (int i = 0; i < 40; i++) b.slot(c, cn, false, mk, 5, now, rng);
+            Slot.Machine mm = b.slotMachine(mk);
+            check(mm.games - g0 == 40, "KPI: 台の総回転が増える " + (mm.games - g0));
+            check(mm.diff() == mm.sumOut - mm.sumBet && mm.todayGames() == 40 && mm.todayDiff() == mm.diff(), "KPI: 差枚と当日の数え方 " + mm.todayGames());
+            check(mm.maxOut >= 0 && mm.dayKey == Jobs.dayKey(now) && mm.maxOut <= mm.sumOut, "KPI: 日の区切りと最大払出");
+            Map<String, Object> pi = mm.publicInfo();
+            check(pi.containsKey("diff") && pi.containsKey("today") && pi.containsKey("maxOut") && pi.containsKey("prev"), "KPI: お客さんに見せる台データに差枚・当日・最大がある");
+            check(!pi.containsKey("setting") && !pi.containsKey("flag"), "KPI: 台データに設定・内部当選は出ない");
+            // 日が変わると、前日の数字にまわる
+            long beforeG = mm.todayGames();
+            mm.roll(Jobs.dayKey(now) + 1);
+            check(mm.prevG == beforeG && mm.todayGames() == 0 && mm.todayDiff() == 0, "KPI: 日が変わると前日にまわる");
+            // ルーレットとブラックジャックの集計
+            List<Casino.RlBet> rb = Arrays.asList(new Casino.RlBet("red", 0, 10));
+            int rlOk = 0; for (int i = 0; i < 12; i++) if (b.roulette(c, cn, false, rb, now, rng).ok) rlOk++;
+            int bjOk = 0;
+            for (int i = 0; i < 6; i++) {
+                Babel.Res dl = b.bjDeal(c, cn, false, 10, now, rng);
+                if (!dl.ok) continue;
+                for (int k = 0; k < 8 && b.bjOf(c) != null; k++) b.bjAct(c, cn, "stand", now, rng);
+                bjOk++;
+            }
+            Map<String, Object> k1 = b.casinoKpi(now);
+            Map<String, Object> rl = Json.obj(k1, "rl"), bj = Json.obj(k1, "bj"), nm = Json.obj(Json.obj(k1, "slot"), "normal");
+            check(Json.l(rl, "n", 0) - rl0 == rlOk && rlOk > 0, "KPI: ルーレットの回数 " + rlOk);
+            check(Json.l(rl, "bet", 0) >= rlOk * 10L && Json.l(rl, "out", 0) >= 0 && Json.l(rl, "diff", 0) == Json.l(rl, "out", 0) - Json.l(rl, "bet", 0), "KPI: ルーレットの賭け・払い戻し・差枚");
+            check(Json.l(bj, "n", 0) - bj0 == bjOk && bjOk > 0, "KPI: ブラックジャックの回数 " + bjOk);
+            check(Json.l(bj, "win", 0) + Json.l(bj, "push", 0) + Json.l(bj, "lose", 0) == Json.l(bj, "n", 0), "KPI: ブラックジャックの勝ち・引分・負けの合計が回数と同じ");
+            check(Json.l(nm, "games", 0) - sl0 >= 40, "KPI: スロット全体の回転数が増える");
+            check(Json.list(k1, "days").size() == 14, "KPI: 14日ぶんの推移");
+            Map<String, Object> today = Json.obj0(Json.list(k1, "days").get(13));
+            check(Json.l(Json.obj(today, "slot"), "n", 0) >= 40 && Json.l(Json.obj(today, "rl"), "n", 0) >= rlOk, "KPI: きょうの推移に入る");
+            // データカウンタ
+            Map<String, Object> cn1 = b.slotCounter(mk, now);
+            List<Object> ln = Json.list(cn1, "lines");
+            check(ln.size() == 6 && Json.list(cn1, "colors").size() == 6, "カウンタ: 6行");
+            check(String.valueOf(ln.get(0)).contains("7番台"), "カウンタ: 台番号が出る: " + ln.get(0));
+            check(String.valueOf(ln.get(1)).contains("総回転") && String.valueOf(ln.get(3)).contains("BIG") && String.valueOf(ln.get(5)).contains("差枚"), "カウンタ: 総回転・BIG・差枚が出る");
+            String vipMk = Babel.slotKey(3, 2);
+            check(String.valueOf(Json.list(b.slotCounter(vipMk, now), "lines").get(3)).contains("AT"), "カウンタ: スマスロはCZ/AT/ZERO");
+            check(String.valueOf(Json.list(b.slotCounter(vipMk, now), "lines").get(0)).contains("VIP"), "カウンタ: VIPの表示");
+            String all = String.valueOf(cn1);
+            check(!all.contains("設定") && !all.contains("内部"), "カウンタ: 設定・内部当選は出さない");
+            BabelPlan bpl = new BabelPlan(0, 64, 0);
+            int[] p1 = bpl.slotPos(2, 1), p13 = bpl.slotPos(2, 13), pv = bpl.slotPos(3, 12);
+            check(p1 != null && p13 != null && pv != null && p1[3] == 1 && p13[3] == -1 && p1[2] != p13[2] && bpl.slotPos(3, 13) == null && bpl.slotPos(2, 25) == null, "カウンタの位置: 向きと範囲");
+            check(Json.list(b.adminView(), "slots").size() == 36 && Json.obj(b.adminView(), "kpi").containsKey("days"), "管理画面にKPIが入る");
+        }
 
         // ---- 景品
         List<Babel.Prize> pz = b.prizes();

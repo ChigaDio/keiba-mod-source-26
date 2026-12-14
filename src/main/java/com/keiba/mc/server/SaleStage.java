@@ -98,6 +98,13 @@ public final class SaleStage {
             if (h.location != Location.SALE)
                 relocQ.add(h.id);
         };
+        ks.data().board.onMoved = t.trade.onMoved;   // ジョブ依頼ボード(血統探し)で馬を引き渡したときも、牧場の居場所を直す
+        ks.data().fair.announce = msg -> {   // ジョブフェスの開始・終了のお知らせ
+            ks.server().execute(() -> {   // メインスレッドで送る
+                for (net.minecraft.server.level.ServerPlayer sp : ks.server().getPlayerList().getPlayers())
+                    sp.sendSystemMessage(net.minecraft.network.chat.Component.literal(msg));
+            });
+        };
         t.sales.hook = (e, kind) -> {
             Ev ev = new Ev();
             ev.eventId = e.id;

@@ -101,6 +101,24 @@ public class BabelWebTests {
         Resp rl2 = adm("POST", "babel/release", Json.map("number", 601));
         check(!Json.b(rl2.j, "ok", true), "空いている部屋は空けられない");
 
+        // スロットの台の設定(1〜6)
+        {
+            Map<String, Object> g0 = adm("GET", "babel", null).j;
+            List<Object> slots = Json.list(g0, "slots");
+            check(slots.size() == 36 && Json.i(Json.obj0(slots.get(0)), "setting", 0) == Json.i(g0, "slotDefault", -1), "台の一覧(36台)と標準の設定が返る");
+            Resp s1 = adm("POST", "babel/slot", Json.map("key", "2:5", "setting", 6));
+            check(Json.b(s1.j, "ok", false) && hub.babel.slotMachine("2:5").setting == 6, "台の設定を変えられる");
+            Resp s2 = adm("POST", "babel/slot", Json.map("key", "2:5", "setting", 9));
+            check(!Json.b(s2.j, "ok", true), "7以上は断る");
+            Resp s3 = adm("POST", "babel/slot", Json.map("key", "2:77", "setting", 3));
+            check(!Json.b(s3.j, "ok", true), "ない台は断る");
+            Resp s4 = adm("POST", "babel/slot-all", Json.map("floor", 3, "setting", 1));
+            check(Json.b(s4.j, "ok", false) && hub.babel.slotMachine("3:12").setting == 1 && hub.babel.slotMachine("2:5").setting == 6, "階ごとにまとめて変えられる");
+            boolean found = false;
+            for (Object o : Json.list(adm("GET", "babel", null).j, "slots")) { Map<String, Object> m = Json.obj0(o); if ("2:5".equals(Json.str(m, "key", "")) && Json.i(m, "setting", 0) == 6) found = true; }
+            check(found, "一覧に反映される");
+        }
+
         // 景品
         List<Object> pz = new ArrayList<>(Json.list(adm("GET", "babel", null).j, "prizes"));
         pz.add(Json.map("id", "x1", "name", "テスト景品", "item", "minecraft:apple", "count", 3, "chips", 7));

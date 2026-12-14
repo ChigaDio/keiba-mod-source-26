@@ -29,6 +29,8 @@ public interface Store {
     String NS_NOTICES = "notices";
     String NS_ACCOUNTS = "accounts";
     String NS_STOCK = "stock";
+    /** バベルの塔のコンシェルジュ・倉庫番(部屋の記録・ルームサービスの注文) */
+    String NS_CONC = "concierge";
     String NS_KPI_EVENTS = "kpi_events";
     String NS_KPI_DAYS = "kpi_days";
     String NS_KPI_USERS = "kpi_users";
@@ -39,6 +41,9 @@ public interface Store {
     String NS_LISTINGS = "listings";
     /** 裏パスポート・闇市(プレイヤーごとのランク・持ち物・話しかけた回数) */
     String NS_BLACK = "black";
+    /** 銀行の預金口座(キー=プレイヤーUUID) */
+    String NS_BANK = "bank";
+    String NS_GANG = "gang";
 
     void put(String ns, String id, String json);
 

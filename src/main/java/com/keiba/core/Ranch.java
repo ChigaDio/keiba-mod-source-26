@@ -103,14 +103,42 @@ public final class Ranch {
 
     // ------------------------------------------------------------------ 訓練・放牧
 
-    public synchronized Res train(String uuid, String horseId, Training.Kind k, long now) {
+    public synchronized Res train(String uuid, String horseId, Training.Kind k, long now) { return train(uuid, horseId, k, now, null); }
+
+    /** 調教師(ジョブ)が、預かっている馬を調教する。牧場の施設は馬主のもの、腕は調教師のランクと能力から。 */
+    public synchronized Res trainBy(String pro, String horseId, Training.Kind k, long now) {
+        Jobs.Contract c = data.jobs.trainerOf(pro, horseId);
+        if (c == null) return Res.fail("その馬は、あなたが預かっている馬ではありません");
+        Res r = train(c.owner, horseId, k, now, data.jobs.trainerFor(pro, now));
+        if (r.ok) {
+            data.jobs.trainerActed(pro, now);
+            Horse h = data.horse(horseId);
+            data.log.add(c.owner, "job", "🏋 調教師の " + Players.nameOf(data, pro) + " さんが " + (h == null ? "馬" : h.name) + " を調教しました(" + (k == Training.Kind.REST ? "放牧" : k.label) + ")", now);
+        }
+        return r;
+    }
+
+    /** 調教師(ジョブ)が、預かっている馬にエサをやる。エサは馬主の倉庫のものを使う。 */
+    public synchronized Res feedBy(String pro, String horseId, String feedId, long now) {
+        Jobs.Contract c = data.jobs.trainerOf(pro, horseId);
+        if (c == null) return Res.fail("その馬は、あなたが預かっている馬ではありません");
+        Res r = feed(c.owner, horseId, feedId, now);
+        if (r.ok) {
+            data.jobs.trainerActed(pro, now);
+            Horse h = data.horse(horseId);
+            data.log.add(c.owner, "job", "🍎 調教師の " + Players.nameOf(data, pro) + " さんが " + (h == null ? "馬" : h.name) + " にエサをやりました", now);
+        }
+        return r;
+    }
+
+    public synchronized Res train(String uuid, String horseId, Training.Kind k, long now, Training.Trainer tr) {
         Horse h = owned(uuid, horseId);
         if (h == null) return Res.fail("あなたの馬ではありません");
         String b = busy(h); if (b != null) return Res.fail(b);
         refresh(h, now);
         Farm farm = Farm.load(data.store, uuid);
         double lv = k == Training.Kind.REST ? farm.level(Farm.Facility.PADDOCK) : farm.effectiveLevel(k.stat);
-        Training.Result r = Training.train(h, k, lv, null, now, new Rng(rng.nextLong()));
+        Training.Result r = Training.train(h, k, lv, tr, now, new Rng(rng.nextLong()));
         data.saveHorse(h);
         if (!r.ok) return Res.fail(r.message);
         data.kpi.log(k == Training.Kind.REST ? "rest" : "train", uuid, nameOf(h), h.id, 0, k.name() + (r.injured ? " 怪我" : ""), src, now);

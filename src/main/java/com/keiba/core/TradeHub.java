@@ -10,6 +10,8 @@ public final class TradeHub {
     public final ProducerFarms farms;
     public final Exchange exchange;
     public final Babel babel;
+    /** コンシェルジュ・倉庫番(清掃・朝の届け物・ルームサービス・通報・迷子の馬) */
+    public final Concierge conc;
     public final Stocks stocks;
     /** 闇市(裏パスポート・特殊アイテム) */
     public final BlackMarket black;
@@ -24,6 +26,7 @@ public final class TradeHub {
         farms = new ProducerFarms(data, eco, trade, cpus);
         exchange = new Exchange(data.store, eco, data.kpi);
         babel = new Babel(data.store, eco, data.kpi);
+        conc = new Concierge(data.store, eco, babel, data.log, data.kpi);
         stocks = new Stocks(data.store, eco);
         black = new BlackMarket(data, eco, scheduler);
         data.letters.black = black; data.letters.eco = eco; data.invoices.black = black;
@@ -55,6 +58,7 @@ public final class TradeHub {
     /** 初回だけ、見本のコンピューター馬主とセール会場を作る(管理画面で自由に直せる)。 */
     public void seedDefaults(long now) {
         seedTrade(now);
+        seedWild();
         seedFarms(now);
         stocks.seedDefaults(now);
     }
@@ -65,6 +69,19 @@ public final class TradeHub {
         data.store.putMap(Store.NS_META, "farmseeded", Json.map("done", true));
         if (!farms.list().isEmpty()) return;
         DefaultOwners.seed(cpus, false, true, now);
+    }
+
+    /** 馬探屋専用セリ(野生から捕まえた馬だけ)。初回の起動で1度だけ作る(管理画面で消しても、また作らない)。 */
+    private void seedWild() {
+        if (data.store.getMap(Store.NS_META, "wildvenueseeded") != null) return;
+        data.store.putMap(Store.NS_META, "wildvenueseeded", Json.map("done", true));
+        for (SaleVenue v : sales.venues()) if (v.wildOnly) return;
+        SaleVenue sv = new SaleVenue();
+        sv.id = "wild"; sv.name = "ワイルドホース・ハンターズセール";
+        sv.description = "馬探屋が野生から捕まえた馬だけが並ぶ、専用のセリ。";
+        sv.wildOnly = true; sv.maxLots = 16; sv.minReserve = 300_000;
+        sv.intervalMin = 120; sv.offsetMin = 45; sv.listingMin = 60;
+        sales.saveVenue(sv);
     }
 
     private void seedTrade(long now) {

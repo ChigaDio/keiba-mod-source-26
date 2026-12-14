@@ -87,7 +87,7 @@ public final class SaleCommands {
                                         net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
                         .then(Commands.argument("venue", StringArgument.word()).suggests(VENUES)
                                 .executes(c -> open(c, 10))
-                                .then(Commands.argument("minutes", IntegerArgument.integer(0, 1440))
+                                .then(Commands.argument("minutes", IntegerArgument.integer(0, 1440)).suggests(Sug.of("5", "10", "30", "60"))
                                         .executes(c -> open(c, IntegerArgument.getInteger(c, "minutes"))))))
                 .then(Commands.literal("cancel")
                         .requires(net.minecraft.commands.Commands
@@ -156,8 +156,8 @@ public final class SaleCommands {
                                 .hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(
                                         net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
                         .then(Commands.argument("farm", StringArgument.word()).suggests(FARMS)
-                                .then(Commands.argument("player", StringArgument.word())
-                                        .then(Commands.argument("points", IntegerArgument.integer(-100000, 100000))
+                                .then(Commands.argument("player", StringArgument.word()).suggests(Sug.PLAYERS)
+                                        .then(Commands.argument("points", IntegerArgument.integer(-100000, 100000)).suggests(Sug.of("10", "50", "100"))
                                                 .executes(SaleCommands::farmFriend))))));
         l.add(Commands.literal("exchange").executes(SaleCommands::exchangeRates)
                 .then(Commands.literal("rates").executes(SaleCommands::exchangeRates))
@@ -175,7 +175,7 @@ public final class SaleCommands {
                         .requires(net.minecraft.commands.Commands
                                 .hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(
                                         net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
-                        .then(Commands.argument("id", StringArgument.word())
+                        .then(Commands.argument("id", StringArgument.word()).suggests(Sug.SHOPS)
                                 .executes(SaleCommands::exchangeRemove))));
         l.add(Commands.literal("cpu")
                 .requires(net.minecraft.commands.Commands
@@ -184,6 +184,7 @@ public final class SaleCommands {
                 .then(Commands.literal("list").executes(SaleCommands::cpuList))
                 .then(Commands.literal("run").executes(SaleCommands::cpuRun)));
         l.addAll(BabelCommands.nodes());
+        l.addAll(JobCommands.nodes());
         return l;
     }
 

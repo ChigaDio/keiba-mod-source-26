@@ -99,6 +99,22 @@ public final class Skill {
 
     public boolean isUnique() { return rarity == Rarity.UNIQUE; }
 
+    /** 属性(効果の種類)ごとのアイコン名。web/icons.css・タブレットの PixelIcons と同じ名前。最初の効果で決まる。 */
+    public String iconKind() {
+        if (effects.isEmpty()) return "sk_stat";
+        for (Effect e : effects) if (e.type == EffectType.SPEED_DEBUFF || e.type == EffectType.ACCEL_DEBUFF) return "sk_debuff";
+        switch (effects.get(0).type) {
+            case TARGET_SPEED: return "sk_speed";
+            case CURRENT_SPEED: case ACCEL: return "sk_accel";
+            case HP_RECOVER: return "sk_recover";
+            case LANE_SPEED: return "sk_lane";
+            case START_DELAY: return "sk_start";
+            case CALM: return "sk_calm";
+            case STAT_BUFF: return "sk_stat";
+            default: return "sk_speed";
+        }
+    }
+
     /** 賢さによる発動確率(0〜1)。固有スキルは 1。 */
     public double activationRate(double wit) {
         if (rarity == Rarity.UNIQUE) return 1.0;

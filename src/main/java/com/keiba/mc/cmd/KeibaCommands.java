@@ -116,7 +116,7 @@ public final class KeibaCommands {
                                         .executes(KeibaCommands::ranchDemolish))))
                 .then(Commands.literal("watch")
                         .executes(c -> watch(c, 8, 0))
-                        .then(Commands.argument("mode", IntegerArgument.integer(-1, 8))
+                        .then(Commands.argument("mode", IntegerArgument.integer(-1, 8)).suggests(Sug.of("-1", "0", "1", "2", "3"))
                                 .executes(c -> watch(c, IntegerArgument.getInteger(c, "mode"), 0))
                                 .then(Commands.argument("number", IntegerArgument.integer(0, 30))
                                         .executes(c -> watch(c, IntegerArgument.getInteger(c, "mode"),

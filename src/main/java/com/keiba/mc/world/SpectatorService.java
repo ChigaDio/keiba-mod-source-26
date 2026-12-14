@@ -41,6 +41,7 @@ public final class SpectatorService {
         int pick;
         String pickName = "";
         long bet;
+        com.keiba.core.Gang.Watch gang; // ギャングの手下(見た目はスーツ姿で、組織の名前を出す)
         Vec3 target;
         boolean reacted;
         Vec3 seat; // スタンドの席(一度決めたら動かさない)
@@ -165,7 +166,7 @@ public final class SpectatorService {
             if (c == null) {
                 if (!open || !playerNear(pr.venue))
                     continue;
-                c = spawnCrowd(pr, count, now);
+                c = spawnCrowd(pr, inst.id, count, now);
                 if (c == null)
                     continue;
                 crowds.put(inst.id, c);
@@ -203,7 +204,7 @@ public final class SpectatorService {
         return false;
     }
 
-    private Crowd spawnCrowd(RaceFactory.Prepared pr, int count, long now) {
+    private Crowd spawnCrowd(RaceFactory.Prepared pr, String instId, int count, long now) {
         ServerLevel lv = ks.levelOf(pr.venue);
         Vec3 t = VenueGeometry.spot(pr.venue, "ticket");
         if (!lv.isLoaded(BlockPos.containing(t)))
@@ -218,6 +219,18 @@ public final class SpectatorService {
             s.bet = BETS[rnd.nextInt(BETS.length)];
             c.specs.add(s);
         }
+        // ギャングの手下(このレースに賭けた者)も観客に混ざる(本物の賭けと同じ馬・額を応援する)
+        try {
+            for (com.keiba.core.Gang.Watch w : ks.data().gang.watchers(instId)) {
+                Spec s = new Spec();
+                s.spawnAt = now + c.specs.size() * 450L;
+                s.pick = w.pick;
+                s.pickName = nameOf(pr, w.pick);
+                s.bet = w.stake;
+                s.gang = w;
+                c.specs.add(s);
+            }
+        } catch (RuntimeException e) { /* 手下の観戦は演出なので、失敗してもレースの観客は出す */ }
         return c;
     }
 
@@ -243,7 +256,7 @@ public final class SpectatorService {
         return "";
     }
 
-    private KeibaNpcEntity spawnNpc(ServerLevel lv, Vec3 at) {
+    private KeibaNpcEntity spawnNpc(ServerLevel lv, Vec3 at, com.keiba.core.Gang.Watch gw) {
         KeibaNpcEntity n = ModEntities.NPC.get().create(lv, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         if (n == null)
             return null;
@@ -251,8 +264,15 @@ public final class SpectatorService {
         n.setPos(at.x, at.y, at.z);
         n.setYRot(rnd.nextFloat() * 360f);
         n.setXRot(0f);
-        n.setRole(KeibaNpcEntity.Role.SPECTATOR);
-        n.setSilks(randomColor());
+        if (gw != null) {
+            n.setRole(KeibaNpcEntity.Role.GANG_MEMBER);
+            n.setSilks(gw.rgb);
+            n.setSilkCode("g" + gw.look);
+            n.setDisplayName("§7[" + gw.orgName + "] §f" + gw.npcName);
+        } else {
+            n.setRole(KeibaNpcEntity.Role.SPECTATOR);
+            n.setSilks(randomColor());
+        }
         n.setIdleWander(false);
         lv.addFreshEntity(n);
         return n;
@@ -277,7 +297,7 @@ public final class SpectatorService {
                 if (s.npc == null) {
                     if (now < s.spawnAt || done)
                         continue;
-                    s.npc = spawnNpc(lv, ticket.add(rnd.nextDouble() * 2 - 1, 0, rnd.nextDouble() * 2 - 1));
+                    s.npc = spawnNpc(lv, ticket.add(rnd.nextDouble() * 2 - 1, 0, rnd.nextDouble() * 2 - 1), s.gang);
                     if (s.npc == null) {
                         s.phase = Phase.LEAVE;
                         continue;

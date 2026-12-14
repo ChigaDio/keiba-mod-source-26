@@ -102,7 +102,19 @@ public final class VenueGeometry {
         return new double[] { w[0], origin(v)[1] + 1.0, w[1], yawOf(v, p[2]) };
     }
 
+    /**
+     * 競馬場が使える状態か(場所が決まり、施設の記録があり、生成の最中ではない)。
+     * 建てていない・建築の途中の競馬場に馬やNPCを置くと、何もない空中や地下(原点付近のバベルの下など)に出てしまう。
+     */
+    public static boolean ready(Venue v) {
+        return v != null && v.origin != null && v.origin.length >= 3 && !v.spots.isEmpty() && !v.courses.isEmpty()
+                && !TrackBuilder.isBuilding(v);
+    }
+
+    /** 施設の位置。建てていない・建築の途中なら null(置き場所が無いものとして扱う)。 */
     public static Vec3 spot(Venue v, String key) {
+        if (TrackBuilder.isBuilding(v))
+            return null;
         int[] p = v.spots.get(key);
         if (p == null || p.length < 3)
             return null;

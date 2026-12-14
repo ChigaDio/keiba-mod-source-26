@@ -55,6 +55,9 @@ public final class Horse {
     /** 血統表(Sosa番号 1..31。0番は未使用)。要素は "id|名前" 形式、空文字=不明 */
     public String[] ped = new String[32];
     public boolean wild;   // 野生/デフォルト由来(牧場主が不在の馬)
+    public boolean caught; // 馬探屋が野生から捕まえた馬(野生専用のセリに出せる)
+    public String look = "";   // 特殊な姿("dragon#2" など。DummyLook)。空=ふつうの馬
+    public int wildQ;      // 捕まえたときの素質ランク(1〜5)。血統探しの依頼の条件に使う。0=不明
 
     // ---- 能力 ----
     public Stats stats = new Stats(30, 30, 30, 30, 30);
@@ -234,7 +237,7 @@ public final class Horse {
         if (!breederUuid.isEmpty()) { m.put("breederUuid", breederUuid); m.put("breederName", breederName); }
         if (menko.present()) m.put("menko", menko.toMap());
         m.put("sireId", sireId); m.put("damId", damId); m.put("sireName", sireName); m.put("damName", damName);
-        m.put("lineage", lineage); m.put("wild", wild); m.put("renamed", renamed);
+        m.put("lineage", lineage); m.put("wild", wild); m.put("renamed", renamed); if (caught) m.put("caught", true); if (look != null && !look.isEmpty()) m.put("look", look); if (wildQ > 0) m.put("wildQ", (long) wildQ);
         List<Object> pl = new ArrayList<>();
         for (String x : ped) pl.add(x == null ? "" : x);
         m.put("ped", pl);
@@ -276,7 +279,7 @@ public final class Horse {
         if (m.get("menko") instanceof java.util.Map) h.menko = Livery.Menko.fromMap(Json.obj(m, "menko"));
         h.sireId = Json.str(m, "sireId", ""); h.damId = Json.str(m, "damId", "");
         h.sireName = Json.str(m, "sireName", ""); h.damName = Json.str(m, "damName", "");
-        h.lineage = Json.str(m, "lineage", ""); h.wild = Json.b(m, "wild", false); h.renamed = Json.b(m, "renamed", false);
+        h.lineage = Json.str(m, "lineage", ""); h.wild = Json.b(m, "wild", false); h.renamed = Json.b(m, "renamed", false); h.caught = Json.b(m, "caught", false); h.look = Json.str(m, "look", ""); h.wildQ = Json.i(m, "wildQ", 0);
         List<Object> pl = Json.list(m, "ped");
         for (int i = 0; i < Math.min(32, pl.size()); i++) h.ped[i] = pl.get(i) == null ? "" : pl.get(i).toString();
         h.stats = Stats.fromMap(Json.obj(m, "stats")); h.potential = Stats.fromMap(Json.obj(m, "potential")); h.nat = m.get("nat") == null ? null : Stats.fromMap(Json.obj(m, "nat"));

@@ -152,6 +152,13 @@ public final class Babel {
     }
 
     public synchronized RoomDoc roomDoc(int number) { return RoomDoc.fromMap(number, store.getMap(NS_ROOMS, String.valueOf(number))); }
+    /** 誰かが借りている部屋の番号(管理者の入力の予測変換用)。 */
+    public synchronized List<Integer> occupiedRooms() {
+        List<Integer> l = new ArrayList<>();
+        for (String id : store.ids(NS_ROOMS)) { try { int n = Integer.parseInt(id); if (!roomDoc(n).vacant()) l.add(n); } catch (NumberFormatException ignored) { } }
+        Collections.sort(l);
+        return l;
+    }
     private void saveRoom(RoomDoc d) { store.putMap(NS_ROOMS, String.valueOf(d.number), d.toMap()); }
 
     public synchronized List<RoomDoc> roomsOf(String uuid) {
@@ -447,6 +454,15 @@ public final class Babel {
         return null;
     }
 
+    private String checkSlotBet(P p, Slot.Machine m, long bet, boolean vip) {
+        if (!enabled()) return "バベルの塔は今お休みです";
+        if (vip && !p.passport) return "ハイランクパスポートが必要です";
+        if (bet < slotMin(m, vip)) return "この台の賭け金は最低 " + slotMin(m, vip) + "枚からです";
+        if (bet > slotMax(m, vip)) return "この台の賭け金は最高 " + slotMax(m, vip) + "枚までです";
+        if (p.chips < bet) return "チップが足りません(いま" + p.chips + "枚)";
+        return null;
+    }
+
     private void settle(P p, String gameName, long stake, long payout, long now) {
         p.chips += payout; p.plays++; p.totalBet += stake; p.totalWon += payout;
         if (payout >= TradeSettings.l("casino.bigWinChips") && payout > stake) {
@@ -455,17 +471,223 @@ public final class Babel {
         }
     }
 
+    // ================================================================== スロットの台
+    public static final String NS_SLOTS = "babelslots";
+    private final Map<String, String[]> slotOcc = new HashMap<>();   // 台 → {uuid, 名前}(いま打っている人。保存しない)
+    private final Map<String, Long> slotOccAt = new HashMap<>();
+
+    /** 台の番号(階:番号)。2階=通常カジノ24台、3階=ハイランク12台。 */
+    public static String slotKey(int floor, int id) { return floor + ":" + id; }
+    public static int slotDefaultSetting() { return Slot.clampSetting(TradeSettings.l("casino.slotDefaultSetting")); }
+
+    /** 3階(ハイランク)の台は、ふつうの台とは別の、スマスロ「NEON ZERO」。 */
+    public static boolean isSmartKey(String key) { return key != null && key.startsWith("3:"); }
+
+    public synchronized Slot.Machine slotMachine(String key) {
+        Map<String, Object> mm = store.getMap(NS_SLOTS, key);
+        return isSmartKey(key) ? SmartSlot.Machine.fromMap(mm, slotDefaultSetting()) : Slot.Machine.fromMap(mm, slotDefaultSetting());
+    }
+
+    /** 台ごとの賭け金の範囲(台の個別設定があればそちら)。 */
+    public static long slotMin(Slot.Machine m, boolean vip) { long v = Math.round(m.ov("minBet", 0)); return v > 0 ? v : limitMin("slot", vip); }
+    public static long slotMax(Slot.Machine m, boolean vip) { long v = Math.round(m.ov("maxBet", 0)); return v > 0 ? v : limitMax("slot", vip); }
+    private void saveMachine(String key, Slot.Machine m) { store.putMap(NS_SLOTS, key, m.toMap()); }
+
+    /** 台に座れるか。座れるなら席を取って null、ほかの人が打っているなら理由を返す。 */
+    public synchronized String slotClaim(String key, String uuid, String name, long now, Random rng) {
+        String[] o = slotOcc.get(key);
+        long idle = Math.max(10, TradeSettings.l("casino.slotIdleSec")) * 1000L;
+        if (o != null && !o[0].equals(uuid)) {
+            if (now - slotOccAt.getOrDefault(key, 0L) < idle) return "この台は、" + (o[1].isEmpty() ? "ほかのお客さん" : o[1] + " さん") + "が打っています";
+            slotRelease(key, o[0], now, rng);   // 放置された席は、打ち切って空ける
+        }
+        Slot.Machine m = slotMachine(key);
+        if (m.inBonus() && !m.owner.isEmpty() && !m.owner.equals(uuid)) { slotFinish(key, m, now, rng); }   // 前の人のボーナスが残っていたら精算
+        slotOcc.put(key, new String[]{uuid, name == null ? "" : name}); slotOccAt.put(key, now);
+        return null;
+    }
+
+    /** その台を打っている人の名前(いなければ null)。 */
+    public synchronized String slotOccupant(String key) { String[] o = slotOcc.get(key); return o == null ? null : o[1].isEmpty() ? "?" : o[1]; }
+
+    /** 台 → いま座っている人のUUID。 */
+    public synchronized Map<String, String> slotOccupants() {
+        Map<String, String> m = new LinkedHashMap<>();
+        for (Map.Entry<String, String[]> e : slotOcc.entrySet()) m.put(e.getKey(), e.getValue()[0]);
+        return m;
+    }
+
+    /** 進行中のボーナスを最後まで消化して、持ち主に払い出す。 */
+    private long slotFinish(String key, Slot.Machine m, long now, Random rng) {
+        if (!m.inBonus()) return 0;
+        String owner = m.owner;
+        long total0 = m.bonusTotal;
+        long pay = Slot.autoFinish(m, rng, payoutPct());
+        long all = total0 + pay;
+        if (pay > 0) { kpiAdd("slot", 0, pay, now); m.maxOut = Math.max(m.maxOut, all); }
+        if (!owner.isEmpty()) {
+            P p = player(owner);
+            p.chips += pay; p.totalWon += pay;
+            if (all >= TradeSettings.l("casino.bigWinChips")) { p.bigWins++; log("casino_big", owner, p.name, all, "スロット ボーナス合計 " + all + "枚", now); }
+            save(p);
+        }
+        m.owner = "";
+        saveMachine(key, m);
+        return pay;
+    }
+
+    /** 席を立つ・ログアウト・放置: 進行中のボーナスは自動で消化して精算し、席を空ける(使用中のしるしを外す)。 */
+    public synchronized long slotRelease(String key, String uuid, long now, Random rng) {
+        String[] o = slotOcc.get(key);
+        if (o == null || !o[0].equals(uuid)) return 0;
+        long pay = slotFinish(key, slotMachine(key), now, rng);
+        slotOcc.remove(key); slotOccAt.remove(key);
+        return pay;
+    }
+
+    /** その人が座っている台をすべて空ける(強制ログアウト・切断のとき)。空けた台の数。 */
+    public synchronized int slotReleaseAll(String uuid, long now, Random rng) {
+        int n = 0;
+        for (String k : new ArrayList<>(slotOcc.keySet())) {
+            String[] o = slotOcc.get(k);
+            if (o != null && o[0].equals(uuid)) { slotRelease(k, uuid, now, rng); n++; }
+        }
+        return n;
+    }
+
+    /** 放置された席を空ける(毎分ぐらい呼ぶ)。 */
+    public synchronized int slotSweep(long now, Random rng) {
+        int n = 0;
+        long idle = Math.max(10, TradeSettings.l("casino.slotIdleSec")) * 1000L;
+        for (String k : new ArrayList<>(slotOcc.keySet())) {
+            String[] o = slotOcc.get(k);
+            if (o != null && now - slotOccAt.getOrDefault(k, 0L) >= idle) { slotRelease(k, o[0], now, rng); n++; }
+        }
+        return n;
+    }
+
     public synchronized Res slot(String uuid, String name, boolean vip, long bet, long now, Random rng) {
+        return slot(uuid, name, vip, slotKey(vip ? 3 : 2, 0), bet, now, rng);
+    }
+
+    public synchronized Res slot(String uuid, String name, boolean vip, String key, long bet, long now, Random rng) {
         P p = player(uuid);
-        String err = checkBet(p, "slot", bet, vip);
+        Slot.Machine m = slotMachine(key);
+        boolean free = m.inBonus() && (m.owner.isEmpty() || m.owner.equals(uuid));
+        String err;
+        if (free) err = !enabled() ? "バベルの塔は今お休みです" : vip && !p.passport ? "ハイランクパスポートが必要です" : null;
+        else err = checkSlotBet(p, m, bet, vip);
         if (err != null) return Res.no(err);
         if (p.bj != null) return Res.no("ブラックジャックの途中です。先に終えてください");
-        p.name = name; p.chips -= bet;
-        Casino.SlotResult r = Casino.spin(rng, bet, payoutPct());
-        settle(p, "スロット", bet, r.payout, now);
+        String busy = slotClaim(key, uuid, name, now, rng);
+        if (busy != null) return Res.no(busy);
+        m = slotMachine(key);   // 席を取るときにほかの人のボーナスが精算されているかもしれない
+        free = m.inBonus();
+        if (!free) { err = checkSlotBet(p, m, bet, vip); if (err != null) return Res.no(err); }
+        p.name = name;
+        m.roll(Jobs.dayKey(now));
+        Slot.Result r = Slot.spin(m, rng, bet, payoutPct());
+        p.chips -= r.charged;
+        if (m.inBonus() && m.owner.isEmpty()) m.owner = uuid;
+        long stake = r.charged;
+        p.chips += r.payout; p.plays++; p.totalBet += stake; p.totalWon += r.payout;
+        long endTotal = 0;
+        for (Object ev : r.events) {
+            Map<String, Object> e = Json.obj0(ev);
+            if ("bonusEnd".equals(Json.str(e, "t", ""))) endTotal = Json.l(e, "total", 0);
+        }
+        m.maxOut = Math.max(m.maxOut, Math.max(endTotal, r.payout));
+        kpiAdd("slot", stake, r.payout, now);
+        long bigAt = TradeSettings.l("casino.bigWinChips");
+        if (endTotal >= bigAt || (!r.free && r.payout >= bigAt && r.payout > stake)) {
+            p.bigWins++;
+            log("casino_big", uuid, name, Math.max(endTotal, r.payout), "スロット " + Math.max(endTotal, r.payout) + "枚(賭け" + (r.free ? m.bonusBet : stake) + ")", now);
+        }
         save(p);
-        Map<String, Object> d = r.toMap(); d.put("chips", p.chips);
-        return Res.ok(r.payout > 0 ? r.label + " +" + r.payout + "枚" : "はずれ", d);
+        saveMachine(key, m);
+        r.big = r.role == Slot.Role.BIG || r.role == Slot.Role.REG || r.role == Slot.Role.RUSH || endTotal >= bigAt;
+        Map<String, Object> d = r.toMap(); d.put("chips", p.chips); d.put("info", m.publicInfo()); d.put("endTotal", endTotal); d.put("key", key);
+        d.put("minBet", slotMin(m, vip)); d.put("maxBet", slotMax(m, vip));
+        return Res.ok(r.payout > 0 || r.big ? r.label : "はずれ", d);
+    }
+
+    /** 当たり(ボーナス・AT)の回数。通常の台は BIG+REG+ラッシュ、スマスロは AT+ZERO(チャンスゾーンは入れない)。 */
+    static long bonusCount(Slot.Machine m) {
+        if (m instanceof SmartSlot.Machine) { SmartSlot.Machine s = (SmartSlot.Machine) m; return s.at + s.zero; }
+        return m.big + m.reg + m.rush;
+    }
+
+    /** 管理: 台の一覧(設定・内部状態もわかる)。 */
+    public synchronized List<Object> slotsView() {
+        List<Object> out = new ArrayList<>();
+        long day = Jobs.dayKey(System.currentTimeMillis());
+        for (int fl = 2; fl <= 3; fl++) for (int id = 1; id <= BabelPlan.slotCount(fl); id++) {
+            String key = slotKey(fl, id);
+            Slot.Machine m = slotMachine(key);
+            m.roll(day);   // 表示のためだけ(保存はしない)
+            String occ = slotOccupant(key);
+            Map<String, Object> ov = new LinkedHashMap<>();
+            for (Map.Entry<String, Double> e : m.ovr.entrySet()) ov.put(e.getKey(), e.getValue());
+            Map<String, Object> row = Json.map("key", key, "floor", (long) fl, "id", (long) id, "smart", m.smart(), "ovr", ov, "setting", (long) m.setting, "games", m.games, "sumBet", m.sumBet, "sumOut", m.sumOut,
+                    "rtp", m.sumBet > 0 ? m.sumOut / (double) m.sumBet : 0.0, "big", m.big, "reg", m.reg, "rush", m.rush, "mode", m.mode, "left", (long) m.left, "sets", (long) m.sets,
+                    "since", (long) m.since, "flag", m.flag, "flagLeft", (long) m.flagLeft, "zone", (long) m.zone, "occupant", occ == null ? "" : occ, "maxChain", m.maxChain,
+                    "diff", m.diff(), "today", m.todayGames(), "todayDiff", m.todayDiff(), "prev", m.prevG, "prevDiff", m.prevD, "maxOut", m.maxOut, "bonuses", bonusCount(m));
+            if (m instanceof SmartSlot.Machine) { SmartSlot.Machine sm = (SmartSlot.Machine) m; row.put("cz", sm.cz); row.put("at", sm.at); row.put("zero", sm.zero); row.put("jackpots", sm.jackpots); row.put("loop", (long) sm.loop); }
+            out.add(row);
+        }
+        return out;
+    }
+
+    /** 管理: 台ごとの個別設定を1つ変える(value が標準と同じ・0 なら、標準に戻す)。 */
+    public synchronized Res setSlotOvr(String key, String ovrKey, double value) {
+        String[] a = key.split(":");
+        int fl, id;
+        try { fl = Integer.parseInt(a[0]); id = Integer.parseInt(a[1]); } catch (RuntimeException e) { return Res.no("台は「階:番号」で指定します(例 2:5)"); }
+        if ((fl != 2 && fl != 3) || id < 1 || id > BabelPlan.slotCount(fl)) return Res.no("その台はありません: " + key);
+        Slot.OvrDef d = Slot.ovrDef(ovrKey);
+        if (d == null) return Res.no("そんな項目はありません: " + ovrKey);
+        if ((fl == 3 && d.normalOnly) || (fl == 2 && d.smartOnly)) return Res.no("この項目は、その台にはありません(" + d.label + ")");
+        if (Double.isNaN(value) || value < d.min || value > d.max) return Res.no(d.label + " は " + (long) d.min + "〜" + (long) d.max + " の範囲です");
+        Slot.Machine m = slotMachine(key);
+        if (value == d.def) m.ovr.remove(ovrKey); else m.ovr.put(ovrKey, value);
+        saveMachine(key, m);
+        return Res.ok(key + " 番の台: " + d.label + " を " + (value == d.def ? "標準" : String.valueOf(value)) + " にしました", Json.map("key", key, "ovrKey", ovrKey, "value", value));
+    }
+
+    /** 階ぜんぶ(floor=0 なら両方)の台に、同じ個別設定を入れる。 */
+    public synchronized Res setSlotOvrAll(int floor, String ovrKey, double value) {
+        Slot.OvrDef d = Slot.ovrDef(ovrKey);
+        if (d == null) return Res.no("そんな項目はありません: " + ovrKey);
+        int n = 0; String why = null;
+        for (int fl = 2; fl <= 3; fl++) {
+            if (floor != 0 && floor != fl) continue;
+            if ((fl == 3 && d.normalOnly) || (fl == 2 && d.smartOnly)) continue;
+            for (int id = 1; id <= BabelPlan.slotCount(fl); id++) { Res r = setSlotOvr(slotKey(fl, id), ovrKey, value); if (r.ok) n++; else why = r.msg; }
+        }
+        return n > 0 ? Res.ok(n + "台の " + d.label + " を変えました", Json.map("count", (long) n)) : Res.no(why == null ? "変えられる台がありません" : why);
+    }
+
+    public synchronized Res setSlotSetting(String key, int setting) {
+        String[] a = key.split(":");
+        int fl, id;
+        try { fl = Integer.parseInt(a[0]); id = Integer.parseInt(a[1]); } catch (RuntimeException e) { return Res.no("台は「階:番号」で指定します(例 2:5)"); }
+        if ((fl != 2 && fl != 3) || id < 1 || id > BabelPlan.slotCount(fl)) return Res.no("その台はありません: " + key);
+        if (setting < 1 || setting > 6) return Res.no("設定は1〜6です");
+        Slot.Machine m = slotMachine(key);
+        m.setting = setting;
+        saveMachine(key, m);
+        return Res.ok(key + " 番の台を、設定" + setting + " にしました", Json.map("key", key, "setting", (long) setting));
+    }
+
+    /** 階ぜんぶ(floor=0 なら両方)の台を、同じ設定にする。 */
+    public synchronized Res setSlotSettingAll(int floor, int setting) {
+        if (setting < 1 || setting > 6) return Res.no("設定は1〜6です");
+        int n = 0;
+        for (int fl = 2; fl <= 3; fl++) {
+            if (floor != 0 && floor != fl) continue;
+            for (int id = 1; id <= BabelPlan.slotCount(fl); id++) { String key = slotKey(fl, id); Slot.Machine m = slotMachine(key); m.setting = setting; saveMachine(key, m); n++; }
+        }
+        return Res.ok(n + "台を、設定" + setting + " にしました", Json.map("count", (long) n));
     }
 
     public synchronized Res roulette(String uuid, String name, boolean vip, List<Casino.RlBet> bets, long now, Random rng) {
@@ -487,6 +709,7 @@ public final class Babel {
         p.name = name; p.chips -= total;
         Casino.RlResult r = Casino.rlSpin(rng, bets, payoutPct());
         settle(p, "ルーレット", total, r.payout, now);
+        if (r.payout > 0 && r.number == 0) kpiAdd("rl", total, r.payout, now, "win", "zero"); else if (r.payout > 0) kpiAdd("rl", total, r.payout, now, "win"); else kpiAdd("rl", total, r.payout, now);
         save(p);
         Map<String, Object> d = r.toMap(); d.put("chips", p.chips);
         return Res.ok(r.payout > 0 ? r.number + " で当たり +" + r.payout + "枚" : r.number + "(はずれ)", d);
@@ -539,6 +762,7 @@ public final class Babel {
     private Res bjAfter(P p, Casino.Blackjack g, long now, String msg) {
         if (g.over()) {
             settle(p, "ブラックジャック", g.bet + g.extra, g.payout, now);
+            kpiBj(g, now);
             p.bj = null;
             save(p);
             Map<String, Object> d = g.toMap(); d.put("active", false); d.put("chips", p.chips);
@@ -569,6 +793,7 @@ public final class Babel {
         Casino.Blackjack g = Casino.Blackjack.load(p.bj);
         if (!g.over()) g.stand(rng, payoutPct());
         settle(p, "ブラックジャック", g.bet + g.extra, g.payout, now);
+        kpiBj(g, now);
         p.bj = null; save(p);
         return true;
     }
@@ -584,6 +809,114 @@ public final class Babel {
             if (now - started >= limit && bjFinish(id, now, rng)) n++;
         }
         return n;
+    }
+
+    // ================================================================== カジノKPI(スロット・ブラックジャック・ルーレット)
+    // 台ごとの数字(総ゲーム・賭け・払い戻し・差枚・BIG/REG/ラッシュ・最大)は台そのものが持っている。ここは、ゲーム種ごとの合計と、日ごとの推移。
+    public static final String KEY_KPI = "casinokpi";
+
+    private Map<String, Object> kpiDoc() {
+        Map<String, Object> m = store.getMap(Store.NS_META, KEY_KPI);
+        return m == null ? new LinkedHashMap<>() : new LinkedHashMap<>(m);
+    }
+
+    /** 集計に1回ぶん足す。kind = slot / bj / rl。flags は数えたいもの(win・push・lose・bj・bust・dbl・zero・bonus など)。 */
+    private void kpiAdd(String kind, long bet, long out, long now, String... flags) {
+        try {
+            Map<String, Object> doc = kpiDoc();
+            long day = Jobs.dayKey(now);
+            if (!doc.containsKey("since")) doc.put("since", now);
+            Map<String, Object> k = new LinkedHashMap<>(Json.obj(doc, kind));
+            k.put("n", Json.l(k, "n", 0) + (bet > 0 ? 1 : 0)); k.put("bet", Json.l(k, "bet", 0) + bet); k.put("out", Json.l(k, "out", 0) + out);
+            k.put("max", Math.max(Json.l(k, "max", 0), out)); k.put("maxBet", Math.max(Json.l(k, "maxBet", 0), bet));
+            for (String f : flags) if (f != null) k.put(f, Json.l(k, f, 0) + 1);
+            doc.put(kind, k);
+            Map<String, Object> days = new LinkedHashMap<>(Json.obj(doc, "days"));
+            String dk = String.valueOf(day);
+            Map<String, Object> dm = new LinkedHashMap<>(Json.obj(days, dk));
+            Map<String, Object> dd = new LinkedHashMap<>(Json.obj(dm, kind));
+            dd.put("n", Json.l(dd, "n", 0) + (bet > 0 ? 1 : 0)); dd.put("bet", Json.l(dd, "bet", 0) + bet); dd.put("out", Json.l(dd, "out", 0) + out);
+            dm.put(kind, dd); days.put(dk, dm);
+            for (Iterator<String> it = days.keySet().iterator(); it.hasNext(); ) {
+                try { if (Long.parseLong(it.next()) < day - 20) it.remove(); } catch (NumberFormatException e) { it.remove(); }
+            }
+            doc.put("days", days);
+            store.putMap(Store.NS_META, KEY_KPI, doc);
+        } catch (RuntimeException ignored) { /* 集計の失敗で、ゲームを止めない */ }
+    }
+
+    private void kpiBj(Casino.Blackjack g, long now) {
+        List<String> fl = new ArrayList<>();
+        switch (g.outcome) {
+            case BLACKJACK: fl.add("bj"); fl.add("win"); break;
+            case WIN: case DEALER_BUST: fl.add("win"); break;
+            case PUSH: fl.add("push"); break;
+            case BUST: fl.add("bust"); fl.add("lose"); break;
+            default: fl.add("lose"); break;
+        }
+        if (g.doubled) fl.add("dbl");
+        kpiAdd("bj", g.bet + g.extra, g.payout, now, fl.toArray(new String[0]));
+    }
+
+    private static Map<String, Object> kpiGame(Map<String, Object> k) {
+        long n = Json.l(k, "n", 0), bet = Json.l(k, "bet", 0), out = Json.l(k, "out", 0);
+        Map<String, Object> m = new LinkedHashMap<>(k);
+        m.put("n", n); m.put("bet", bet); m.put("out", out); m.put("diff", out - bet);   // diff = お客さん側の差枚(プラス=お客さんが勝っている)
+        m.put("rtp", bet > 0 ? out / (double) bet : 0.0); m.put("house", bet - out);
+        return m;
+    }
+
+    /** 管理: カジノの数字(ゲーム種ごとの合計・台ごと・日ごとの推移)。 */
+    public synchronized Map<String, Object> casinoKpi(long now) {
+        Map<String, Object> doc = kpiDoc();
+        long day = Jobs.dayKey(now);
+        long[] nm = new long[8], sm = new long[8];   // games, bet, out, bonuses, todayG, todayDiff, maxOut, machines
+        for (int fl = 2; fl <= 3; fl++) for (int id = 1; id <= BabelPlan.slotCount(fl); id++) {
+            Slot.Machine m = slotMachine(slotKey(fl, id));
+            m.roll(day);
+            long[] a = m.smart() ? sm : nm;
+            a[0] += m.games; a[1] += m.sumBet; a[2] += m.sumOut; a[3] += bonusCount(m); a[4] += m.todayGames(); a[5] += m.todayDiff(); a[6] = Math.max(a[6], m.maxOut); a[7]++;
+        }
+        Map<String, Object> slot = Json.map("normal", slotTotals(nm), "smart", slotTotals(sm));
+        List<Object> days = new ArrayList<>();
+        Map<String, Object> dm = Json.obj(doc, "days");
+        for (long d = day - 13; d <= day; d++) {
+            Map<String, Object> x = Json.obj(dm, String.valueOf(d));
+            Map<String, Object> row = Json.map("day", d, "slot", kpiGame(Json.obj(x, "slot")), "bj", kpiGame(Json.obj(x, "bj")), "rl", kpiGame(Json.obj(x, "rl")));
+            days.add(row);
+        }
+        return Json.map("day", day, "since", Json.l(doc, "since", 0), "slot", slot, "bj", kpiGame(Json.obj(doc, "bj")), "rl", kpiGame(Json.obj(doc, "rl")), "days", days);
+    }
+
+    private static Map<String, Object> slotTotals(long[] a) {
+        return Json.map("machines", a[7], "games", a[0], "bet", a[1], "out", a[2], "diff", a[2] - a[1], "rtp", a[1] > 0 ? a[2] / (double) a[1] : 0.0, "bonuses", a[3],
+                "bonusRate", a[3] > 0 ? a[0] / (double) a[3] : 0.0, "today", a[4], "todayDiff", a[5], "maxOut", a[6]);
+    }
+
+    // ---- 台の上に出す「データカウンタ」(ホールの台データ表示のように、台番号・総回転・ボーナス回数・確率・差枚)
+    private static String n0(long v) { return String.format(Locale.ROOT, "%,d", v); }
+    private static String sgn(long v) { return (v > 0 ? "+" : "") + n0(v); }
+
+    /** key の台のデータカウンタ。{lines, colors}(1行ずつ)。お客さんに見せていい数字だけ(設定・内部当選は出さない)。 */
+    public synchronized Map<String, Object> slotCounter(String key, long now) {
+        Slot.Machine m = slotMachine(key);
+        m.roll(Jobs.dayKey(now));
+        String[] a = key.split(":");
+        boolean vip = isSmartKey(key);
+        String occ = slotOccupant(key);
+        List<Object> lines = new ArrayList<>(), colors = new ArrayList<>();
+        String head = (vip ? "VIP " : "") + a[1] + "番台" + (occ != null ? "  遊技中" : "") + (m.inBonus() ? "  " + m.mode : "");
+        lines.add(head); colors.add(vip ? "light_purple" : "gold");
+        lines.add("総回転 " + n0(m.games) + "G   ハマり " + n0(m.since) + "G"); colors.add("white");
+        lines.add("当日 " + n0(m.todayGames()) + "G   前日 " + n0(m.prevG) + "G"); colors.add("gray");
+        if (m instanceof SmartSlot.Machine) { SmartSlot.Machine s = (SmartSlot.Machine) m; lines.add("CZ " + s.cz + "   AT " + s.at + "   ZERO " + s.zero); }
+        else lines.add("BIG " + m.big + "   REG " + m.reg + "   RUSH " + m.rush);
+        colors.add(vip ? "aqua" : "red");
+        long bc = bonusCount(m);
+        lines.add("当り確率 " + (bc > 0 ? "1/" + n0(Math.round(m.games / (double) bc)) : "-") + "   最大 " + n0(m.maxOut) + "枚"); colors.add("yellow");
+        long diff = m.diff();
+        lines.add("差枚 " + sgn(diff) + "   当日 " + sgn(m.todayDiff())); colors.add(diff >= 0 ? "green" : "red");
+        return Json.map("lines", lines, "colors", colors);
     }
 
     // ================================================================== 景品
@@ -697,7 +1030,7 @@ public final class Babel {
         for (int i = 0; i < Math.min(50, ps.size()); i++) { P p = ps.get(i); pl.add(Json.map("uuid", p.uuid, "name", p.name, "chips", p.chips, "right", p.right, "passport", p.passport, "plays", p.plays, "totalBet", p.totalBet, "totalWon", p.totalWon, "bigWins", p.bigWins)); }
         List<Object> prizes = new ArrayList<>();
         for (Prize pr : prizes()) prizes.add(pr.toMap());
-        return Json.map("enabled", enabled(), "tower", t.toMap(), "stages", (long) BabelPlan.stageCount(), "floors", floors, "rooms", rooms, "players", pl, "prizes", prizes,
+        return Json.map("enabled", enabled(), "tower", t.toMap(), "stages", (long) BabelPlan.stageCount(), "floors", floors, "rooms", rooms, "players", pl, "prizes", prizes, "slots", slotsView(), "kpi", casinoKpi(System.currentTimeMillis()), "slotOvrNormal", Slot.ovrDefs(false), "slotOvrSmart", Slot.ovrDefs(true), "slotDefault", (long) slotDefaultSetting(),
                 "totals", Json.map("chips", chipsAll, "rights", rights, "passports", passports, "totalBet", bet, "totalWon", won, "players", (long) ps.size(),
                         "storageVacant", (long) vacantCount("storage"), "mansionVacant", (long) vacantCount("mansion")));
     }

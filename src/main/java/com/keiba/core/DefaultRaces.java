@@ -404,7 +404,7 @@ public final class DefaultRaces {
         List<RaceDef> sorted = new ArrayList<>(high);
         sorted.sort(java.util.Comparator.comparingInt((RaceDef r) -> -r.grade.rank).thenComparing(r -> r.id));
         for (RaceDef r : sorted) {
-            int n = r.grade == Grade.G1 ? 1 : r.grade == Grade.G2 ? 2 : r.grade == Grade.G3 ? 3 : 5;
+            int n = r.jackpot ? 2 : r.grade == Grade.G1 ? 1 : r.grade == Grade.G2 ? 2 : r.grade == Grade.G3 ? 3 : 5;   // キャリーオーバーつきの大型レースは、東京の目玉として1周に2回
             // 同じ格のレースが同じ位置に重ならないよう、レースごとに少しずらす
             double shift = (order * 0.618034) % 1.0;
             for (int k = 0; k < n; k++) slots.add(new Object[]{(k + shift) / n, order, r.id});

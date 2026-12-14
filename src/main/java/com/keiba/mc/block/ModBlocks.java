@@ -55,6 +55,33 @@ public final class ModBlocks {
                                                         .sound(BlockSoundSets.WOOD).noOcclusion(),
                                         "ranch", Block.box(0, 0, 1, 16, 13, 15)));
 
+        /** 馬鉄屋の作業台(独自の見た目)。馬鉄屋だけが使える。ふつうの作業台から作る。 */
+        public static final DeferredBlock<Block> FARRIER_BENCH = BLOCKS.register("farrier_bench",
+                        () -> new FarrierBenchBlock(blockProperties("farrier_bench").mapColor(MapColor.WOOD).strength(2.5F)
+                                        .sound(BlockSoundSets.METAL).noOcclusion()));
+        /** 野生馬のスポーンブロック(管理者が置く)。 */
+        public static final DeferredBlock<Block> WILD_SPAWN = BLOCKS.register("wild_spawn",
+                        () -> new WildSpawnBlock(blockProperties("wild_spawn").mapColor(MapColor.GRASS).strength(-1.0F, 3600000.0F)
+                                        .sound(BlockSoundSets.GRASS).noOcclusion()));
+        /** 馬探放牧ブロック(馬探屋がひとり1つ。バベルの受付で受け取る)。壊せるのは置いた人と管理者だけ(Protection)。 */
+        public static final DeferredBlock<Block> SCOUT_PADDOCK = BLOCKS.register("scout_paddock",
+                        () -> new ScoutPaddockBlock(blockProperties("scout_paddock").mapColor(MapColor.COLOR_YELLOW).strength(1.0F, 3600000.0F)
+                                        .sound(BlockSoundSets.WOOD).noOcclusion()));
+        /** カジノのスロット台(幅1・高さ2)。建築プランが並べる。 */
+        public static final DeferredBlock<Block> SLOT_MACHINE = BLOCKS.register("slot_machine",
+                        () -> new SlotMachineBlock(blockProperties("slot_machine").mapColor(MapColor.COLOR_RED).strength(-1.0F, 3600000.0F)
+                                        .sound(BlockSoundSets.METAL).noOcclusion()));
+        /** ジョブ訓練場の台(受付・ゲート反応・坂路・追い比べ・ポスト・リズム・メニュー判断・馬体チェック・飼葉・成長・ケア)。 */
+        public static final DeferredBlock<Block> TRAIN_STATION = BLOCKS.register("train_station",
+                        () -> new TrainStationBlock(blockProperties("train_station").mapColor(MapColor.COLOR_BLUE).strength(-1.0F, 3600000.0F)
+                                        .sound(BlockSoundSets.METAL).noOcclusion().lightLevel(s -> s.getValue(TrainStationBlock.LIT) ? 12 : 4)));
+
+        public static final DeferredItem<BlockItem> FARRIER_BENCH_ITEM = ITEMS.registerSimpleBlockItem("farrier_bench", FARRIER_BENCH);
+        public static final DeferredItem<BlockItem> WILD_SPAWN_ITEM = ITEMS.registerSimpleBlockItem("wild_spawn", WILD_SPAWN);
+        public static final DeferredItem<BlockItem> SCOUT_PADDOCK_ITEM = ITEMS.registerSimpleBlockItem("scout_paddock", SCOUT_PADDOCK);
+        public static final DeferredItem<BlockItem> SLOT_MACHINE_ITEM = ITEMS.registerSimpleBlockItem("slot_machine", SLOT_MACHINE);
+        public static final DeferredItem<BlockItem> TRAIN_STATION_ITEM = ITEMS.registerSimpleBlockItem("train_station", TRAIN_STATION);
+
         public static final DeferredItem<BlockItem> TRACK_TURF_ITEM = ITEMS.registerSimpleBlockItem("track_turf",
                         TRACK_TURF);
         public static final DeferredItem<BlockItem> TRACK_DIRT_ITEM = ITEMS.registerSimpleBlockItem("track_dirt",

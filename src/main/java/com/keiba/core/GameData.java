@@ -42,6 +42,18 @@ public final class GameData {
     /** ファンレター・請求書・左下ログ・Minecraftの持ち物への橋渡し(mc側が入れる。単体サーバーでは null) */
     public final FanLetters letters;
     public final Invoices invoices;
+    public final Jobs jobs;
+    public final JobCraft craft;
+    public final JobScout scout;
+    public final WildSpawn wild;
+    public final TrainCenter train;
+    public final ScoutPaddock paddock;
+    public final Bank bank;
+    public final Gang gang;
+    public final JobBoard board;
+    public final JobFacility fac;
+    public final JobFair fair;
+    public final JobDowns downs;
     public final GameLog log = new GameLog();
     public volatile McBridge mc;
     /** 闇市の裏パスポートを持っているか(請求書・手紙で闇市のアイテムを扱えるか)。 */
@@ -60,7 +72,7 @@ public final class GameData {
         this.store = store; this.kpi = new Kpi(store);
         this.news = new NewsFeed(store); this.custom = new CustomRaces(this); this.rivals = new Rivals(store); Breeding.rivalHook = (a, b) -> RivalBonus.strength(this.rivals, a, b); this.articles = new Articles(store); this.boards = new Boards(this); this.desk = new Desk(this); this.records = new Records(this); this.club = new Club(this); this.badges = new Badges(this); this.jackpot = new Jackpot(this); this.syndicates = new Syndicates(this); this.quests = new Quests(this); this.ugEvents = new UgEvents(this); this.world = new WorldEvents(this);
         Breeding.eventHook = now -> this.world.breedBonus(now);
-        Ranch.discountHook = () -> this.world.discountPct(System.currentTimeMillis()); this.letters = new FanLetters(this); this.invoices = new Invoices(this); this.teams = new Teams(this); this.tipsters = new Tipsters(this);
+        Ranch.discountHook = () -> this.world.discountPct(System.currentTimeMillis()); this.letters = new FanLetters(this); this.invoices = new Invoices(this); this.jobs = new Jobs(this); this.craft = new JobCraft(this); this.wild = new WildSpawn(this); this.scout = new JobScout(this); this.train = new TrainCenter(this); this.paddock = new ScoutPaddock(this); this.bank = new Bank(this); this.gang = new Gang(this); this.board = new JobBoard(this); this.fac = new JobFacility(this); this.fair = new JobFair(this); this.downs = new JobDowns(this); this.teams = new Teams(this); this.tipsters = new Tipsters(this);
     }
 
     @SuppressWarnings("unchecked")
@@ -165,7 +177,20 @@ public final class GameData {
             badges.onKpi(type, uuid, amount, now);
             quests.onKpi(type, uuid, amount, (String) a[4], now);
         };
-        Jackpot.applyOnce(this);            // キャリーオーバー付きの大型レース(東京競馬場のローテーションにも1度だけ足す)
+        Jackpot.applyOnce(this);
+        // 東京の大型レース(キャリーオーバー)が、開催の順番から抜けていたら戻す(1度だけ)。順番に1周2回入るようにする
+        if (store.getMap(Store.NS_META, "jackpotRestore1") == null) {
+            RaceDef jp = races.get(Jackpot.RACE_ID);
+            if (jp == null) { jp = Jackpot.defaultRace(); saveRace(jp); }
+            for (Venue v : new ArrayList<>(venues.values())) {
+                if (!Jackpot.isTokyo(v) || v.rotation.isEmpty()) continue;
+                int have = 0; for (String id : v.rotation) if (id.equals(Jackpot.RACE_ID)) have++;
+                boolean ch = false;
+                while (have < 2) { int at = have == 0 ? v.rotation.size() / 3 : (v.rotation.size() * 2) / 3; v.rotation.add(Math.min(v.rotation.size(), Math.max(0, at)), Jackpot.RACE_ID); have++; ch = true; }
+                if (ch) saveVenue(v);
+            }
+            store.putMap(Store.NS_META, "jackpotRestore1", Json.map("done", true));
+        }            // キャリーオーバー付きの大型レース(東京競馬場のローテーションにも1度だけ足す)
         Underground.applyOnce(this);        // 地下競馬(レース・異名・ダミー馬50頭)。既存のワールドにも1度だけ足す
         Underground.applyMobs(this);        // マイクラの敵モデルの見た目のダミー馬50頭を、既存のワールドにも1度だけ足す
         Underground.applyLooks(this);       // 既存のダミー馬を、見た目に合った名前と異名に1度だけ置き換える
@@ -321,6 +346,7 @@ public final class GameData {
     public void deleteHorse(String id) {
         store.delete(Store.NS_HORSES, id);
         synchronized (horseCache) { horseCache.remove(id); }
+        if (paddock != null) paddock.forget(id);
     }
 
     public List<Horse> allHorses() {

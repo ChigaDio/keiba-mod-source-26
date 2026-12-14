@@ -82,7 +82,7 @@ public final class HorseCard {
         List<Object> sk = new ArrayList<>();
         for (String id : h.skills) {
             Skill s = data.skills.get(id);
-            if (s != null) sk.add(Json.map("id", id, "name", s.name, "desc", s.description, "rarity", s.rarity.name()));
+            if (s != null) sk.add(Json.map("id", id, "name", s.name, "desc", s.description, "rarity", s.rarity.name(), "icon", s.iconKind()));
         }
         m.put("skills", sk);
         m.put("mood", h.mood); m.put("fatigue", h.fatigue); m.put("health", h.health); m.put("fullness", h.fullness);

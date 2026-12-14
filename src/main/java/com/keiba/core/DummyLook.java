@@ -43,6 +43,14 @@ public enum DummyLook {
         return NONE;
     }
 
+    /** 見た目ID + 色違い番号 → "dragon#2"。NONE は空文字(ふつうの馬)。 */
+    public static String make(DummyLook l, int variant) {
+        return l == null || l == NONE ? "" : l.name().toLowerCase() + "#" + Math.max(0, variant);
+    }
+
+    /** 特殊な姿か(ふつうの馬でない)。 */
+    public static boolean special(String look) { return of(look) != NONE; }
+
     /** "dragon#2" の 2。なければ 0。 */
     public static int variant(String s) {
         if (s == null) return 0;

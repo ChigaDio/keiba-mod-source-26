@@ -10,7 +10,7 @@ import java.util.*;
  * 各階の真ん中は「エレベーターの塔」(壁に8基の入口)。右クリックで行き先の画面が開く。
  */
 public final class BabelPlan {
-    public static final int FH = 8, FLOORS = 21, PAD = 58, ROOF_STAGE = 22;
+    public static final int FH = 8, FLOORS = 21, PAD = 64, ROOF_STAGE = 22;
     public static final int STORAGE_FIRST = 6, STORAGE_LAST = 12, MANSION_FIRST = 13, MANSION_LAST = 20, CROWN = 21;
     public static final String[] TIER_NAME = {"スタンダード", "デラックス", "グランド", "ロイヤル"};
 
@@ -21,6 +21,10 @@ public final class BabelPlan {
     /** 階の半幅。マンションは等級が上がるごとに、塔ごと太くなる(部屋が広くなる)。 */
     public static int half(int n) { return n <= 3 ? 40 : n <= 5 ? 34 : n <= 12 ? 28 : n <= 20 ? mansionOuter(tier(n)) + 1 : 14; }
     /** マンションの部屋の外側の端(ローカル座標)。等級0=23、1=32、2=42、3=54。 */
+    /** 部屋の外のバルコニーの奥行き(グレード別) */
+    public static final int[] TERRACE_DEPTH = {3, 4, 5, 6};
+    /** スロットの台の数(2階=通常カジノ、3階=ハイランク)。 */
+    public static int slotCount(int floor) { return floor == 2 ? 24 : floor == 3 ? 12 : 0; }
     public static int mansionOuter(int tier) { return new int[]{23, 32, 42, 54}[Math.max(0, Math.min(3, tier))]; }
     /** マンションの部屋の内側の端(ローカル座標)。等級0=14、1=17、2=21、3=25。広間(廊下)も、それだけ広くなる。 */
     public static int mansionInner(int tier) { return new int[]{14, 17, 21, 25}[Math.max(0, Math.min(3, tier))]; }
@@ -29,6 +33,15 @@ public final class BabelPlan {
     public static int hub(int n) { return n <= 3 ? 12 : n <= 5 ? 10 : n <= 12 ? 10 : n <= 20 ? 8 : 6; }
     /** 床の面を何マス持ち上げるか(釣り堀は水の深さぶん)。 */
     public static int base(int n) { return n == 5 ? 3 : 0; }
+
+    /** スロット台(階:番号)の上段ブロックの世界座標 [x, y, z, 向きのz(+1か-1)]。台の上に出すデータカウンタの位置に使う。ない台は null。 */
+    public int[] slotPos(int floor, int id) {
+        int slots = slotCount(floor);
+        if (id < 1 || id > slots) return null;
+        int i = (id - 1) % 12, z = id <= 12 ? -37 : 37, x = -33 + 6 * i;
+        int d = z < 0 ? 1 : -1;
+        return new int[]{ox + x, slabY(floor) + base(floor) + 2, oz + z, d};
+    }
 
     public static String zone(int n) {
         if (n == 1) return "lobby";
@@ -116,6 +129,32 @@ public final class BabelPlan {
         l = Collections.unmodifiableList(l);
         ROOMS.put(n, l);
         return l;
+    }
+
+    /** 部屋の中の座標(d=ドア側から奥への深さ、l=横)→ 階の中のx,z。 */
+    public static int[] roomP(Room r, int d, int l) {
+        switch (r.side) {
+            case 'N': return new int[]{r.x0 + l, r.z1 - d};
+            case 'S': return new int[]{r.x0 + l, r.z0 + d};
+            case 'W': return new int[]{r.x1 - d, r.z0 + l};
+            default: return new int[]{r.x0 + d, r.z0 + l};
+        }
+    }
+
+    /** 外壁のバルコニーの扉の横位置(l)。奥の寝室の家具(ベッド・チェスト・仕切り)にふさがれない所を、まん中に近い順に選ぶ。 */
+    public static int terraceDoorCol(Room r, int t) {
+        int W = (r.side == 'N' || r.side == 'S') ? r.x1 - r.x0 + 1 : r.z1 - r.z0 + 1, lc = (W - 1) / 2;
+        if (t <= 0) return lc;
+        Set<Integer> occ = new HashSet<>();
+        int rooms = t == 2 ? 2 : 3;
+        if (t == 1) { occ.add(W / 2); occ.add(W / 2 + 1); occ.add(0); occ.add(W - 1); rooms = 0; }
+        for (int k = 0; k < rooms; k++) {
+            int l0 = W * k / rooms, l1 = W * (k + 1) / rooms - 1, mid = (l0 + l1) / 2;
+            occ.add(l0); occ.add(mid); if (l1 > l0 + 1) occ.add(l1);
+            if (k > 0) { occ.add(l0 - 1); occ.add(l0); occ.add(l0 + 1); }
+        }
+        for (int dist = 0; dist < W; dist++) for (int sg = -1; sg <= 1; sg += 2) { int l = lc + sg * dist; if (l >= 1 && l < W - 1 && !occ.contains(l)) return l; }
+        return lc;
     }
 
     public static Room room(int number) {
@@ -675,21 +714,15 @@ public final class BabelPlan {
             }
         }
 
-        /** スロット台(幅3・高さ6): 黒い土台、赤(VIPは紫)の本体、光るリール窓3つ、ネオンの看板。壁を背にして、中央側(通路)を向く。点(右クリック)は中央の2マス。 */
+        /** スロット台(幅1・高さ2の専用ブロック): 上段にリール窓と台番号の看板、下段にボタンとレバー。壁を背にして、中央側(通路)を向く。
+         *  両脇は黒い仕切り。点(右クリック)は下段・上段の2マス。見た目はモデルで描く(keiba:slot_machine)。 */
         void slot(int x, int z, int id, boolean vip) {
             int wz = z < 0 ? -1 : 1, d = -wz;
-            String body = vip ? "minecraft:purple_concrete" : "minecraft:red_concrete", trim = vip ? "minecraft:magenta_concrete" : "minecraft:orange_concrete";
-            String f1 = vip ? "minecraft:pearlescent_froglight" : "minecraft:ochre_froglight", f2 = vip ? "minecraft:verdant_froglight" : "minecraft:pearlescent_froglight", f3 = vip ? "minecraft:ochre_froglight" : "minecraft:verdant_froglight";
-            fill(x - 1, 1, z, x + 1, 1, z, "minecraft:black_concrete");            // 土台
-            fill(x - 1, 2, z, x + 1, 2, z, body);                                  // 本体の下
-            fill(x - 1, 3, z, x + 1, 3, z, "minecraft:black_concrete");            // リール窓の枠
-            set(x - 1, 3, z + d, f1); set(x, 3, z + d, f2); set(x + 1, 3, z + d, f3);   // 光るリール3つ(窓の前面)
-            fill(x - 1, 4, z, x + 1, 4, z, trim); fill(x - 1, 4, z + d, x + 1, 4, z + d, "minecraft:sea_lantern");   // 看板の帯
-            fill(x - 1, 5, z, x + 1, 5, z, "minecraft:black_concrete");
-            set(x - 1, 5, z + d, "minecraft:redstone_lamp[lit=true]"); set(x, 5, z + d, "minecraft:shroomlight"); set(x + 1, 5, z + d, "minecraft:redstone_lamp[lit=true]");
-            fill(x - 1, 6, z, x + 1, 6, z, trim);
-            fill(x - 1, 3, z + wz, x + 1, 6, z + wz, "minecraft:black_concrete");   // 背面
-            set(x - 1, 2, z + d, "minecraft:polished_blackstone_slab[type=bottom]"); set(x + 1, 2, z + d, "minecraft:polished_blackstone_slab[type=bottom]");  // ボタン台(両脇)
+            String face = d > 0 ? "south" : "north", v = vip ? "true" : "false";
+            fill(x - 1, 1, Math.min(z, z + d), x + 1, 6, Math.max(z, z + d), "minecraft:air");                   // 前の作りのなごりを消す
+            fill(x - 1, 1, z, x - 1, 3, z, "minecraft:black_concrete"); fill(x + 1, 1, z, x + 1, 3, z, "minecraft:black_concrete");   // 仕切り
+            set(x, 1, z, "keiba:slot_machine[facing=" + face + ",half=lower,num=" + id + ",vip=" + v + "]");
+            set(x, 2, z, "keiba:slot_machine[facing=" + face + ",half=upper,num=" + id + ",vip=" + v + "]");
             set(x, 1, z + d, "minecraft:red_carpet");                              // 立つ位置の敷物
             pointL(x, 1, z, "slot:" + n + ":" + id); pointL(x, 2, z, "slot:" + n + ":" + id);
         }
@@ -832,6 +865,7 @@ public final class BabelPlan {
             putP(r, d, l, 1, bed + "[facing=" + f + ",part=foot]"); putP(r, d + 1, l, 1, bed + "[facing=" + f + ",part=head]");
         }
 
+        boolean resetting = false;
         void furnishMansion(Room r, int t, int cx, int cz, String towardDoor) {
             int D = depthOf(r), W = widthOf(r);
             String[] carpet = {"minecraft:white_carpet", "minecraft:light_blue_carpet", "minecraft:purple_carpet", "minecraft:red_carpet"};
@@ -843,7 +877,7 @@ public final class BabelPlan {
             for (int d = 1; d < D; d += 3) for (int l = 1; l < W; l += 4) putP(r, d, l, FH - 2, "minecraft:light[level=15]");
             for (int l = 2; l < W - 1; l += 4) putP(r, 2, l, FH - 1, t >= 2 ? "minecraft:sea_lantern" : "minecraft:lantern[hanging=true]");
             int rd = D - 3;   // 寝室エリアの手前の壁(奥から3列分が寝室)
-            slope(r, t, D, W, rd);
+            if (!resetting) terrace(r, t, D, W);   // バルコニーは部屋の外。初期化(resetRoom)では触らない
             // ---- キッチン(ドアの左手前): 全グレード
             putP(r, 0, 0, 1, "minecraft:smoker[facing=" + towardDoor + "]"); putP(r, 1, 0, 1, "minecraft:furnace[facing=" + towardDoor + "]");
             putP(r, 2, 0, 1, "minecraft:cauldron"); putP(r, 3, 0, 1, "minecraft:crafting_table");
@@ -862,6 +896,7 @@ public final class BabelPlan {
             // ---- 寝室エリアとの間仕切り(1LDK以上)
             wallP(r, rd, 0, rd, W - 1, pw);
             for (int l = 0; l < W; l += 3) putP(r, rd, l, 2, "minecraft:glass_pane");   // ところどころ窓がわりのガラス
+            gapP(r, rd, terraceDoorCol(r, t), 1, true);   // バルコニーの扉へ通じる通路(ベッドにふさがれないように)
             // リビング: ソファ(階段)・本棚・テレビ代わりの暗いブロック
             String face = towardDoor;
             putP(r, 1, W - 3, 1, "minecraft:quartz_stairs[facing=" + face + "]"); putP(r, 1, W - 2, 1, "minecraft:quartz_stairs[facing=" + face + "]"); putP(r, 1, W - 1, 1, "minecraft:quartz_stairs[facing=" + face + "]");
@@ -893,39 +928,58 @@ public final class BabelPlan {
         }
 
         /**
-         * ゲレンデ(部屋の中の雪山): 食卓と寝室のあいだに、雪の丘をつくる。ランクが高いほど、広く・高く・長く、木や灯りも増える。
-         * 丘は1マスずつ登り降りできる(三角形の断面)。両脇の1〜2列は平らな通路で、中央に氷の帯(滑り台)、ところどころ光る雪(海のランタン)。
+         * バルコニー(部屋の外): 外壁の外側に、部屋ごとのバルコニーをつくり、外壁の扉でつなぐ。
+         * 両脇は石レンガの壁で仕切られ(お隣と行き来できない)、先のほうは手すりで落ちないようにしてある。空は開いている。
+         * グレードが上がるほど、奥行きが深く・植木鉢・ベンチ・テーブル・灯りが増え、ロイヤルには小さな露天風呂(浅い水)がつく。
          */
-        void slope(Room r, int t, int D, int W, int rd) {
-            int d0 = t == 0 ? 4 : 5, d1 = t == 0 ? D - 4 : rd - 2;
-            if (d1 - d0 < 2 || W < 8) return;
-            int peak = new int[]{1, 2, 3, 4}[t], len = d1 - d0 + 1;
-            int l0 = 2, l1 = W - 3;
-            for (int d = d0; d <= d1; d++) {
-                double k = len <= 1 ? 1.0 : 1.0 - Math.abs(2.0 * (d - d0) / (len - 1) - 1.0);   // 0〜1〜0
-                int hgt = Math.max(1, (int) Math.round(peak * k));
-                for (int l = l0; l <= l1; l++) {
-                    boolean stripe = (l == (l0 + l1) / 2) && t >= 1;
-                    String top = stripe ? "minecraft:packed_ice" : (t >= 2 && (d * 7 + l * 3) % 17 == 0) ? "minecraft:sea_lantern" : "minecraft:snow_block";
-                    for (int y = 1; y < hgt; y++) putP(r, d, l, y, "minecraft:snow_block");
-                    putP(r, d, l, hgt, top);
+        void terrace(Room r, int t, int D, int W) {
+            int AD = TERRACE_DEPTH[t], dA = D + 1, dB = D + AD, lc = terraceDoorCol(r, t);
+            String face = opposite(dir(r.yawIn)), door = "minecraft:spruce_door";
+            String[] floorB = {"minecraft:spruce_planks", "minecraft:smooth_stone", "minecraft:polished_andesite", "minecraft:smooth_quartz"};
+            String fl = floorB[t];
+            putP(r, D, lc, 0, "minecraft:stone_bricks");   // 扉の足もとの床
+            for (int y = 1; y <= 2; y++) putP(r, D, lc, y, "minecraft:air");
+            putP(r, D, lc, 1, door + "[facing=" + face + ",half=lower,hinge=left,open=false]");
+            putP(r, D, lc, 2, door + "[facing=" + face + ",half=upper,hinge=left,open=false]");
+            putP(r, D, lc, 3, "minecraft:sea_lantern");
+            // 床と、お隣との仕切り・手すり
+            for (int d = dA; d <= dB; d++) for (int l = 0; l < W; l++) putP(r, d, l, 0, fl);
+            for (int d = dA; d <= dB + 1; d++) for (int l : new int[]{-1, W}) {
+                putP(r, d, l, 0, "minecraft:stone_bricks"); putP(r, d, l, 1, "minecraft:stone_brick_wall"); putP(r, d, l, 2, "minecraft:stone_brick_wall");
+                if ((d - dA) % 3 == 0) putP(r, d, l, 3, "minecraft:lantern");
+            }
+            for (int l = 0; l < W; l++) {   // 手すり(石の土台+ガラス窓つき)
+                putP(r, dB + 1, l, 0, "minecraft:stone_bricks"); putP(r, dB + 1, l, 1, "minecraft:stone_brick_wall");
+                putP(r, dB + 1, l, 2, l % 4 == 2 ? "minecraft:stone_brick_wall" : "minecraft:glass_pane");
+            }
+            for (int l = 2; l < W; l += 4) putP(r, dB + 1, l, 3, "minecraft:lantern");
+            // 植木鉢(手すりぞい・両端): 扉の正面の通り道(lc±1)はあけておく
+            String[] pots = {"minecraft:potted_fern", "minecraft:potted_azalea_bush", "minecraft:potted_red_tulip", "minecraft:potted_oxeye_daisy"};
+            int potEvery = new int[]{6, 4, 3, 2}[t];
+            for (int l = 1; l < W - 1; l += potEvery) { if (Math.abs(l - lc) <= 1) continue; putP(r, dB, l, 1, pots[(l / potEvery + t) % pots.length]); }
+            // ベンチ(階段): 手すりの手前・扉の正面を避けて
+            if (t >= 1) for (int l = 2; l < W - 2; l += 5) { if (Math.abs(l - lc) <= 2) continue; putP(r, dB - 1, l, 1, "minecraft:spruce_stairs[facing=south,half=bottom]"); putP(r, dB - 1, l + 1, 1, "minecraft:spruce_stairs[facing=south,half=bottom]"); }
+            // テーブル(フェンス+感圧板)とランタン
+            int tcount = new int[]{0, 1, 2, 3}[t];
+            for (int k = 0; k < tcount; k++) {
+                int l = Math.max(2, Math.min(W - 3, (W * (2 * k + 1)) / (2 * tcount)));
+                if (Math.abs(l - lc) <= 1) l = l + 3 <= W - 3 ? l + 3 : l - 3;
+                putP(r, dA + 1, l, 1, "minecraft:spruce_fence"); putP(r, dA + 1, l, 2, "minecraft:spruce_pressure_plate");
+            }
+            // 柱の灯り(グレード2〜): フェンス+ランタンの灯台
+            if (t >= 2) for (int l = 1; l < W; l += 6) { if (Math.abs(l - lc) <= 1) continue; putP(r, dA, l, 1, "minecraft:spruce_fence"); putP(r, dA, l, 2, "minecraft:spruce_fence"); putP(r, dA, l, 3, "minecraft:lantern"); }
+            // ロイヤル: 小さな露天風呂(深さ1の水を、石英のふちで囲む)を、扉から遠い端に
+            if (t >= 3) {
+                int l0 = 1, l1 = 4;
+                if (lc <= 6) { l0 = W - 5; l1 = W - 2; }
+                for (int d = dB - 3; d <= dB; d++) for (int l = l0 - 1; l <= l1 + 1; l++) {
+                    boolean rim = d == dB - 3 || l == l0 - 1 || l == l1 + 1;
+                    putP(r, d, l, 1, rim ? "minecraft:smooth_quartz" : "minecraft:water");
+                    putP(r, d, l, 2, "minecraft:air");
                 }
             }
-            // 木(壁ぎわのモミの木: 幹は2マス、葉は頭より上)
-            int step = Math.max(4, 7 - t);
-            for (int d = d0 + 1; d <= d1 - 1; d += step) {
-                for (int l : new int[]{0, W - 1}) {
-                    putP(r, d, l, 1, "minecraft:spruce_log"); putP(r, d, l, 2, "minecraft:spruce_log");
-                    putP(r, d, l, 3, "minecraft:spruce_leaves[persistent=true]"); putP(r, d, l, 4, "minecraft:spruce_leaves[persistent=true]");
-                    if (t >= 2) putP(r, d, l, 5, "minecraft:spruce_leaves[persistent=true]");
-                }
-            }
-            // 豪華なゲレンデ: 頂上の灯りの柱(等級2以上)と、ふもとの小さな山小屋風のベンチ(等級1以上)
-            if (t >= 2) {
-                int dt = (d0 + d1) / 2;
-                for (int l : new int[]{l0, l1}) { putP(r, dt, l, peak + 1, "minecraft:spruce_fence"); putP(r, dt, l, peak + 2, "minecraft:lantern"); }
-            }
-            if (t >= 1) for (int l = l0 + 1; l <= l1 - 1; l += 4) putP(r, d0 - 1, l, 1, "minecraft:spruce_stairs[facing=south,half=bottom]");
+            // 明かり(見えない光源を、バルコニーの上のほうに)
+            for (int d = dA + 1; d <= dB; d += 4) for (int l = 1; l < W; l += 5) putP(r, d, l, 6, "minecraft:light[level=15]");
         }
 
         /** 奥の壁ぞいに並べるマス(x,z の組を並べた配列)。ドアの反対側の壁の1列めを、ドアの正面を避けて。 */
@@ -982,6 +1036,7 @@ public final class BabelPlan {
     /** 部屋の中を空にして、初期の家具を置き直す(部屋の手放し・初期化のとき)。 */
     public void resetRoom(Room r, Sink s) {
         F f = new F(this, r.floor, s);
+        f.resetting = true;
         f.clear(r);
         f.furnish(r);
     }

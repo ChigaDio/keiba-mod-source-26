@@ -129,6 +129,11 @@ final class MyPage {
                 return err == null ? data.badges.mine(uuid, now) : Json.map("ok", false, "error", err);
             }
             case "share": { if (!post) break; data.badges.onShare(uuid, now); return Json.map("ok", true); }
+            case "jobs": return JobsApi.view(data, sch(), auto(), eco, ranch, (instId, ou, on, h, st, nw) -> {
+                synchronized (ranch) { return instId.startsWith("auto-") ? (auto() == null ? "自動レースは動いていません" : auto().register(instId, ou, on, h, st, nw)) : sch().register(instId, ou, on, h, st, nw); }
+            }, method, seg, in, uuid, now);
+            case "bank": return BankApi.player(data, method, seg, in, uuid, now);
+            case "gang": return GangApi.player(data, method, seg, in, uuid, now);
             case "tipsters": return TipstersApi.view(data, sch(), eco, method, seg, in, query, uuid, accounts().nameOf(uuid), now, "my");
             case "sales": case "market": case "advice": case "farms": case "exchange": case "stocks": case "black": {
                 Object tr = admin.tradeApi.my(method, seg, in, query, uuid, accounts().nameOf(uuid), now);
@@ -373,14 +378,14 @@ final class MyPage {
         can.put("feedCooldownMs", Math.max(0, Training.CFG.feedCooldownMs - (now - h.lastFeedMs)));
         m.put("can", can);
         List<Object> sk = new ArrayList<>();
-        for (String sid : h.skills) { Skill s = data.skills.get(sid); sk.add(Json.map("id", sid, "name", s == null ? sid : s.name, "rarity", s == null ? "NORMAL" : s.rarity.name(), "desc", s == null ? "" : s.description)); }
+        for (String sid : h.skills) { Skill s = data.skills.get(sid); sk.add(Json.map("id", sid, "name", s == null ? sid : s.name, "rarity", s == null ? "NORMAL" : s.rarity.name(), "icon", s == null ? "sk_stat" : s.iconKind(), "desc", s == null ? "" : s.description)); }
         m.put("skills", sk);
         List<Object> learn = new ArrayList<>();
         for (String sid : data.skills.ids()) {
             Skill s = data.skills.get(sid);
             if (s == null || s.isUnique() || h.skills.contains(sid)) continue;
             boolean hint = h.hints.contains(sid);
-            learn.add(Json.map("id", sid, "name", s.name, "desc", s.description, "rarity", s.rarity.name(), "cost", hint ? (int) Math.ceil(s.cost * 0.8) : s.cost, "hint", hint));
+            learn.add(Json.map("id", sid, "name", s.name, "desc", s.description, "rarity", s.rarity.name(), "icon", s.iconKind(), "cost", hint ? (int) Math.ceil(s.cost * 0.8) : s.cost, "hint", hint));
         }
         learn.sort((a, b) -> Integer.compare(Json.i((Map<String, Object>) a, "cost", 0), Json.i((Map<String, Object>) b, "cost", 0)));
         m.put("learnable", learn);
@@ -465,7 +470,7 @@ final class MyPage {
             boolean premium = Ranch.isPremiumFeed(f.id);
             if (premium && stock.getOrDefault(f.id, 0L) <= 0) continue;   // 非売品の強いエサは、持っているときだけ(与えるために)出る。ショップには並べない
             String effect = f.buffKind >= 0 ? (f.buffKind == 5 ? "全般" : Stats.NAMES[f.buffKind]) + "訓練 ×" + f.buffMul + "(" + f.buffMs / 60_000 + "分)" : "";
-            items.add(Json.map("id", f.id, "label", f.label, "price", Ranch.feedPrice(e.getKey()), "stock", stock.getOrDefault(f.id, 0L), "fatigue", f.fatigue, "health", f.health,
+            items.add(Json.map("id", f.id, "label", f.label, "icon", f.iconKind(), "price", Ranch.feedPrice(e.getKey()), "stock", stock.getOrDefault(f.id, 0L), "fatigue", f.fatigue, "health", f.health,
                     "mood", f.mood, "fullness", f.fullness, "buff", effect, "group", feedGroup(f), "notForSale", premium));
         }
         return Json.map("items", items, "balance", eco.balance(uuid));

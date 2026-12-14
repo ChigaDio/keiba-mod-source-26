@@ -258,6 +258,7 @@ public final class Genetics {
 
         // 毛色
         f.coat = Coat.inherit(sire.coat, dam.coat, rng, CFG.colorRandomChance, CFG.colorMutation);
+        f.look = inheritLook(sire, dam, seed);
 
         // 近交・相性
         PairReport pr = pairReport(sire, dam);
@@ -323,6 +324,23 @@ public final class Genetics {
         if (x < 0.70) return d.temper;
         double y = rng.nextDouble();
         return y < 0.25 ? Temper.FIERCE : y < 0.75 ? Temper.NORMAL : Temper.CALM;
+    }
+
+    /**
+     * 特殊な姿(DummyLook)の遺伝: 仔は両親のどちらかの姿になる(ふつうの親の姿になれば、ふつうの馬)。
+     * 特殊な姿になったときは、breed.look.keepPct の確率で親の色違いを引き継ぎ、外れると別の色になる。
+     * 別の乱数を使うので、ほかの遺伝(毛色・素質など)の結果は変わらない。
+     */
+    static String inheritLook(Horse s, Horse d, long seed) {
+        if (!DummyLook.special(s.look) && !DummyLook.special(d.look)) return "";
+        Rng r = new Rng(seed ^ 0x100C5A11L);
+        String pl = r.chance(0.5) ? s.look : d.look;
+        if (!DummyLook.special(pl)) return "";
+        DummyLook kind = DummyLook.of(pl);
+        int pv = DummyLook.variant(pl);
+        int nv = (int) Math.round(Math.max(1, Math.min(8, TradeSettings.get("wild.look.variants"))));
+        if (r.chance(TradeSettings.get("breed.look.keepPct") / 100.0) || nv < 2) return DummyLook.make(kind, pv);
+        return DummyLook.make(kind, (pv + 1 + r.nextInt(nv - 1)) % nv);
     }
 
     /** 成長型の遺伝: 父30%・母30%・両親の中間15%・ランダム25%(早熟15/早め25/普通30/遅め20/晩成10)。 */

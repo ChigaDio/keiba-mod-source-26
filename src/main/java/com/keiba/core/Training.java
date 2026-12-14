@@ -90,6 +90,11 @@ public final class Training {
         /** 得意能力(-1=なし) */
         public int specialty = -1;
         public long wage = 0;
+        /** 施設・イベントによる調教の効きの倍率(1=なし) */
+        public double mul = 1.0;
+        /** スキル: 疲労のたまり方・怪我のしやすさの倍率、会心の追加確率、スキルポイント・晩成型・早熟型の倍率、放牧の回復の追加 */
+        public double fatigueMul = 1.0, injuryMul = 1.0, critAdd = 0, spMul = 1.0, lateMul = 1.0, earlyMul = 1.0;
+        public int restAdd = 0;
     }
 
     public static final class Result {
@@ -172,7 +177,7 @@ public final class Training {
         r.ok = true;
         if (k != Kind.REST) h.lastTrainMs = nowMs;
         if (k == Kind.REST) {
-            int rec = (int) Math.round(30 + 3 * facilityLevel);
+            int rec = (int) Math.round(30 + 3 * facilityLevel) + (tr == null ? 0 : tr.restAdd);
             r.fatigueDelta = -Math.min(h.fatigue, rec);
             h.fatigue += r.fatigueDelta;
             if (rng.chance(0.30 + 0.03 * facilityLevel) && h.mood < 2) { h.mood++; r.moodDelta = 1; }
@@ -185,7 +190,7 @@ public final class Training {
         double fl = Math.max(1, Math.min(Farm.MAX_LEVEL, facilityLevel));
         double facility = 1.0 + 0.12 * (fl - 1);
         double facCap = Farm.capFor(fl);
-        double trainer = tr == null ? 1.0 : 0.88 + 0.07 * tr.skill;
+        double trainer = tr == null ? 1.0 : (0.88 + 0.07 * tr.skill) * tr.mul;
         if (tr != null && tr.specialty == k.stat) trainer += 0.2;
         double moodMul = 1.0 + 0.07 * h.mood;
         double stageMul = foal ? 1.5 : 1.0;
@@ -195,13 +200,14 @@ public final class Training {
         // 成功度(疲労が高いと失敗しやすい)
         double success = 1.0;
         if (h.fatigue > 70 && rng.chance((h.fatigue - 70) / 40.0)) { success = 0.35; r.message = "調子が悪く、あまり身にならなかった"; }
-        else if (rng.chance(0.12)) { success = 1.6; r.message = "会心の訓練!"; }
+        else if (rng.chance(0.12 + (tr == null ? 0 : tr.critAdd))) { success = 1.6; r.message = "会心の訓練!"; }
         else r.message = "順調に訓練を消化した";
 
         // 主能力
         int s = k.stat;
         double room = roomOf(h, s, age, cap);
-        double gain = CFG.baseGain * CFG.scale * facility * trainer * moodMul * stageMul * fatigueMul * buff * success * h.temper.trainMul
+        double growthMul = tr == null ? 1.0 : (h.growth == Enums.Growth.LATE || h.growth == Enums.Growth.SEMI_LATE ? tr.lateMul : h.growth == Enums.Growth.EARLY || h.growth == Enums.Growth.SEMI_EARLY ? tr.earlyMul : 1.0);
+        double gain = CFG.baseGain * CFG.scale * facility * trainer * growthMul * moodMul * stageMul * fatigueMul * buff * success * h.temper.trainMul
                 * GrowthModel.trainMul(h.growth, age) * Math.pow(room, 0.6) * rng.range(0.8, 1.2);
         int g = (int) Math.round(gain);
         if (gain > 0 && g == 0 && rng.chance(gain)) g = 1;
@@ -219,17 +225,17 @@ public final class Training {
             h.stats.set(i, Math.min(Math.max(cur, lim), cur + r.gains[i]));
         }
         // 疲労・やる気
-        int fat = (int) Math.round(rng.range(11, 17) * (foal ? 1.1 : 1.0) * (tr == null ? 1.0 : 1.15 - 0.05 * tr.skill) * h.temper.fatigueMul);
+        int fat = (int) Math.round(rng.range(11, 17) * (foal ? 1.1 : 1.0) * (tr == null ? 1.0 : (1.15 - 0.05 * tr.skill) * tr.fatigueMul) * h.temper.fatigueMul);
         r.fatigueDelta = fat;
         h.fatigue = Math.min(100, h.fatigue + fat);
         if (rng.chance(0.18) && h.mood < 2 && success >= 1.0) { h.mood++; r.moodDelta = 1; }
         else if (rng.chance(0.10 * h.temper.fatigueMul) && h.mood > -2 && h.fatigue > 60) { h.mood--; r.moodDelta = -1; }
         // スキルポイント
-        int sp = (int) Math.round(rng.range(3, 6) * (tr == null ? 1.0 : 0.9 + 0.1 * tr.skill) * success * TradeSettings.get("sp.trainScale"));
+        int sp = (int) Math.round(rng.range(3, 6) * (tr == null ? 1.0 : (0.9 + 0.1 * tr.skill) * tr.spMul) * success * TradeSettings.get("sp.trainScale"));
         r.skillPointsGained = sp;
         h.skillPoints += sp;
         // 怪我
-        double injury = 0.012 * (1.0 + h.fatigue / 40.0) * (foal ? 1.6 : 1.0) * (1.0 + (100 - h.health) / 50.0) * (tr == null ? 1.0 : 1.3 - 0.06 * tr.skill) * (1.0 - 0.06 * (fl - 1)) * Math.max(0.3, 1.0 + h.frailty) * GrowthModel.injuryMul(h.growth, age);
+        double injury = 0.012 * (1.0 + h.fatigue / 40.0) * (foal ? 1.6 : 1.0) * (1.0 + (100 - h.health) / 50.0) * (tr == null ? 1.0 : (1.3 - 0.06 * tr.skill) * tr.injuryMul) * (1.0 - 0.06 * (fl - 1)) * Math.max(0.3, 1.0 + h.frailty) * GrowthModel.injuryMul(h.growth, age);
         if (rng.chance(Math.min(0.5, injury))) {
             r.injured = true;
             long mins = 10 + rng.nextInt(20);
@@ -278,6 +284,18 @@ public final class Training {
         public final int buffKind;
         public final double buffMul;
         public final long buffMs;
+        /** エサの見た目(アイコン名。web/icons.css・タブレットの PixelIcons と同じ)。名前とIDから決める。 */
+        public String iconKind() {
+            String s = (id + " " + label).toLowerCase();
+            if (s.contains("carrot") || s.contains("ニンジン") || s.contains("人参")) return "f_carrot";
+            if (s.contains("apple") || s.contains("リンゴ") || s.contains("りんご") || s.contains("berry") || s.contains("ベリー") || s.contains("melon") || s.contains("スイカ")) return "f_apple";
+            if (s.contains("sugar") || s.contains("砂糖") || s.contains("honey") || s.contains("はちみつ") || s.contains("cookie") || s.contains("cake") || s.contains("pie") || s.contains("chocolate") || s.contains("candy") || s.contains("飴") || s.contains("クッキー")) return "f_candy";
+            if (s.contains("potion") || s.contains("milk") || s.contains("soup") || s.contains("stew") || s.contains("bottle") || s.contains("water") || s.contains("ミルク") || s.contains("スープ") || s.contains("ポーション")) return "f_cup";
+            if (s.contains("wheat") || s.contains("hay") || s.contains("bread") || s.contains("seed") || s.contains("grain") || s.contains("小麦") || s.contains("干し草") || s.contains("パン") || s.contains("麦")) return "f_hay";
+            if (health >= 10) return "f_pill";
+            return fullness >= 20 ? "f_hay" : "f_apple";
+        }
+
         Feed(String id, String label, int fatigue, int health, int mood, int fullness, int buffKind, double buffMul, long buffMs) {
             this.id = id; this.label = label; this.fatigue = fatigue; this.health = health; this.mood = mood; this.fullness = fullness;
             this.buffKind = buffKind; this.buffMul = buffMul; this.buffMs = buffMs;

@@ -134,9 +134,24 @@ public class RaceHorseEntity extends AbstractHorse {
         this.entityData.set(DATA_AGE_YEARS, (float) age);
         setBodyScale((float) Lifecycle.bodyScale(age));
         this.entityData.set(DATA_MENKO, h.menko != null && h.menko.present() ? h.menko.code() : "");
+        this.entityData.set(DATA_LOOK, h.look == null ? "" : h.look);   // 特殊な姿(野生で出会った・親から受け継いだ)
         this.baseName = h.name == null ? "" : h.name;
         this.defaultsChecked = true;
         updateNameTag();
+    }
+
+    /** 野生馬として設定する(id は野生馬のID "wd…")。名札は出さない。 */
+    public void bindWild(String wildId, Horse h) {
+        bindHorse(h);
+        this.entityData.set(DATA_HORSE_ID, wildId);
+        this.baseName = "";
+        updateNameTag();
+    }
+
+    /** 野生馬(馬探屋が捕まえる前の馬)か。 */
+    public boolean isWild() {
+        String id = getHorseId();
+        return id.startsWith("wd");
     }
 
     public void applyCoat(Coat c) {
@@ -460,6 +475,17 @@ public class RaceHorseEntity extends AbstractHorse {
             return InteractionResult.PASS;
         boolean client = this.level().isClientSide();
         ItemStack held = player.getItemInHand(hand);
+
+        if (isWild()) {   // 野生馬: 馬探屋が近づいて右クリック → 捕まえる画面
+            if (hand != InteractionHand.MAIN_HAND)
+                return InteractionResult.PASS;
+            if (!client && player instanceof ServerPlayer sp) {
+                KeibaServer wk = KeibaServer.get();
+                if (wk != null && wk.wild() != null)
+                    wk.wild().onWildClick(sp, this);
+            }
+            return client ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
+        }
 
         if (held.isEmpty()) {
             // 両手が空のときだけ画面を開く(オフハンドにエサがあればそちらを先に処理させる)

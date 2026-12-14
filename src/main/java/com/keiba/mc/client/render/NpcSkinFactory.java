@@ -31,12 +31,19 @@ public final class NpcSkinFactory {
     /** silkCode: 騎手の勝負服(柄つき)。空なら silks の無地。 */
     public static Identifier get(KeibaNpcEntity.Role role, int silks, String silkCode) {
         // 騎手と観客以外は色を使わないのでキーに含めない
-        int s = role == KeibaNpcEntity.Role.JOCKEY || role == KeibaNpcEntity.Role.SPECTATOR || role == KeibaNpcEntity.Role.TIPSTER ? silks : 0;
-        String code = role == KeibaNpcEntity.Role.JOCKEY && silkCode != null ? silkCode : "";
+        int s = role == KeibaNpcEntity.Role.JOCKEY || role == KeibaNpcEntity.Role.SPECTATOR || role == KeibaNpcEntity.Role.TIPSTER || role == KeibaNpcEntity.Role.BANK_GUARD || role == KeibaNpcEntity.Role.GANG_MEMBER ? silks : 0;
+        String code = (role == KeibaNpcEntity.Role.JOCKEY || role == KeibaNpcEntity.Role.GANG_MEMBER) && silkCode != null ? silkCode : "";
         String key = role.name() + "|" + s + "|" + code;
         Identifier id = CACHE.get(key);
         if (id == null) {
-            int[] px = SkinPainter.paint(role.ordinal(), s,
+            int[] px;
+            if (role == KeibaNpcEntity.Role.GANG_MEMBER) {
+                int look = 0;
+                try { look = code.startsWith("g") ? Integer.parseInt(code.substring(1)) : 0; } catch (NumberFormatException e) { /* 既定の見た目 */ }
+                px = SkinPainter.paintGang(look, s);
+            } else if (role == KeibaNpcEntity.Role.BANK_TELLER) {
+                px = SkinPainter.paintTeller();
+            } else px = SkinPainter.paint(role.ordinal(), s,
                     code.isEmpty() ? null : com.keiba.core.Livery.Silks.fromCode(code));
             id = DynTex.register("dyn/npc/" + DynTex.hashId(key), px, SkinPainter.W, SkinPainter.H);
             CACHE.put(key, id);

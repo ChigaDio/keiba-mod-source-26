@@ -29,7 +29,13 @@ public class KeibaNpcEntity extends PathfinderMob {
     public enum Role {
         GROOM, TRAINER, JOCKEY, ATTENDANT, RECEPTION, CLERK, STABLEHAND, SPECTATOR, EXCHANGER, TIPSTER,
         /** 地下競馬のイベントの人々(UgEventDirector が一時的に置く) */
-        POLICE, INSPECTOR, GANGSTER, INFORMANT, TYCOON, BROKER, ORGANIZER
+        POLICE, INSPECTOR, GANGSTER, INFORMANT, TYCOON, BROKER, ORGANIZER,
+        /** 銀行の警備員(ランクで色が変わる。silks=ランク色) */
+        BANK_GUARD,
+        /** ギャングの手下(見た目は look の数字から自動で作る。silks=組織の色、silkCode="g<look>") */
+        GANG_MEMBER,
+        /** 銀行の受付(女性の行員)。話しかけると銀行の専用画面が開く */
+        BANK_TELLER
     }
 
     public static final EntityDataAccessor<Integer> DATA_ROLE = SynchedEntityData.defineId(KeibaNpcEntity.class,
@@ -318,6 +324,10 @@ public class KeibaNpcEntity extends PathfinderMob {
             }
             if (ks != null && ks.babel() != null && staffKey.startsWith("babel:")) { // 競馬協会(バベルの塔)の受付・窓口・ディーラー・係
                 ks.babel().interactNpc(sp, staffKey);
+                return client ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
+            }
+            if (ks != null && ks.bank() != null && staffKey.startsWith("bank:") && r == Role.BANK_TELLER) { // 銀行の受付: 専用画面(預け入れ・引き出し・融資・会員ランク)
+                ks.bank().talk(sp, this, staffKey);
                 return client ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
             }
             if (ks != null && ks.exchange() != null && staffKey.startsWith("exch:")) { // 換金所の両替商

@@ -28,10 +28,28 @@ public final class UiManager {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
+        if (screen.equals("train")) {   // ジョブ訓練場の専用画面(遊び方・ミニゲーム・結果)
+            if (mc.gui.screen() instanceof TrainScreen ts) {
+                ts.update(vm);
+            } else {
+                current = null;
+                mc.setScreenAndShow(new TrainScreen(vm));
+            }
+            return;
+        }
         if (useApricity && !screen.equals("livery") && !screen.startsWith("black") && !screen.equals("horsecard") && ApricityBridge.isAvailable()) { // 勝負服の編集は操作が要るのでバニラ画面
             String path = HtmlScreens.write(screen, vm);
             if (path != null && ApricityBridge.openScreen(path))
                 return;
+        }
+        if (screen.equals("bank")) {   // 銀行の受付の専用画面(預け入れ・引き出し・融資・会員ランク)
+            if (mc.gui.screen() instanceof BankScreen bs) {
+                bs.update(vm);
+            } else {
+                current = null;
+                mc.setScreenAndShow(new BankScreen(vm));
+            }
+            return;
         }
         if (screen.equals("casino")) {   // カジノは専用の画面(演出つき)
             if (mc.gui.screen() instanceof CasinoScreen cs) {

@@ -51,6 +51,7 @@ public final class VisionService {
 
     public void tick(long now) {
         for (Venue v : ks.data().venues.values()) {
+            if (!VenueGeometry.ready(v)) continue;   // 建築の途中・未建設には出さない
             Geo g = geo(v);
             if (g == null) continue;
             ServerLevel lv = ks.levelOf(v);

@@ -263,7 +263,8 @@ public final class Articles {
         double winOdds = w.number - 1 < odds.length ? odds[w.number - 1] : 0;
         Map<String, String> s = common(p.def, p.venue == null ? "" : p.venue.name, p.inst, n, r.pace);
         s.put("win", w.name);
-        s.put("winX", w.name + (w.ownerName == null || w.ownerName.isEmpty() ? "" : "(" + w.ownerName + ")"));
+        boolean hasOwn = w.ownerName != null && !w.ownerName.isEmpty(), hasJk = w.jfx != null && w.jockeyName != null && !w.jockeyName.isEmpty();   // 名前が載るのは、プレイヤーの騎手(ジョブ)が乗ったときだけ
+        s.put("winX", w.name + (!hasOwn && !hasJk ? "" : "(" + (hasOwn ? w.ownerName : "") + (hasOwn && hasJk ? "・" : "") + (hasJk ? "鞍上" + w.jockeyName : "") + ")"));
         if (winPop > 0) s.put("winPop", String.valueOf(winPop));
         s.put("odds", winOdds > 0 ? String.valueOf(Math.round(winOdds * 10) / 10.0) : "");
         s.put("style", w.style.label);

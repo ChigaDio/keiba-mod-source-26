@@ -65,6 +65,13 @@ public final class TeleportService {
                 if (sv.built && ks.stage().doorSpot(sv) != null)
                     ss.add(Json.map("kind", "sale", "id", sv.id, "label", sv.name, "spots", new ArrayList<Object>()));
         groups.add(Json.map("title", "セール会場", "items", ss));
+        // 銀行(建ててある支店)
+        List<Object> bks = new ArrayList<>();
+        if (com.keiba.core.Bank.enabled())
+            for (com.keiba.core.Bank.Branch b : ks.data().bank.builtBranches())
+                if (levelOf(b.dim) != null)
+                    bks.add(Json.map("kind", "bank", "id", b.id, "label", b.name + (b.size.equals("L") ? "(大型)" : "(小型)"), "spots", new ArrayList<Object>()));
+        groups.add(Json.map("title", "銀行", "items", bks));
         // 牧場
         List<Object> mine = new ArrayList<>(), others = new ArrayList<>();
         for (RanchSite s : ks.sites().all()) {
@@ -137,6 +144,16 @@ public final class TeleportService {
                 lv = levelOf(sv.dim);
                 at = ks.stage().doorSpot(sv);
                 label = sv.name;
+                break;
+            }
+            case "bank": {
+                com.keiba.core.Bank.Branch b = ks.data().bank.branch(id);
+                if (b == null || !b.built || !com.keiba.core.Bank.enabled())
+                    return new String[] { "その銀行は使えません", "0" };
+                lv = levelOf(b.dim);
+                int[] w = com.keiba.core.BankPlan.world(b.x, b.y, b.z, b.rot, 0, -2, 0);
+                at = new Vec3(w[0] + 0.5, w[1] + 1, w[2] + 0.5);
+                label = b.name;
                 break;
             }
             case "babel": {

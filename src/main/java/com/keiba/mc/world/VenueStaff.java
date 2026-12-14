@@ -79,8 +79,8 @@ public final class VenueStaff {
         if (!KeibaConfig.STAFF_ENABLED.get())
             return;
         for (Venue v : ks.data().venues.values()) {
-            if (v.origin == null || v.spots.isEmpty())
-                continue; // まだ建てていない
+            if (!VenueGeometry.ready(v))
+                continue; // まだ建てていない・建築の途中
             try {
                 ensure(v);
             } catch (RuntimeException e) {

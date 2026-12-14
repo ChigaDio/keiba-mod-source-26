@@ -64,6 +64,9 @@ public final class RaceDirector implements Scheduler.Hooks {
         /** 発馬機を建てたか / 馬の配置を試した回数(失敗した馬がいれば、あとで何度かやり直す) */
         boolean gateBuilt;
         int gateTries;
+        /** 競馬場が未建設・建築中でレースが進む(馬を出さず、連れて行く途中で消し、戻るときだけ牧場へ出す) */
+        boolean noVenue, venueChecked, vanishDone;
+        long vanishAt;
     }
 
     private static final class Watch {
@@ -218,8 +221,22 @@ public final class RaceDirector implements Scheduler.Hooks {
     // ------------------------------------------------------------------ 段階ごとの配置
 
     private void enter(Stage st, State s, State from) {
+        boolean inRace = s.ordinal() >= State.TRANSFER.ordinal() && s.ordinal() <= State.RETURN.ordinal();
+        if (inRace) {
+            boolean ready = VenueGeometry.ready(st.venue);
+            if (!st.venueChecked) {
+                st.venueChecked = true;
+                st.noVenue = !ready;
+                if (st.noVenue)
+                    LOG.info("[keiba] {} はまだ建ち終わっていないので、{} は馬を出さずに進めます", st.venue == null ? "?" : st.venue.name,
+                            st.prep == null ? "" : st.prep.def.name);
+            } else if (st.noVenue && ready && s.ordinal() <= State.GATE.ordinal()) {
+                st.noVenue = false; // 進行の途中で競馬場が建ち終わった
+                recoverVenue(st, s, true);
+            }
+        }
         try {
-            if (s.ordinal() >= State.TRANSFER.ordinal() && s.ordinal() <= State.RETURN.ordinal()) {
+            if (inRace && !st.noVenue) {
                 keepChunks(st, 1);
                 for (Vec3 p : new Vec3[] { stableSpot(st, 0), paddockCenter(st) }) // 厩舎・パドックだけは、すぐ使うので今読み込む
                     for (int dx = -1; dx <= 1; dx++)
@@ -230,6 +247,16 @@ public final class RaceDirector implements Scheduler.Hooks {
             LOG.warn("[keiba] enter chunks: {}", e.toString());
         }
         LOG.info("[keiba] レース進行 {} {} → {} (馬 {} 頭)", st.venue == null ? "?" : st.venue.name, st.prep == null ? "" : st.prep.def.name, s, st.horses.size());
+        if (st.noVenue && inRace) {
+            if (s == State.TRANSFER)
+                startTransferNoVenue(st);
+            else if (s == State.RETURN)
+                startReturn(st);
+            else if (s != State.RESULT)
+                vanishAll(st); // 連れて行く途中で消える(まだなら、いま消す)
+            st.shown = s;
+            return;
+        }
         switch (s) {
             case PREP:
                 ensurePlayerHorses(st);
@@ -309,6 +336,8 @@ public final class RaceDirector implements Scheduler.Hooks {
         if (ent == null) {
             Vec3 fp = farmPosOf(h, st.lv);
             boolean noFarm = fp == null;
+            if (fp == null && !VenueGeometry.ready(st.venue))
+                return null; // 帰る牧場も建ち終えた競馬場も無い馬は、置き場所がない(原点付近の地下に出さない)
             if (fp == null)
                 fp = stableSpot(st, e.number);
             ent = ks.ranch().spawnEntity(st.lv, h, fp);
@@ -418,7 +447,7 @@ public final class RaceDirector implements Scheduler.Hooks {
 
     /** STABLE: 厩舎に入れる(まだ着いていなければテレポートで補完)。 */
     private void placeStable(Stage st) {
-        if (st.placedStable)
+        if (st.placedStable || st.noVenue)
             return;
         st.placedStable = true;
         for (Entrant e : st.prep.field) {
@@ -440,6 +469,8 @@ public final class RaceDirector implements Scheduler.Hooks {
 
     /** PADDOCK: 厩務員が馬を引いてパドックを周回。騎手も一緒に歩く。 */
     private void startPaddock(Stage st) {
+        if (st.noVenue)
+            return;
         placeStable(st);
         Vec3 c = paddockCenter(st);
         for (Entrant e : st.prep.field) {
@@ -476,6 +507,8 @@ public final class RaceDirector implements Scheduler.Hooks {
 
     /** GATE/RACING: 騎手が騎乗してゲートに入る。馬は台本モード(AI・重力・衝突なし)で、位置は再生側が与える。 */
     private void placeGate(Stage st) {
+        if (st.noVenue)
+            return;
         if (st.placedGate) {
             if (st.inst.state == State.RACING)
                 for (RaceHorseEntity h : st.horses.values())
@@ -625,6 +658,10 @@ public final class RaceDirector implements Scheduler.Hooks {
             return;
         st.returnStarted = true;
         st.returnAt = ks.now();
+        if (st.noVenue) {
+            returnVanished(st); // 競馬場へ行かなかった馬を、牧場へちゃんと戻す
+            return;
+        }
         for (java.util.Iterator<Map.Entry<Integer, RaceHorseEntity>> it = st.horses.entrySet().iterator(); it
                 .hasNext();) {
             Map.Entry<Integer, RaceHorseEntity> me = it.next();
@@ -657,6 +694,118 @@ public final class RaceDirector implements Scheduler.Hooks {
             g.leadHorse(h);
             g.walkTo(home, 1.0);
         }
+    }
+
+
+    // ------------------------------------------------------------------ 競馬場が未建設・建築中のとき
+
+    /** 連れて行く馬を、厩務員が引いて出発させる。ダミー馬・COM馬は出さない。 */
+    private void startTransferNoVenue(Stage st) {
+        ensurePlayerHorses(st);
+        st.vanishAt = ks.now() + TradeSettings.l("race.noVenueVanishSec") * 1000L;
+        for (Entrant e : st.prep.field) {
+            RaceInstance.Entry en = entryOf(st, e.number);
+            if (en == null || en.com)
+                continue;
+            RaceHorseEntity h = st.horses.get(e.number);
+            if (h == null)
+                continue;
+            h.setRaceScript(false);
+            KeibaNpcEntity g = spawnNpc(st, KeibaNpcEntity.Role.GROOM, h.position().add(2, 0, 2), 0, "厩務員");
+            if (g == null)
+                continue;
+            st.grooms.put(e.number, g);
+            g.leadHorse(h);
+            double ang = e.number * 0.9;
+            g.walkTo(h.position().add(Math.cos(ang) * 40, 0, Math.sin(ang) * 40), 1.0);
+        }
+    }
+
+    /** 連れて行く途中で、厩務員と馬のモデルを消す(馬のデータは残る)。 */
+    private void vanishAll(Stage st) {
+        if (st.vanishDone)
+            return;
+        st.vanishDone = true;
+        for (KeibaNpcEntity g : st.grooms.values()) {
+            g.leadHorse(null);
+            g.discard();
+        }
+        st.grooms.clear();
+        for (KeibaNpcEntity j : st.jockeys.values()) {
+            j.dismount();
+            j.discard();
+        }
+        st.jockeys.clear();
+        for (java.util.Iterator<Map.Entry<Integer, RaceHorseEntity>> it = st.horses.entrySet().iterator(); it.hasNext();) {
+            RaceHorseEntity h = it.next().getValue();
+            h.discard();
+            it.remove();
+        }
+    }
+
+    /** 競馬場へ行かなかった馬は、牧場の近くに戻って、厩務員が引いて牧場へ帰る。 */
+    private void returnVanished(Stage st) {
+        vanishAll(st);
+        for (Entrant e : st.prep.field) {
+            RaceInstance.Entry en = entryOf(st, e.number);
+            if (en == null || en.com)
+                continue;
+            Horse hh = ks.data().horse(en.horseId);
+            Vec3 home = hh == null ? null : farmPosOf(hh, st.lv);
+            if (home == null)
+                continue; // 帰る牧場が無い馬はモデルを出さない(データは残る)
+            RaceHorseEntity h = ks.ranch().entityOf(hh.id);
+            if (h == null || h.isRemoved())
+                h = ks.ranch().spawnEntity(st.lv, hh, home.add(10, 0, 0));
+            if (h == null)
+                continue;
+            h.setRaceScript(false);
+            h.setNoAi(false);
+            st.horses.put(e.number, h);
+            KeibaNpcEntity g = spawnNpc(st, KeibaNpcEntity.Role.GROOM, h.position().add(1.5, 0, 0), 0, "厩務員");
+            if (g == null)
+                continue;
+            st.grooms.put(e.number, g);
+            g.leadHorse(h);
+            g.walkTo(home, 1.0);
+        }
+    }
+
+    /** 進行の途中で競馬場が建ち終わった。いまの段階まで追いついて、馬・厩務員・ゲートを正しい場所へ置く。 */
+    private void recoverVenue(Stage st, State s, boolean fromEnter) {
+        LOG.info("[keiba] {} が建ち終わったので、{} を {} の段階から正しい場所へ置き直します", st.venue.name, st.prep.def.name, s);
+        st.vanishDone = false;
+        st.placedStable = false;
+        keepChunks(st, 1);
+        if (fromEnter) { // 段階が変わった直後: この段階の処理はこのあとの switch が行う。飛ばした「連れて行く」だけ補う
+            if (s != State.TRANSFER)
+                startTransfer(st);
+            return;
+        }
+        startTransfer(st);
+        if (s == State.STABLE) {
+            placeStable(st);
+        } else if (s == State.PADDOCK) {
+            ensureGoal(st);
+            startPaddock(st);
+        } else if (s == State.GATE) {
+            ensureGoal(st);
+            placeGate(st);
+        }
+    }
+
+    /** 毎秒: 未建設のあいだの消える時刻の確認と、途中で建ち終わったかの確認。 */
+    private void tickNoVenue(Stage st) {
+        State s = st.inst.state;
+        if (s.ordinal() < State.TRANSFER.ordinal() || s.ordinal() > State.GATE.ordinal())
+            return;
+        if (VenueGeometry.ready(st.venue)) {
+            st.noVenue = false;
+            recoverVenue(st, s, false);
+            return;
+        }
+        if (s != State.TRANSFER || ks.now() >= st.vanishAt)
+            vanishAll(st);
     }
 
     // ------------------------------------------------------------------ 後片付け
@@ -727,6 +876,13 @@ public final class RaceDirector implements Scheduler.Hooks {
         for (Stage st : new ArrayList<>(stages.values())) {
             if (st.inst == null || st.prep == null)
                 continue;
+            if (st.noVenue && tickCount % 20 == 0) {
+                try {
+                    tickNoVenue(st);
+                } catch (Throwable t) {
+                    LOG.error("[keiba] director.tickNoVenue", t);
+                }
+            }
             try {
                 switch (st.inst.state) {
                     case TRANSFER:
@@ -886,7 +1042,7 @@ public final class RaceDirector implements Scheduler.Hooks {
      * 馬の動きに合わせて、離れたチャンクは解除する。
      */
     private void keepChunks(Stage st, int radius) {
-        if (st.lv == null)
+        if (st.lv == null || st.noVenue)
             return;
         State s = st.inst.state;
         if (s.ordinal() < State.TRANSFER.ordinal() || s.ordinal() > State.RETURN.ordinal())
@@ -1019,6 +1175,8 @@ public final class RaceDirector implements Scheduler.Hooks {
     }
 
     private void tickTransfer(Stage st) {
+        if (st.noVenue)
+            return; // 消えるのは tick() 側(時間で)
         long limit = (long) (ks.scheduler().timing.transfer * 0.7);
         boolean late = elapsed(st) > limit;
         for (Entrant e : st.prep.field) {
@@ -1074,6 +1232,8 @@ public final class RaceDirector implements Scheduler.Hooks {
     }
 
     private void tickPaddock(Stage st) {
+        if (st.noVenue)
+            return;
         Vec3 c = paddockCenter(st);
         double t = elapsed(st) / 1000.0;
         int n = st.prep.field.size();
@@ -1169,7 +1329,7 @@ public final class RaceDirector implements Scheduler.Hooks {
 
     /** ゴールの目印を(まだなければ)建てる。パドックの段階から出して、レースが終わって後片付けするときに消す。 */
     private void ensureGoal(Stage st) {
-        if (st.goal != null || st.lv == null || st.prep == null)
+        if (st.goal != null || st.lv == null || st.prep == null || st.noVenue)
             return;
         try {
             st.goal = com.keiba.mc.world.StartGateBuilder.buildGoal(st.lv, st.venue, st.prep.def);
@@ -1196,8 +1356,8 @@ public final class RaceDirector implements Scheduler.Hooks {
         RaceFactory.Prepared p = st.prep;
         RaceResult r = p.result;
         RaceDef def = p.def;
-        CourseLayout course = st.venue.course(def.surface);
-        double u0 = course.startU(def.distance);
+        CourseLayout course = st.noVenue ? null : st.venue.course(def.surface);
+        double u0 = course == null ? 0 : course.startU(def.distance);
         double tReal = Math.max(0, elapsed(st) / 1000.0);
         double t = Math.min(tReal / RaceResult.timeScale(), r.duration());
         double mpb = VenueGeometry.metersPerBlock();
@@ -1311,6 +1471,10 @@ public final class RaceDirector implements Scheduler.Hooks {
         }
         if (st == null || st.prep == null) {
             p.sendSystemMessage(Component.literal("§c観戦できるレースがありません"));
+            return;
+        }
+        if (st.noVenue) {
+            p.sendSystemMessage(Component.literal("§cこのレースの競馬場は、まだ建ち終わっていないので観戦できません(結果は新聞・マイページで見られます)"));
             return;
         }
         Watch w = watchers.get(p.getUUID());

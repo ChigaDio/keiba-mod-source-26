@@ -202,6 +202,22 @@ public final class RanchService {
         }
     }
 
+    /** 野生から捕まえた馬など、すでに保存した馬を、持ち主の牧場の庭(なければ本人のそば)に迎える。 */
+    public void placeNewHorse(ServerPlayer p, Horse h) {
+        ServerLevel lv = (ServerLevel) p.level();
+        Vec3 pos = p.position().add(p.getLookAngle().multiply(2, 0, 2));
+        RanchSite home = ks.sites().get(p.getStringUUID());
+        if (home != null && home.built() && home.placed()) {
+            ServerLevel hl = siteLevel(home);
+            Vec3 yard = siteSpot(home, "yard");
+            if (hl != null && yard != null) { lv = hl; pos = yard; }
+        }
+        h.farmPos = farmPosOf(lv, pos);
+        data().saveHorse(h);
+        com.keiba.mc.world.Protection.invalidate();
+        spawnEntity(lv, h, pos);
+    }
+
     // ------------------------------------------------------------------ 育成
 
     public Result train(ServerPlayer p, Horse hh, Training.Kind k) {
@@ -560,7 +576,7 @@ public final class RanchService {
         Map<String, RaceHorseEntity> live = new HashMap<>();   // 世界にいる馬の実体を1回だけ数える(馬ごとに全実体を探さない)
         for (ServerLevel lv : ks.server().getAllLevels()) {
             for (Entity en : lv.getAllEntities()) {
-                if (en instanceof RaceHorseEntity rh && !rh.isRemoved() && !rh.getHorseId().isEmpty()) {
+                if (en instanceof RaceHorseEntity rh && !rh.isRemoved() && !rh.getHorseId().isEmpty() && !WildService.isWildId(rh.getHorseId())) {   // 野生馬(wd…)は WildService の持ち物。ここで「記録なし」として消さない
                     live.put(rh.getHorseId(), rh);
                     entityIds.put(rh.getHorseId(), rh.getUUID());
                 }
@@ -575,6 +591,7 @@ public final class RanchService {
                 cand.add(rid);
         });
         for (String candId : cand) {
+            if (WildService.isWildId(candId)) { entityIds.remove(candId); continue; }
             Horse h = data().horse(candId);
             if (h == null) { // 記録が消された馬(亡くなって整理された馬など)の実体は取り除く
                 RaceHorseEntity ge = live.get(candId);

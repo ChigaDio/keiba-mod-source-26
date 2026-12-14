@@ -62,6 +62,14 @@ public final class BabelService {
     }
     private final List<Fx> fx = new ArrayList<>();
 
+    /** 空に上がる花火(世界の座標つき)。kind 0=打ち上げの火花、1以上=開く花火(粒の種類)。 */
+    private static final class Burst {
+        final long at; final double x, y, z; final int kind; final double size; final String sound; final float vol, pitch;
+        Burst(long at, double x, double y, double z, int kind, double size, String sound, float vol, float pitch) { this.at = at; this.x = x; this.y = y; this.z = z; this.kind = kind; this.size = size; this.sound = sound; this.vol = vol; this.pitch = pitch; }
+    }
+    private final List<Burst> bursts = new ArrayList<>();
+    private final java.util.Random frng = new java.util.Random();
+
     public BabelService(KeibaServer ks) { this.ks = ks; }
 
     private Babel babel() { return ks.trade() == null ? null : ks.trade().babel; }
@@ -107,7 +115,8 @@ public final class BabelService {
             if (now >= nextWatchAt) { nextWatchAt = now + 250L; watch(now); }
             if (now >= nextDoorAt) { nextDoorAt = now + 500L; closeDoors(now); }
             if (now >= nextSignAt) { nextSignAt = now + 3_000L; ensureSigns(now); }
-            if (now >= nextSweepAt) { nextSweepAt = now + 30_000L; babel().bjSweep(now, rng); }
+            if (now >= nextCounterAt) { nextCounterAt = now + 2_000L; ensureCounters(now); }
+            if (now >= nextSweepAt) { nextSweepAt = now + 30_000L; babel().bjSweep(now, rng); babel().slotSweep(now, rng); sweepSeats(now); }
             if (now >= nextTrashAt) { nextTrashAt = now + 600_000L; sweepTrash(now); }
             conciergeTick(now);
             runFx(now);
@@ -219,7 +228,8 @@ public final class BabelService {
     }
 
     // ---- 部屋番号(ドアの上の文字)。プレイヤーのいる階の部屋だけ、文字の表示を出す(ブロックの看板だと文字を持てないため、文字の表示を使う)
-    private long nextSignAt, signResetAt;
+    private long nextSignAt, signResetAt, nextCounterAt, counterResetAt;
+    private final Map<String, Integer> counterSig = new HashMap<>();
     private final Set<Integer> signed = new HashSet<>();
 
     private void ensureSigns(long now) {
@@ -245,6 +255,44 @@ public final class BabelService {
                     server.getCommands().performPrefixedCommand(src, VisionLayout.setText(tower.dim, "babel", slot,
                             VisionLayout.compSnbt(List.of(String.valueOf(r.number)), List.of(r.type.equals("storage") ? "aqua" : "gold"))));
                 } catch (RuntimeException ignored) { signed.remove(r.number); }
+            }
+        }
+    }
+
+    /** カジノの台の上の「データカウンタ」(台番号・総回転・ボーナス回数・確率・差枚)。そのフロアに人がいる間だけ、数字が変わった台を書き換える。 */
+    private void ensureCounters(long now) {
+        if (plan == null || babel() == null) return;
+        ServerLevel lv = levelOf(tower.dim);
+        if (lv == null) return;
+        if (now - counterResetAt > 120_000L) { counterResetAt = now; counterSig.clear(); }   // 消えていたら作り直す
+        Set<Integer> floors = new HashSet<>();
+        for (ServerPlayer sp : lv.players()) {
+            int f = plan.floorOfY((int) Math.floor(sp.getY()));
+            if ((f == 2 || f == 3) && plan.inBox((int) Math.floor(sp.getX()), (int) Math.floor(sp.getY()), (int) Math.floor(sp.getZ()))) floors.add(f);
+        }
+        if (floors.isEmpty()) return;
+        net.minecraft.server.MinecraftServer server = ks.server();
+        for (int f : floors) {
+            for (int id = 1; id <= BabelPlan.slotCount(f); id++) {
+                String key = Babel.slotKey(f, id);
+                Map<String, Object> c;
+                synchronized (ks.ranchLock()) { c = babel().slotCounter(key, now); }
+                List<String> lines = new ArrayList<>(), colors = new ArrayList<>();
+                for (Object o : Json.list(c, "lines")) lines.add(String.valueOf(o));
+                for (Object o : Json.list(c, "colors")) colors.add(String.valueOf(o));
+                String text = VisionLayout.compSnbt(lines, colors);
+                Integer old = counterSig.get(key);
+                if (old != null && old == text.hashCode()) continue;
+                int[] pos = plan.slotPos(f, id);
+                if (pos == null) continue;
+                String slot = "m" + f + "_" + id;
+                try {
+                    var src = server.createCommandSourceStack().withSuppressedOutput();
+                    server.getCommands().performPrefixedCommand(src, VisionLayout.summon(tower.dim, "babelslot", slot, pos[0] + 0.5, pos[1] + 1.62, pos[2] + 0.5, 0.5, "center", VisionLayout.yaw(0, pos[3])));
+                    server.getCommands().performPrefixedCommand(src, VisionLayout.setText(tower.dim, "babelslot", slot, text));
+                    server.getCommands().performPrefixedCommand(src, "execute in " + tower.dim + " run data merge entity " + VisionLayout.selector("babelslot", slot) + " {background:1342177280,shadow:1b,see_through:0b}");
+                    counterSig.put(key, text.hashCode());
+                } catch (RuntimeException ignored) { counterSig.remove(key); }
             }
         }
     }
@@ -362,8 +410,27 @@ public final class BabelService {
         return r != null && babel().owns(sp.getStringUUID(), r.number);
     }
 
+    /** 台に座っているはずの人が、いなくなっていたり、階から離れていたら、台を空ける(ボーナスは自動で消化して精算)。 */
+    private void sweepSeats(long now) {
+        Babel b = babel();
+        if (b == null || plan == null) return;
+        for (Map.Entry<String, String> e : b.slotOccupants().entrySet()) {
+            String key = e.getKey(), uuid = e.getValue();
+            ServerPlayer p = null;
+            try { p = ks.server().getPlayerList().getPlayer(java.util.UUID.fromString(uuid)); } catch (RuntimeException ignored) { }
+            boolean away = p == null;
+            if (!away) { try { away = !seated(p, Integer.parseInt(key.split(":")[0])); } catch (RuntimeException ignored) { away = true; } }
+            if (away) b.slotRelease(key, uuid, now, rng);
+        }
+    }
+
     public void leave(ServerPlayer sp) {
-        try { if (babel() != null) babel().bjFinish(sp.getStringUUID(), ks.now(), rng); } catch (RuntimeException ignored) { }
+        try {
+            if (babel() != null) {
+                babel().bjFinish(sp.getStringUUID(), ks.now(), rng);
+                babel().slotReleaseAll(sp.getStringUUID(), ks.now(), rng);   // 強制ログアウト・切断: 台の「使用中」を外し、ボーナスは自動で消化して精算する
+            }
+        } catch (RuntimeException ignored) { }
     }
 
     // ================================================================== 移動
@@ -472,12 +539,18 @@ public final class BabelService {
             {"tea", "ティータイム(やすらぎの香りと回復)", "0", "1"},
             {"gift", "きょうのお土産を受け取る", "0", "0"},
             {"night", "暗視のお茶(10分)", "1", "2"},
-            {"ski", "ゲレンデのセット(雪玉・ブーツ・滑走の速さ)", "1", "2"},
+            {"terrace", "バルコニーのティーセット(お菓子と夜景の暗視 5分)", "1", "2"},
             {"swift", "快速のマッサージ(10分)", "2", "3"},
             {"stars", "星空ショー(階全体に光と音の演出)", "2", "3"},
             {"luck", "幸運のおまじない(10分)", "2", "4"},
             {"course", "フルコース(回復と各種の効果 10分)", "3", "6"},
-            {"fireworks", "花火の贈り物(階全体に花火の演出)", "3", "6"} };
+            {"music", "音楽会(階全体にメロディー)", "0", "1"},
+            {"lottery", "福引(ランダムな景品)", "1", "2"},
+            {"terraceparty", "バルコニーパーティ(階全体に灯りとお菓子)", "1", "3"},
+            {"spa", "温泉気分(回復と火・ダメージへの守り 5分)", "2", "3"},
+            {"meteor", "流れ星のショー(窓の外の空に)", "2", "4"},
+            {"fireworks", "花火大会(窓の外の空に、本格的な打ち上げ)", "3", "6"},
+            {"finale", "特大花火(フィナーレつきの大花火大会)", "3", "10"} };
 
     private static long svcPrice(String[] sv) { return Money.mul(TradeSettings.l("babel.svc.base"), Long.parseLong(sv[3])); }
 
@@ -499,6 +572,15 @@ public final class BabelService {
         bl.add(h("サービス"));
         bl.add(Json.map("t", "btns", "items", new ArrayList<Object>(items), "column", true));
         bl.add(gap());
+        if (mansion && Concierge.enabled() && TradeSettings.l("conc.order.on") != 0) {
+            bl.add(h("ルームサービス(お部屋のあるお客様へ)"));
+            List<Map<String, Object>> rs = new ArrayList<>();
+            rs.add(btn("新聞を届けてもらう  " + Money.fmt(Concierge.priceOf("news")), "babel.rs", "kind", "news", "floor", String.valueOf(fl)));
+            for (String[] dk : Concierge.DRINKS) rs.add(btn(dk[1] + "  " + Money.fmt(Concierge.priceOf("drink")), "babel.rs", "kind", "drink", "item", dk[0], "floor", String.valueOf(fl)));
+            bl.add(Json.map("t", "btns", "items", new ArrayList<Object>(rs), "column", true));
+            bl.add(dim("頼むと、係がお客様のそばへお持ちします(この階にいるとき)。"));
+            bl.add(gap());
+        }
         bl.add(btns(view("住人の手続き(権利書・引っ越し・退去)", "resident"), view("エレベーターを呼ぶ", "lift")));
         bl.add(dim("グレードの高い階ほど、サービスが増えます(ロイヤルでは、フルコースが受けられます)。"));
         return panel(mansion ? "コンシェルジュ" : "倉庫の管理人", bl);
@@ -550,12 +632,12 @@ public final class BabelService {
             case "night":
                 pl.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION, t10, 0));
                 break;
-            case "ski": {
-                for (ItemStack st : new ItemStack[]{ new ItemStack(Items.SNOWBALL, 16), new ItemStack(Items.LEATHER_BOOTS, 1) })
-                    if (!pl.getInventory().add(st)) pl.drop(st, false, net.minecraft.util.Prediction.SERVER_ONLY);
-                pl.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.SPEED, 20 * 60 * (3 + tier), 0));
-                pl.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.JUMP_BOOST, 20 * 60 * (3 + tier), 0));
-                later(pl, 0, "entity.snowball.throw", 0.8f, 1.0f, "sparkle", 10);
+            case "terrace": {
+                ItemStack st = new ItemStack(Items.COOKIE, 8);
+                if (!pl.getInventory().add(st)) pl.drop(st, false, net.minecraft.util.Prediction.SERVER_ONLY);
+                pl.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION, 20 * 60 * 5, 0, true, false));
+                pl.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, 20 * 20, 0, true, false));
+                later(pl, 0, "block.brewing_stand.brew", 0.8f, 1.1f, "sparkle", 10);
                 break;
             }
             case "stars":
@@ -563,6 +645,24 @@ public final class BabelService {
                 break;
             case "fireworks":
                 starShow(pl, true);
+                break;
+            case "finale": {
+                int ff = plan.floorOfY((int) Math.floor(pl.getY()));
+                skyFireworks(pl.getX(), pl.getY(), pl.getZ(), ff, 36, true);
+                for (ServerPlayer o : lvl(pl).players()) if (inTower(lvl(o), (int) Math.floor(o.getX()), (int) Math.floor(o.getY()), (int) Math.floor(o.getZ())) && plan.floorOfY((int) Math.floor(o.getY())) == ff) say(o, "§d[コンシェルジュ] §f特大花火の始まりです。最後の大輪まで、どうぞごゆっくり。");
+                break;
+            }
+            case "music": musicShow(pl, tier); break;
+            case "lottery": lottery(pl, tier); break;
+            case "terraceparty": terraceParty(pl, tier); break;
+            case "meteor": meteorShow(pl, tier); break;
+            case "spa":
+                pl.setHealth(pl.getMaxHealth());
+                pl.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, 20 * 60 * 5, 1));
+                pl.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE, 20 * 60 * 5, 0));
+                pl.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.RESISTANCE, 20 * 60 * 5, 0));
+                pl.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.ABSORPTION, 20 * 60 * 5, 1));
+                for (int i = 0; i < 6; i++) later(pl, 400L * i, "block.bubble_column.upwards_ambient", 0.8f, 1.0f, "happy", 14);
                 break;
             case "luck":
                 pl.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.LUCK, t10, tier >= 3 ? 2 : 1));
@@ -606,15 +706,79 @@ public final class BabelService {
     /** 星空ショー/花火: 階にいる人みんなに、光と音の演出。 */
     private void starShow(ServerPlayer pl, boolean fire) {
         int f = plan.floorOfY((int) Math.floor(pl.getY()));
+        if (fire) skyFireworks(pl.getX(), pl.getY(), pl.getZ(), f, 14 + 4 * Math.max(0, Math.min(3, BabelPlan.tier(f))), true);
         for (ServerPlayer o : lvl(pl).players()) {
             if (!inTower(lvl(o), (int) Math.floor(o.getX()), (int) Math.floor(o.getY()), (int) Math.floor(o.getZ())) || plan.floorOfY((int) Math.floor(o.getY())) != f) continue;
             if (fire) {
-                for (int i = 0; i < 8; i++) later(o, 500L * i, i % 2 == 0 ? "entity.firework_rocket.launch" : "entity.firework_rocket.large_blast", 0.9f, 0.9f + 0.1f * (i % 3), i % 3 == 0 ? "firework" : "totem", 24);
-                say(o, "§d[コンシェルジュ] §f花火が上がります。ごゆっくりご覧ください。");
+                say(o, "§d[コンシェルジュ] §f花火が上がります。窓の外・バルコニーの空をご覧ください。");
+                later(o, 0, "entity.firework_rocket.launch", 1.0f, 1.0f, "firework", 16);
             } else {
                 for (int i = 0; i < 10; i++) later(o, 450L * i, "block.amethyst_block.chime", 0.7f, 0.8f + 0.08f * i, "sparkle", 20);
                 say(o, "§b[コンシェルジュ] §f星空をお楽しみください。");
             }
+        }
+    }
+
+    /** 音楽会: 階にいる人に、音階のメロディーと音符。 */
+    private void musicShow(ServerPlayer pl, int tier) {
+        int f = plan.floorOfY((int) Math.floor(pl.getY()));
+        float[] mel = {1.0f, 1.12f, 1.26f, 1.5f, 1.68f, 1.5f, 1.26f, 1.12f, 1.0f, 1.26f, 1.5f, 2.0f};
+        String[] inst = {"block.note_block.harp", "block.note_block.bell", "block.note_block.flute", "block.note_block.chime"};
+        for (ServerPlayer o : lvl(pl).players()) {
+            if (!inTower(lvl(o), (int) Math.floor(o.getX()), (int) Math.floor(o.getY()), (int) Math.floor(o.getZ())) || plan.floorOfY((int) Math.floor(o.getY())) != f) continue;
+            for (int i = 0; i < mel.length; i++) later(o, 380L * i, inst[(i / 3) % (1 + Math.min(3, tier))], 0.9f, mel[i], "note", 6);
+            o.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, 20 * 6, 0, true, false));
+            say(o, "§e[コンシェルジュ] §f音楽会の時間です。ごゆっくりお聴きください。");
+        }
+    }
+
+    /** 福引: ランダムな景品(グレードが高いほど当たりが良い)。 */
+    private void lottery(ServerPlayer pl, int tier) {
+        int r = frng.nextInt(100) - tier * 6;
+        ItemStack st;
+        if (r < 8) st = new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 1);
+        else if (r < 25) st = new ItemStack(Items.GOLDEN_APPLE, 2 + tier);
+        else if (r < 45) st = new ItemStack(Items.EXPERIENCE_BOTTLE, 8 + 4 * tier);
+        else if (r < 65) st = new ItemStack(Items.FIREWORK_ROCKET, 8 + 4 * tier);
+        else if (r < 85) st = new ItemStack(Items.COOKED_BEEF, 12);
+        else st = new ItemStack(Items.COOKIE, 8);
+        if (!pl.getInventory().add(st)) pl.drop(st, false, net.minecraft.util.Prediction.SERVER_ONLY);
+        later(pl, 0, "block.note_block.bell", 1.0f, 1.5f, "happy", 12);
+        later(pl, 300, "entity.player.levelup", 0.8f, 1.0f, "sparkle", 20);
+        say(pl, "§6[コンシェルジュ] §f福引の結果は… " + st.getHoverName().getString() + " ×" + st.getCount() + " です。");
+    }
+
+    /** バルコニーパーティ: 階の人に灯りとお菓子、ゆっくり再生する効果。 */
+    private void terraceParty(ServerPlayer pl, int tier) {
+        int f = plan.floorOfY((int) Math.floor(pl.getY()));
+        for (ServerPlayer o : lvl(pl).players()) {
+            if (!inTower(lvl(o), (int) Math.floor(o.getX()), (int) Math.floor(o.getY()), (int) Math.floor(o.getZ())) || plan.floorOfY((int) Math.floor(o.getY())) != f) continue;
+            for (int i = 0; i < 8; i++) later(o, 600L * i, i % 2 == 0 ? "block.note_block.chime" : "block.amethyst_block.chime", 0.8f, 1.0f + 0.06f * i, i % 2 == 0 ? "glow" : "sparkle", 20);
+            o.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, 20 * 20, 0, true, false));
+            ItemStack sb = new ItemStack(Items.COOKIE, 6);
+            if (!o.getInventory().add(sb)) o.drop(sb, false, net.minecraft.util.Prediction.SERVER_ONLY);
+            say(o, "§b[コンシェルジュ] §fバルコニーパーティです。灯りの下で、お菓子をどうぞ。");
+        }
+    }
+
+    /** 流れ星: 窓の外の空に、光の尾をひいて流れる。 */
+    private void meteorShow(ServerPlayer pl, int tier) {
+        int f = plan.floorOfY((int) Math.floor(pl.getY()));
+        double ox = tower.x + 0.5, oz = tower.z + 0.5, base = Math.atan2(pl.getZ() - oz, pl.getX() - ox);
+        long t0 = System.currentTimeMillis();
+        int n = 5 + 2 * tier;
+        for (int m = 0; m < n; m++) {
+            double ang = base + (frng.nextDouble() - 0.5) * 1.2, rad = BabelPlan.half(f) + 16 + frng.nextDouble() * 14;
+            double sx = ox + Math.cos(ang) * rad, sz = oz + Math.sin(ang) * rad, sy = pl.getY() + 22 + frng.nextDouble() * 10;
+            double dx = (frng.nextDouble() - 0.5) * 10, dz = (frng.nextDouble() - 0.5) * 10;
+            long at = t0 + 900L * m;
+            for (int k = 0; k < 12; k++) bursts.add(new Burst(at + 70L * k, sx + dx * k / 12.0, sy - 14.0 * k / 12.0, sz + dz * k / 12.0, 0, 0, k == 0 ? "block.amethyst_block.chime" : null, 2.0f, 1.2f + 0.04f * m));
+            bursts.add(new Burst(at + 900, sx + dx, sy - 14, sz + dz, 2, 0.25, "entity.firework_rocket.twinkle", 2.0f, 1.4f));
+        }
+        for (ServerPlayer o : lvl(pl).players()) {
+            if (!inTower(lvl(o), (int) Math.floor(o.getX()), (int) Math.floor(o.getY()), (int) Math.floor(o.getZ())) || plan.floorOfY((int) Math.floor(o.getY())) != f) continue;
+            say(o, "§b[コンシェルジュ] §f流れ星が見られます。窓の外の空をご覧ください。願いごとをどうぞ。");
+            o.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.LUCK, 20 * 60 * 3, 0, true, false));
         }
     }
 
@@ -639,18 +803,13 @@ public final class BabelService {
                 greeted.put(sp.getUUID(), f);
                 String[] hello = {
                         "いらっしゃいませ。ごゆっくりお過ごしください。",
-                        "おかえりなさいませ。ゲレンデのセットをご用意できます。",
+                        "おかえりなさいませ。バルコニーのティーセットをご用意できます。",
                         "おかえりなさいませ。星空ショーと幸運のおまじないを承ります。",
                         "ようこそ、ロイヤルフロアへ。花火もフルコースも、ご用命ください。" };
                 say(sp, "§6[コンシェルジュ] §f" + hello[tier]);
                 later(sp, 0, "block.note_block.bell", 0.6f, 1.2f + 0.1f * tier, tier >= 2 ? "sparkle" : "happy", 6 + 4 * tier);
             }
-            if (support) {
-                if (tier >= 0 && sp.getHealth() < sp.getMaxHealth()) sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, 120, tier >= 3 ? 1 : 0, true, false));
-                if (tier >= 1 && sp.getFoodData().getFoodLevel() < 18) sp.getFoodData().setFoodLevel(sp.getFoodData().getFoodLevel() + 1);
-                if (tier >= 2) sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION, 20 * 15, 0, true, false));
-                if (tier >= 3) sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.SPEED, 120, 0, true, false));
-            }
+            if (support) supportFor(sp, f, tier);
         }
         greeted.keySet().retainAll(here);
         // 催し(階ごと。グレードで中身が変わる)
@@ -661,18 +820,80 @@ public final class BabelService {
         eventRot++;
         for (Map.Entry<Integer, List<ServerPlayer>> e : byFloor.entrySet()) {
             int tier = BabelPlan.tier(e.getKey());
-            String[][] ev = {
-                    {"ティータイム", "§6[コンシェルジュ] §fティータイムです。温かいお茶をどうぞ。", "block.brewing_stand.brew", "happy"},
-                    {"ゲレンデのライトアップ", "§e[コンシェルジュ] §fゲレンデのライトアップが始まりました。", "block.beacon.activate", "glow"},
-                    {"星空観賞会", "§b[コンシェルジュ] §f星空観賞会の時間です。", "block.amethyst_block.chime", "sparkle"},
-                    {"花火大会", "§d[コンシェルジュ] §fロイヤルフロアの花火大会です。", "entity.firework_rocket.large_blast", "firework"} };
-            int pick = Math.min(tier, eventRot % (tier + 1));
-            for (ServerPlayer sp : e.getValue()) {
-                say(sp, ev[pick][1]);
-                for (int i = 0; i < 4 + 2 * tier; i++) later(sp, 500L * i, ev[pick][2], 0.7f, 1.0f + 0.05f * i, ev[pick][3], 12 + 4 * tier);
-                if (pick == 0) sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, 20 * 8, 0));
-                if (pick == 3) sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.LUCK, 20 * 120, 0));
+            List<String> pool = new ArrayList<>(List.of("tea", "music"));
+            if (tier >= 1) pool.addAll(List.of("lights", "party", "lottery", "dance"));
+            if (tier >= 2) pool.addAll(List.of("stars", "meteor"));
+            if (tier >= 3) pool.add("fireworks");
+            String pick = pool.get(Math.floorMod(eventRot + e.getKey(), pool.size()));
+            ServerPlayer lead = e.getValue().get(0);
+            switch (pick) {
+                case "tea":
+                    for (ServerPlayer sp : e.getValue()) {
+                        say(sp, "§6[コンシェルジュ] §fティータイムです。温かいお茶をどうぞ。");
+                        for (int i = 0; i < 4 + 2 * tier; i++) later(sp, 500L * i, "block.brewing_stand.brew", 0.7f, 1.0f + 0.05f * i, "happy", 12 + 4 * tier);
+                        sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, 20 * 10, 0));
+                        sp.getFoodData().setFoodLevel(Math.min(20, sp.getFoodData().getFoodLevel() + 4));
+                    }
+                    break;
+                case "music": musicShow(lead, tier); break;
+                case "lights":
+                    for (ServerPlayer sp : e.getValue()) {
+                        say(sp, "§e[コンシェルジュ] §fバルコニーのライトアップが始まりました。");
+                        for (int i = 0; i < 6 + 2 * tier; i++) later(sp, 400L * i, "block.beacon.activate", 0.6f, 1.0f + 0.05f * i, "glow", 18);
+                        sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION, 20 * 40, 0, true, false));
+                    }
+                    break;
+                case "party": terraceParty(lead, tier); break;
+                case "lottery":
+                    for (ServerPlayer sp : e.getValue()) if (frng.nextInt(3) == 0) lottery(sp, tier);
+                    for (ServerPlayer sp : e.getValue()) say(sp, "§6[コンシェルジュ] §f福引大会です。運のいい方に景品をお届けしました。");
+                    break;
+                case "dance":
+                    for (ServerPlayer sp : e.getValue()) {
+                        say(sp, "§d[コンシェルジュ] §fダンスタイムです。音楽に合わせてどうぞ。");
+                        for (int i = 0; i < 8; i++) later(sp, 350L * i, "block.note_block.bit", 0.8f, i % 2 == 0 ? 1.0f : 1.5f, "note", 6);
+                        sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.SPEED, 20 * 30, 1, true, false));
+                        sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.JUMP_BOOST, 20 * 30, 1, true, false));
+                    }
+                    break;
+                case "stars":
+                    starShow(lead, false);
+                    break;
+                case "meteor": meteorShow(lead, tier); break;
+                default: // fireworks
+                    starShow(lead, true);
+                    for (ServerPlayer sp : e.getValue()) sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.LUCK, 20 * 120, 0));
             }
+        }
+    }
+
+    /** 自動サポート(5秒ごと)。グレードが高いほど手厚い。バルコニーでは、夜景を楽しめるよう暗視と再生もつける。 */
+    private void supportFor(ServerPlayer sp, int floor, int tier) {
+        if (sp.getHealth() < sp.getMaxHealth()) sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, 120, tier >= 3 ? 1 : 0, true, false));
+        int food = sp.getFoodData().getFoodLevel();
+        if (food < (tier >= 1 ? 18 : 12)) sp.getFoodData().setFoodLevel(food + 1 + (tier >= 2 ? 1 : 0));
+        if (tier >= 1) {   // 悪い効果をそっと治す
+            sp.removeEffect(net.minecraft.world.effect.MobEffects.POISON);
+            sp.removeEffect(net.minecraft.world.effect.MobEffects.NAUSEA);
+            sp.removeEffect(net.minecraft.world.effect.MobEffects.BLINDNESS);
+            sp.removeEffect(net.minecraft.world.effect.MobEffects.WEAKNESS);
+            sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.SLOW_FALLING, 120, 0, true, false));   // 高い階でも落ちてもけがをしない
+        }
+        if (tier >= 2) {
+            sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION, 20 * 15, 0, true, false));
+            sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.SATURATION, 40, 0, true, false));
+            sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WATER_BREATHING, 120, 0, true, false));
+        }
+        if (tier >= 3) {
+            sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.SPEED, 120, 0, true, false));
+            sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.RESISTANCE, 120, 0, true, false));
+            sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.LUCK, 120, 0, true, false));
+        }
+        // バルコニー(外壁の外側)にいるあいだ
+        double dx = Math.abs(sp.getX() - (tower.x + 0.5)), dz = Math.abs(sp.getZ() - (tower.z + 0.5));
+        if (Math.max(dx, dz) > BabelPlan.half(floor) + 0.5) {
+            sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION, 20 * 12, 0, true, false));
+            sp.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, 120, tier >= 2 ? 1 : 0, true, false));
         }
     }
 
@@ -724,8 +945,12 @@ public final class BabelService {
         bl.add(Json.map("t", "btns", "items", new ArrayList<Object>(items), "column", true));
         bl.add(gap());
         bl.add(h("道具を受け取る"));
-        bl.add(btns(btn("タブレット", "babel.give", "what", "tablet"), btn("観戦双眼鏡", "babel.give", "what", "binoculars")));
-        bl.add(dim("なくしたときは、もう一度ここで受け取れます(持っているときは渡しません)。"));
+        bl.add(btns(btn("タブレット", "babel.give", "what", "tablet"), btn("観戦双眼鏡", "babel.give", "what", "binoculars"), btn("馬探屋の望遠鏡", "babel.give", "what", "telescope"), btn("馬探放牧ブロック", "babel.give", "what", "paddock")));
+        bl.add(dim("なくしたときは、もう一度ここで受け取れます(持っているときは渡しません)。望遠鏡を使えるのは、馬探屋のジョブに就いている人だけです。"));
+        bl.add(gap());
+        bl.add(h("ジョブの窓口"));
+        bl.add(p("獣医・調教師・騎手・馬鉄屋・馬探屋。就く・辞める・特訓は、ジョブ手帳で行います。"));
+        bl.add(btns(view("ジョブ手帳を開く", "job")));
         bl.add(gap());
         bl.add(h("住人の手続き"));
         bl.add(btns(view("権利書・引っ越し・退去", "resident"), view("ゴミ置き場(荷物の受け取り)", "trash")));
@@ -993,20 +1218,23 @@ public final class BabelService {
         switch (action) {
             case "babel.view": return res("", true, "babel", arg);
             case "babel.svc": return serviceAction(pl, a);
+            case "babel.rs": return ks.concierge().orderAction(pl, a);
             case "babel.go": {
                 String[] r = teleport(pl, Json.str(a, "target", ""));
                 return res(r[0], r[1].equals("1"), r[1].equals("1") ? "!close" : "babel", "lift");
             }
             case "babel.give": {
                 String what = Json.str(a, "what", "");
-                Item it = what.equals("tablet") ? com.keiba.mc.item.ModItems.TABLET.get() : what.equals("binoculars") ? com.keiba.mc.item.ModItems.BINOCULARS.get() : null;
+                Item it = what.equals("tablet") ? com.keiba.mc.item.ModItems.TABLET.get() : what.equals("binoculars") ? com.keiba.mc.item.ModItems.BINOCULARS.get() : what.equals("telescope") ? com.keiba.mc.item.ModItems.TELESCOPE.get() : what.equals("paddock") ? com.keiba.mc.block.ModBlocks.SCOUT_PADDOCK_ITEM.get() : null;
+                if (what.equals("paddock") && !ks.data().jobs.is(uuid, com.keiba.core.Jobs.Job.SCOUT)) return res("馬探放牧ブロックは、馬探屋のジョブに就いている人に渡します", false, "babel", "reception");
+                if (what.equals("paddock") && ks.data().paddock.isActive(uuid)) return res("放牧ブロックは、ひとり1つまでです(もう置いています)。先にそれを壊してください", false, "babel", "reception");
                 if (it == null) return res("そのものは渡せません", false, "babel", "reception");
                 Inventory inv = pl.getInventory();
                 for (int i = 0; i < inv.getContainerSize(); i++) if (inv.getItem(i).is(it)) return res("もう持っています", false, "babel", "reception");
                 if (!inv.add(new ItemStack(it))) return res("持ち物がいっぱいです。空けてからもう一度どうぞ", false, "babel", "reception");
                 pl.containerMenu.broadcastChanges();
                 snd(lvl(pl), pl.getX(), pl.getY(), pl.getZ(), "entity.item.pickup", 0.8f, 1f);
-                return res(what.equals("tablet") ? "タブレットを渡しました。右クリックで開きます" : "観戦双眼鏡を渡しました。右クリックで観戦できます", true, "babel", "reception");
+                return res(what.equals("tablet") ? "タブレットを渡しました。右クリックで開きます" : what.equals("telescope") ? "望遠鏡を渡しました。野生の馬に向けて右クリックでのぞけます(馬探屋だけが使えます)" : what.equals("paddock") ? "馬探放牧ブロックを渡しました。好きな場所に置くと、捕まえた馬がそこへ集まります(ひとり1つ)" : "観戦双眼鏡を渡しました。右クリックで観戦できます", true, "babel", "reception");
             }
             case "babel.right": {
                 Babel.Res r = b.buyRight(uuid, name, now);
@@ -1113,7 +1341,14 @@ public final class BabelService {
         vm.put("title", (vip ? "VIP " : "") + (game.equals("slot") ? "スロット" : game.equals("bj") ? "ブラックジャック" : "ルーレット"));
         if (vip && !b.hasPassport(uuid) && !isAdmin(pl)) vm.put("error", "ハイランクパスポートが必要です");
         if (game.equals("bj")) vm.put("bj", b.bjView(uuid));
-        if (game.equals("slot")) vm.put("symbols", Casino.symList());
+        if (game.equals("slot")) {
+            if (vip) { vm.put("symbols", SmartSlot.symList()); vm.put("strips", SmartSlot.stripList()); vm.put("smart", true); }
+            else { vm.put("symbols", Slot.symList()); vm.put("strips", Slot.stripList()); }
+            String key = floor + ":" + (a.length > 2 ? a[2] : "1");
+            String busy = b.slotClaim(key, uuid, pl.getGameProfile().name(), ks.now(), rng);
+            if (busy != null) { vm.put("error", busy); vm.put("errorHint", "ほかの台か、空くまでお待ちください"); }
+            else { Slot.Machine m = b.slotMachine(key); vm.put("min", Babel.slotMin(m, vip)); vm.put("max", Babel.slotMax(m, vip)); vm.put("info", m.publicInfo()); vm.put("last", Arrays.asList((long) m.last[0], (long) m.last[1], (long) m.last[2])); vm.put("slotKey", key); }
+        }
         vm.put("seq", System.currentTimeMillis());
         return vm;
     }
@@ -1133,14 +1368,18 @@ public final class BabelService {
         boolean vip = vipOf(floor);
         String uuid = pl.getStringUUID(), name = pl.getGameProfile().name();
         long now = ks.now();
-        if (action.equals("casino.leave")) { b.bjFinish(uuid, now, rng); return casinoScreen(pl, arg); }
+        if (action.equals("casino.leave")) {
+            b.bjFinish(uuid, now, rng);
+            if (t[0].equals("slot")) { long pay = b.slotRelease(floor + ":" + (t.length > 2 ? t[2] : "1"), uuid, now, rng); if (pay > 0) say(pl, "§6[カジノ] §fボーナスの残りを自動で消化して、§e" + pay + "枚§fを受け取りました。"); return Json.map("closed", true); }
+            return casinoScreen(pl, arg);
+        }
         if (!seated(pl, floor)) { vm.put("msg", "この台から離れています"); vm.put("ok", false); return vm; }
         Babel.Res r;
         long chipsBefore = b.chips(uuid);
         switch (action) {
             case "casino.slot": {
-                r = b.slot(uuid, name, vip, Json.l(a, "bet", 0), now, rng);
-                if (r.ok) { vm.put("slot", r.data); fxSlot(pl, r.data); announceBig(pl, "スロット", r.data); }
+                r = b.slot(uuid, name, vip, floor + ":" + (t.length > 2 ? t[2] : "1"), Json.l(a, "bet", 0), now, rng);
+                if (r.ok) { vm.put("slot", r.data); vm.put("info", r.data.get("info")); fxSlot(pl, r.data); announceSlot(pl, r.data); }
                 break;
             }
             case "casino.bj.deal": {
@@ -1183,7 +1422,79 @@ public final class BabelService {
         fx.add(new Fx(System.currentTimeMillis() + delayMs, pl.getUUID(), sound, vol, pitch, particle, count));
     }
 
+    private static net.minecraft.core.particles.ParticleOptions burstParticle(int kind) {
+        switch (kind) {
+            case 1: return ParticleTypes.FIREWORK;
+            case 2: return ParticleTypes.END_ROD;
+            case 3: return ParticleTypes.FLAME;
+            case 4: return ParticleTypes.SOUL_FIRE_FLAME;
+            case 5: return ParticleTypes.TOTEM_OF_UNDYING;
+            case 6: return ParticleTypes.ELECTRIC_SPARK;
+            default: return ParticleTypes.GLOW;
+        }
+    }
+
+    /** 花火を開く: 球状に粒を飛ばす(count=0 の粒は、向きと速さで飛ぶ)。内側にもう1枚、小さな球を重ねる。 */
+    private void runBursts() {
+        if (bursts.isEmpty()) return;
+        ServerLevel lv = levelOf(tower.dim);
+        long t = System.currentTimeMillis();
+        for (java.util.Iterator<Burst> it = bursts.iterator(); it.hasNext(); ) {
+            Burst b = it.next();
+            if (b.at > t) continue;
+            it.remove();
+            if (lv == null) continue;
+            if (b.sound != null) snd(lv, b.x, b.y, b.z, b.sound, b.vol, b.pitch);
+            if (b.kind == 0) {
+                lv.sendParticles(ParticleTypes.FIREWORK, b.x, b.y, b.z, 6, 0.08, 0.3, 0.08, 0.02);
+                lv.sendParticles(ParticleTypes.FLAME, b.x, b.y, b.z, 3, 0.05, 0.2, 0.05, 0.01);
+                continue;
+            }
+            for (int layer = 0; layer < 2; layer++) {
+                int n = layer == 0 ? 70 : 36;
+                double sp = b.size * (layer == 0 ? 1.0 : 0.55);
+                net.minecraft.core.particles.ParticleOptions po = burstParticle(layer == 0 ? b.kind : (b.kind % 6) + 1);
+                for (int i = 0; i < n; i++) {
+                    double yy = 1.0 - 2.0 * (i + 0.5) / n, rr = Math.sqrt(Math.max(0, 1 - yy * yy)), th = i * 2.399963;
+                    lv.sendParticles(po, b.x, b.y, b.z, 0, Math.cos(th) * rr, yy, Math.sin(th) * rr, sp);
+                }
+            }
+            lv.sendParticles(ParticleTypes.FIREWORK, b.x, b.y, b.z, 20, 0.4, 0.4, 0.4, 0.08);
+        }
+        if (bursts.size() > 400) bursts.clear();
+    }
+
+    /**
+     * 塔の外の空に、本格的な花火を上げる(階の窓・バルコニーから見える)。n発。grand なら最後に大輪を重ねる。
+     * 打ち上げの火花→少しあとに開く、を1発ずつずらして並べる。
+     */
+    private void skyFireworks(double cx, double cy, double cz, int floor, int n, boolean grand) {
+        int H = BabelPlan.half(floor);
+        double ox = tower.x + 0.5, oz = tower.z + 0.5, base = Math.atan2(cz - oz, cx - ox);
+        long t0 = System.currentTimeMillis();
+        String[] blast = {"entity.firework_rocket.large_blast", "entity.firework_rocket.blast", "entity.firework_rocket.twinkle"};
+        for (int i = 0; i < n; i++) {
+            double ang = frng.nextDouble() < 0.75 ? base + (frng.nextDouble() - 0.5) * 1.6 : frng.nextDouble() * Math.PI * 2;
+            double rad = H + 12 + frng.nextDouble() * 16;
+            double bx = ox + Math.cos(ang) * rad, bz = oz + Math.sin(ang) * rad, by = cy + 12 + frng.nextDouble() * 14;
+            long at = t0 + 600L * i + frng.nextInt(300);
+            for (int k = 0; k < 5; k++) bursts.add(new Burst(at + 90L * k, bx, by - 14 + k * 2.6, bz, 0, 0, k == 0 ? "entity.firework_rocket.launch" : null, 3.0f, 1.0f));
+            int kind = 1 + frng.nextInt(6);
+            double size = 0.45 + frng.nextDouble() * 0.35 + (grand ? 0.15 : 0);
+            bursts.add(new Burst(at + 520, bx, by, bz, kind, size, blast[frng.nextInt(3)], 4.0f, 0.9f + frng.nextFloat() * 0.3f));
+            if (frng.nextInt(3) == 0) bursts.add(new Burst(at + 780, bx + 3, by + 2, bz - 3, 1 + frng.nextInt(6), size * 0.7, "entity.firework_rocket.twinkle", 3.0f, 1.2f));
+        }
+        if (grand) {   // フィナーレ: 一斉に大輪
+            long end = t0 + 600L * n + 1200;
+            for (int j = 0; j < 7; j++) {
+                double ang = base + (j - 3) * 0.35, rad = H + 14 + (j % 2) * 8;
+                bursts.add(new Burst(end + 120L * j, ox + Math.cos(ang) * rad, cy + 16 + (j % 3) * 5, oz + Math.sin(ang) * rad, 1 + j % 6, 0.9, j % 2 == 0 ? "entity.firework_rocket.large_blast" : "entity.firework_rocket.blast_far", 4.0f, 0.8f + 0.05f * j));
+            }
+        }
+    }
+
     private void runFx(long now) {
+        runBursts();
         if (fx.isEmpty()) return;
         long t = System.currentTimeMillis();
         for (java.util.Iterator<Fx> it = fx.iterator(); it.hasNext(); ) {
@@ -1197,7 +1508,7 @@ public final class BabelService {
             if (f.particle != null) {
                 net.minecraft.core.particles.ParticleOptions po = f.particle.equals("totem") ? ParticleTypes.TOTEM_OF_UNDYING : f.particle.equals("note") ? ParticleTypes.NOTE
                         : f.particle.equals("firework") ? ParticleTypes.FIREWORK : f.particle.equals("sparkle") ? ParticleTypes.END_ROD
-                        : f.particle.equals("flame") ? ParticleTypes.FLAME : f.particle.equals("glow") ? ParticleTypes.GLOW : ParticleTypes.HAPPY_VILLAGER;
+                        : f.particle.equals("flame") ? ParticleTypes.FLAME : f.particle.equals("snow") ? ParticleTypes.SNOWFLAKE : f.particle.equals("glow") ? ParticleTypes.GLOW : ParticleTypes.HAPPY_VILLAGER;
                 lv.sendParticles(po, sp.getX(), sp.getY() + 1.6, sp.getZ(), f.count, 0.6, 0.5, 0.6, f.particle.equals("totem") ? 0.4 : 0.05);
             }
         }
@@ -1205,28 +1516,79 @@ public final class BabelService {
     }
 
     private void fxSlot(ServerPlayer pl, Map<String, Object> d) {
-        long payout = Json.l(d, "payout", 0), bet = Json.l(d, "bet", 1);
-        // レバーを引く → リールが3つ順番に回って止まる(カチカチ → ベル) → 当たりなら光と音
-        later(pl, 0, "block.lever.click", 0.8f, 1f, "glow", 6);
-        for (int i = 0; i < 9; i++) later(pl, 120 + i * 130L, "block.note_block.hat", 0.45f, 0.9f + i * 0.04f, i % 3 == 0 ? "sparkle" : null, 3);
-        later(pl, 1300, "block.note_block.bell", 0.8f, 1.0f, "sparkle", 4);
-        later(pl, 1800, "block.note_block.bell", 0.8f, 1.2f, "sparkle", 4);
-        later(pl, 2400, "block.note_block.bell", 0.9f, 1.5f, "sparkle", 6);
-        if (payout <= 0) { later(pl, 2600, "block.note_block.bass", 0.8f, 0.7f, null, 0); return; }
-        later(pl, 2600, "entity.experience_orb.pickup", 1f, 1.2f, "happy", 6);
-        if (Json.b(d, "big", false) || payout >= bet * 20) {
-            // 大当たり: 駆け上がる音階と、花火・トーテム・炎の柱
+        long payout = Json.l(d, "payout", 0), bet = Math.max(1, Json.l(d, "bet", 1));
+        String role = Json.str(d, "role", "NONE"), yoku = Json.str(d, "yokoku", "");
+        int lv = Json.i(d, "yokokuLv", 0);
+        boolean free = Json.b(d, "free", false), bonusRole = role.equals("BIG") || role.equals("REG") || role.equals("RUSH");
+        // レバー → リールが回って順に止まる(回転の音 → 停止のコツン)
+        later(pl, 0, "block.lever.click", 0.8f, 1f, null, 0);
+        for (int i = 0; i < 9; i++) later(pl, 120 + i * 130L, "block.note_block.hat", 0.35f, 0.9f + i * 0.04f, null, 0);
+        // 予告: 強いほど派手(音と光の粒)
+        if (!yoku.isEmpty()) {
+            later(pl, 300, lv >= 3 ? "entity.lightning_bolt.thunder" : lv == 2 ? "block.beacon.activate" : "block.note_block.chime", lv >= 3 ? 0.5f : 0.8f, 1f, lv >= 2 ? "glow" : "sparkle", 6 + 6 * lv);
+            if (lv >= 3) later(pl, 700, "entity.warden.heartbeat", 0.9f, 1.0f, "flame", 10);
+        }
+        later(pl, 1300, "block.note_block.hat", 0.8f, 1.2f, null, 0);
+        later(pl, 1800, "block.note_block.hat", 0.8f, 1.4f, null, 0);
+        later(pl, 2400, "block.note_block.bell", 0.9f, 1.5f, null, 0);
+        if (Json.b(d, "chance", false)) later(pl, 2500, "block.note_block.chime", 1f, 1.6f, "sparkle", 10);
+        if (bonusRole) {
+            // ボーナス成立: 駆け上がる音階と、花火・トーテム・炎の柱
             for (int i = 0; i < 12; i++) later(pl, 2700 + i * 130L, "block.note_block.chime", 0.9f, 0.6f + i * 0.1f, i % 2 == 0 ? "firework" : "sparkle", 10);
             for (int i = 0; i < 6; i++) later(pl, 2800 + i * 250L, "entity.experience_orb.pickup", 0.9f, 0.8f + i * 0.1f, "flame", 8);
             later(pl, 2900, "ui.toast.challenge_complete", 1f, 1f, "totem", 40);
             later(pl, 3400, "entity.firework_rocket.blast", 1f, 1f, "firework", 24);
             later(pl, 3900, "entity.firework_rocket.twinkle", 1f, 1f, "firework", 24);
-        } else if (payout >= bet * 3) {
-            for (int i = 0; i < 5; i++) later(pl, 2700 + i * 150L, "block.note_block.chime", 0.9f, 1.0f + i * 0.12f, "sparkle", 8);
-            later(pl, 3500, "entity.experience_orb.pickup", 0.9f, 1.4f, "happy", 8);
+        } else if (payout <= 0) {
+            later(pl, 2600, "block.note_block.bass", 0.5f, 0.8f, null, 0);
+        } else if (free) {
+            later(pl, 2600, "entity.experience_orb.pickup", 0.7f, 1.0f + 0.3f * Math.min(1.0f, payout / (bet * 6f)), "happy", 4);
         } else {
-            for (int i = 0; i < 2; i++) later(pl, 2700 + i * 200L, "entity.experience_orb.pickup", 0.9f, 1.0f + i * 0.15f, "happy", 5);
+            // 小役: チップが戻る小さな音だけ(大当たり扱いにしない)
+            later(pl, 2600, "entity.experience_orb.pickup", 0.7f, 1.0f, "happy", 3);
         }
+        // ボーナス中のイベント(バトル・ラッシュ・終了)
+        long base = 3200;
+        for (Object o : Json.list(d, "events")) {
+            Map<String, Object> e = Json.obj0(o);
+            String t = Json.str(e, "t", "");
+            if (t.equals("battle")) {
+                for (int i = 0; i < 6; i++) later(pl, base + i * 220L, "block.anvil.land", 0.5f, 0.6f + i * 0.12f, "flame", 6);
+                if (Json.b(e, "win", false)) { later(pl, base + 1500, "ui.toast.challenge_complete", 1f, 1f, "totem", 40); later(pl, base + 1800, "entity.firework_rocket.blast", 1f, 1f, "firework", 24); }
+                else later(pl, base + 1500, "block.note_block.bass", 0.8f, 0.6f, null, 0);
+            } else if (t.equals("rushSet")) {
+                if (Json.b(e, "cont", false)) { for (int i = 0; i < 4; i++) later(pl, base + i * 150L, "block.note_block.chime", 0.9f, 1.0f + i * 0.2f, "firework", 12); }
+            } else if (t.equals("czStart")) {
+                for (int i = 0; i < 5; i++) later(pl, base + i * 120L, "block.note_block.pling", 0.8f, 0.8f + i * 0.15f, "sparkle", 8);
+            } else if (t.equals("czEnd") && !Json.b(e, "win", false)) {
+                later(pl, base, "block.note_block.bass", 0.8f, 0.7f, null, 0);
+            } else if (t.equals("add")) {
+                long n = Json.l(e, "n", 0);
+                for (int i = 0; i < (n >= 30 ? 6 : n >= 10 ? 4 : 2); i++) later(pl, base + i * 110L, "block.note_block.chime", 0.9f, 1.0f + i * 0.12f, "glow", 8);
+            } else if (t.equals("overdrive")) {
+                for (int i = 0; i < 5; i++) later(pl, base + i * 130L, "block.beacon.power_select", 0.7f, 0.8f + i * 0.1f, "flame", 8);
+            } else if (t.equals("atJudge")) {
+                for (int i = 0; i < 6; i++) later(pl, base + i * 200L, "block.anvil.land", 0.5f, 0.6f + i * 0.12f, "flame", 6);
+                if (Json.b(e, "win", false)) { later(pl, base + 1400, "ui.toast.challenge_complete", 1f, 1f, "totem", 40); later(pl, base + 1700, "entity.firework_rocket.blast", 1f, 1f, "firework", 24); }
+                else later(pl, base + 1400, "block.note_block.bass", 0.8f, 0.6f, null, 0);
+            } else if (t.equals("zeroStart") || t.equals("jackpot") || t.equals("blackout")) {
+                for (int i = 0; i < 10; i++) later(pl, base + i * 110L, "block.note_block.bell", 0.9f, 0.6f + i * 0.14f, i % 2 == 0 ? "firework" : "totem", 14);
+                later(pl, base + 1200, "entity.ender_dragon.growl", 0.6f, 1.2f, "sparkle", 30);
+            } else if (t.equals("zeroSet")) {
+                if (Json.b(e, "cont", false)) { for (int i = 0; i < 4; i++) later(pl, base + i * 120L, "block.note_block.chime", 0.9f, 1.2f + i * 0.2f, "firework", 12); }
+            } else if (t.equals("bonusEnd")) {
+                long total = Json.l(e, "total", 0);
+                later(pl, base, "entity.player.levelup", 1f, 1f, "happy", 12);
+                if (total >= TradeSettings.l("casino.bigWinChips")) for (int i = 0; i < 3; i++) later(pl, base + 300 + i * 500L, "entity.firework_rocket.blast", 1f, 1f, "firework", 24);
+            }
+        }
+    }
+
+    /** スロット: ボーナスを打ち切ったときの合計か、通常時の大きな払い出しだけを、同じ階の人に知らせる。 */
+    private void announceSlot(ServerPlayer pl, Map<String, Object> d) {
+        long end = Json.l(d, "endTotal", 0), payout = Json.l(d, "payout", 0), bet = Json.l(d, "bet", 0), big = TradeSettings.l("casino.bigWinChips");
+        if (end >= big) announceBigText(pl, "スロットのボーナス", end);
+        else if (!Json.b(d, "free", false) && payout >= big && payout > bet) announceBigText(pl, "スロット", payout);
     }
 
     private void fxBj(ServerPlayer pl, Map<String, Object> d, boolean deal) {

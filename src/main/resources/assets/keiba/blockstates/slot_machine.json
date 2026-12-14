@@ -1,0 +1,2440 @@
+{
+ "multipart": [
+  {
+   "when": {
+    "half": "lower",
+    "facing": "north",
+    "vip": "false"
+   },
+   "apply": {
+    "model": "keiba:block/slot_lower"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "0"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_0"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "1"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_1"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "2"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_2"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "3"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_3"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "4"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_4"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "5"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_5"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "6"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_6"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "7"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_7"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "8"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_8"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "9"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_9"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "10"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_10"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "11"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_11"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "12"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_12"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "13"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_13"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "14"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_14"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "15"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_15"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "16"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_16"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "17"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_17"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "18"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_18"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "19"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_19"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "20"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_20"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "21"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_21"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "22"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_22"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "23"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_23"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "false",
+    "num": "24"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_24"
+   }
+  },
+  {
+   "when": {
+    "half": "lower",
+    "facing": "north",
+    "vip": "true"
+   },
+   "apply": {
+    "model": "keiba:block/slot_lower_vip"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "0"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_0"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "1"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_1"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "2"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_2"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "3"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_3"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "4"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_4"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "5"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_5"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "6"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_6"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "7"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_7"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "8"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_8"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "9"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_9"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "10"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_10"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "11"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_11"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "12"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_12"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "13"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_13"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "14"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_14"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "15"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_15"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "16"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_16"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "17"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_17"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "18"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_18"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "19"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_19"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "20"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_20"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "21"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_21"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "22"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_22"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "23"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_23"
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "north",
+    "vip": "true",
+    "num": "24"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_24"
+   }
+  },
+  {
+   "when": {
+    "half": "lower",
+    "facing": "east",
+    "vip": "false"
+   },
+   "apply": {
+    "model": "keiba:block/slot_lower",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "0"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_0",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "1"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_1",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "2"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_2",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "3"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_3",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "4"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_4",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "5"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_5",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "6"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_6",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "7"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_7",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "8"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_8",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "9"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_9",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "10"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_10",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "11"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_11",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "12"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_12",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "13"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_13",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "14"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_14",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "15"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_15",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "16"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_16",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "17"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_17",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "18"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_18",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "19"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_19",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "20"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_20",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "21"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_21",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "22"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_22",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "23"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_23",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "false",
+    "num": "24"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_24",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "lower",
+    "facing": "east",
+    "vip": "true"
+   },
+   "apply": {
+    "model": "keiba:block/slot_lower_vip",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "0"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_0",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "1"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_1",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "2"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_2",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "3"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_3",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "4"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_4",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "5"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_5",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "6"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_6",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "7"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_7",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "8"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_8",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "9"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_9",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "10"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_10",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "11"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_11",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "12"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_12",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "13"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_13",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "14"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_14",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "15"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_15",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "16"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_16",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "17"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_17",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "18"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_18",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "19"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_19",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "20"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_20",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "21"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_21",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "22"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_22",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "23"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_23",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "east",
+    "vip": "true",
+    "num": "24"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_24",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "half": "lower",
+    "facing": "south",
+    "vip": "false"
+   },
+   "apply": {
+    "model": "keiba:block/slot_lower",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "0"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_0",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "1"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_1",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "2"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_2",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "3"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_3",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "4"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_4",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "5"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_5",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "6"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_6",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "7"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_7",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "8"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_8",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "9"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_9",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "10"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_10",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "11"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_11",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "12"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_12",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "13"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_13",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "14"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_14",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "15"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_15",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "16"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_16",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "17"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_17",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "18"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_18",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "19"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_19",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "20"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_20",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "21"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_21",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "22"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_22",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "23"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_23",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "false",
+    "num": "24"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_24",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "lower",
+    "facing": "south",
+    "vip": "true"
+   },
+   "apply": {
+    "model": "keiba:block/slot_lower_vip",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "0"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_0",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "1"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_1",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "2"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_2",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "3"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_3",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "4"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_4",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "5"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_5",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "6"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_6",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "7"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_7",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "8"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_8",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "9"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_9",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "10"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_10",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "11"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_11",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "12"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_12",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "13"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_13",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "14"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_14",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "15"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_15",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "16"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_16",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "17"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_17",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "18"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_18",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "19"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_19",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "20"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_20",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "21"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_21",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "22"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_22",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "23"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_23",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "south",
+    "vip": "true",
+    "num": "24"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_24",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "half": "lower",
+    "facing": "west",
+    "vip": "false"
+   },
+   "apply": {
+    "model": "keiba:block/slot_lower",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "0"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_0",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "1"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_1",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "2"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_2",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "3"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_3",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "4"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_4",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "5"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_5",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "6"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_6",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "7"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_7",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "8"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_8",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "9"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_9",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "10"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_10",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "11"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_11",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "12"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_12",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "13"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_13",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "14"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_14",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "15"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_15",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "16"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_16",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "17"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_17",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "18"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_18",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "19"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_19",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "20"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_20",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "21"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_21",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "22"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_22",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "23"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_23",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "false",
+    "num": "24"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_24",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "lower",
+    "facing": "west",
+    "vip": "true"
+   },
+   "apply": {
+    "model": "keiba:block/slot_lower_vip",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "0"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_0",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "1"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_1",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "2"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_2",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "3"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_3",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "4"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_4",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "5"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_5",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "6"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_6",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "7"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_7",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "8"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_8",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "9"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_9",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "10"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_10",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "11"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_11",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "12"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_12",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "13"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_13",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "14"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_14",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "15"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_15",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "16"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_16",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "17"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_17",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "18"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_18",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "19"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_19",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "20"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_20",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "21"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_21",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "22"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_22",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "23"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_23",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "half": "upper",
+    "facing": "west",
+    "vip": "true",
+    "num": "24"
+   },
+   "apply": {
+    "model": "keiba:block/slot_upper_vip_24",
+    "y": 270
+   }
+  }
+ ]
+}

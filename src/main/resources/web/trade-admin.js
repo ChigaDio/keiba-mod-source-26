@@ -116,10 +116,10 @@ async function renderSaleVenues() {
 
 function venueEditor(d, id) {
   const isNew = id === '__new';
-  const v = isNew ? { id: '', name: '', description: '', enabled: true, cats: ['FOAL'], minAge: 0, maxAge: 0, minWins: 0, maxWins: -1, minG1: 0, sexRule: '', minReserve: 100, maxLots: 24, lineage: '', startMinutes: [1200], intervalMin: 180, offsetMin: 0, dayMask: 127, listingMin: 60, zoneOffsetMin: '', note: '' } : d.items.find(x => x.id === id);
+  const v = isNew ? { id: '', name: '', description: '', enabled: true, cats: ['FOAL'], minAge: 0, maxAge: 0, minWins: 0, maxWins: -1, minG1: 0, sexRule: '', wildOnly: false, minReserve: 100, maxLots: 24, lineage: '', startMinutes: [1200], intervalMin: 180, offsetMin: 0, dayMask: 127, listingMin: 60, zoneOffsetMin: '', note: '' } : d.items.find(x => x.id === id);
   if (!v) return h('p', { class: 'err' }, '会場が見つかりません');
   const f = {};
-  f.name = h('input', { value: v.name }); f.description = h('input', { value: v.description, placeholder: '会場の説明(マイページに出ます)' }); f.enabled = h('input', { type: 'checkbox', checked: v.enabled });
+  f.name = h('input', { value: v.name }); f.description = h('input', { value: v.description, placeholder: '会場の説明(マイページに出ます)' }); f.enabled = h('input', { type: 'checkbox', checked: v.enabled }); f.wildOnly = h('input', { type: 'checkbox', checked: !!v.wildOnly });
   f.cats = chipSet(d.cats, d.catLabels, v.cats);
   f.sexRule = selectOf(['COLT', 'FILLY'], { COLT: '牡馬のみ', FILLY: '牝馬のみ' }, v.sexRule, '性別は問わない');
   f.lineage = h('input', { value: v.lineage, placeholder: '空=問わない' });
@@ -133,7 +133,7 @@ function venueEditor(d, id) {
   const save = async () => {
     const mins = []; for (const t of f.times.value.split(',')) { const m = t.trim().match(/^(\d{1,2}):(\d{2})$/); if (m) mins.push(+m[1] * 60 + +m[2]); }
     let mask = 0; for (const i of f.days.value()) mask |= 1 << +i;
-    const body = { id: v.id, name: f.name.value, description: f.description.value, enabled: f.enabled.checked, cats: f.cats.value(), sexRule: f.sexRule.value, lineage: f.lineage.value, startMinutes: mins, intervalMin: +f.intervalMin.value, offsetMin: +f.offsetMin.value, dayMask: mask, note: f.note.value };
+    const body = { id: v.id, name: f.name.value, description: f.description.value, enabled: f.enabled.checked, wildOnly: f.wildOnly.checked, cats: f.cats.value(), sexRule: f.sexRule.value, lineage: f.lineage.value, startMinutes: mins, intervalMin: +f.intervalMin.value, offsetMin: +f.offsetMin.value, dayMask: mask, note: f.note.value };
     for (const k of Object.keys(nums)) body[k] = +f[k].value;
     if (f.zone.value !== '') body.zoneOffsetMin = +f.zone.value;
     if (!body.cats.length) return toast('出せる馬の種類を1つ以上選んでください', true);
@@ -141,7 +141,7 @@ function venueEditor(d, id) {
     if (r) { venueOpen = r.item.id; go('salevenues'); }
   };
   return h('div', { class: 'card' }, h('div', { class: 'bar', style: 'margin:0 0 8px' }, h('h2', { style: 'margin:0;flex:1' }, isNew ? '新しいセール会場' : v.name), h('button', { class: 'ghost', onclick: () => { venueOpen = null; go('salevenues'); } }, '閉じる')),
-    h('div', { class: 'row' }, tfield('会場の名前', f.name), tfield('説明', f.description), tfield('開催する', f.enabled)),
+    h('div', { class: 'row' }, tfield('会場の名前', f.name), tfield('説明', f.description), tfield('開催する', f.enabled), tfield('野生の馬だけ(馬探屋が捕まえた馬)', f.wildOnly)),
     h('h3', {}, 'どんな馬のセールか'), tfield('出せる馬の種類', f.cats),
     h('div', { class: 'row' }, tfield('年齢の下限', f.minAge), tfield('年齢の上限', f.maxAge), tfield('最低勝利数', f.minWins), tfield('最大勝利数', f.maxWins), tfield('G1勝利の最低数', f.minG1), tfield('性別', f.sexRule), tfield('系統', f.lineage)),
     h('h3', {}, '開催の予定'),

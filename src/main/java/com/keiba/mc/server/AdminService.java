@@ -49,6 +49,22 @@ public final class AdminService
 
     /** {id, グループ, ボタン名, コマンド("/"と keiba は付けない), 入力欄の説明(空なら入力不要)} */
     static final String[][] CATALOG = {
+            { "wild.panel", "野生馬", "野生馬の管理画面を開く", "wild", "" },
+            { "wild.block", "野生馬", "出現ブロックを受け取る", "wild block", "" },
+            { "wild.add", "野生馬", "ここに出現地点を足す", "wild add", "[名前]" },
+            { "wild.fill", "野生馬", "足りない馬をいま出す", "wild fill", "[地点ID](省略で全地点)" },
+            { "wild.reroll", "野生馬", "馬を入れ替える", "wild reroll", "[地点ID](省略で全地点)" },
+            { "wild.remove", "野生馬", "出現地点を外す", "wild remove", "地点ID" },
+            { "traincenter.list", "ジョブ訓練場", "訓練場の一覧", "traincenter list", "" },
+            { "traincenter.place", "ジョブ訓練場", "ここの前に訓練場を建てる", "traincenter place", "[名前](向きは見ている方向)" },
+            { "traincenter.build", "ジョブ訓練場", "訓練場を建て直す", "traincenter build", "ID" },
+            { "traincenter.remove", "ジョブ訓練場", "訓練場を登録から外す", "traincenter remove", "ID" },
+            { "traincenter.tp", "ジョブ訓練場", "訓練場へ行く", "traincenter tp", "ID" },
+            { "bank.list", "銀行", "銀行の一覧", "bank list", "" },
+            { "bank.place", "銀行", "ここの前に銀行を建てる", "bank place", "small か large [名前](向きは見ている方向)" },
+            { "bank.build", "銀行", "銀行を建て直す", "bank build", "ID" },
+            { "bank.remove", "銀行", "銀行を登録から外す", "bank remove", "ID" },
+            { "bank.tp", "銀行", "銀行へ行く", "bank tp", "ID" },
             { "venue.list", "競馬場", "競馬場の一覧", "venue list", "" },
             { "venue.templates", "競馬場", "実在コースの一覧", "venue templates", "" },
             { "venue.create", "競馬場", "競馬場を登録", "venue create", "テンプレ ID 名前(例: tokyo my_tokyo 東京)" },
@@ -89,6 +105,10 @@ public final class AdminService
             { "babel.release", "バベルの塔", "部屋を空ける", "babel release", "部屋番号" },
             { "babel.resetroom", "バベルの塔", "部屋の中を初期化", "babel resetroom", "部屋番号" },
             { "babel.chips", "バベルの塔", "チップを増減", "babel chips", "プレイヤー名 枚数" },
+            { "babel.slots", "バベルの塔", "スロットの台の設定を見る", "babel slots", "" },
+            { "babel.kpi", "バベルの塔", "カジノのKPI(台・ブラックジャック・ルーレットの合計)を見る", "babel kpi", "" },
+            { "babel.slot", "バベルの塔", "スロットの台の設定を変える", "babel slot", "階(2か3) 台の番号 設定(1〜6)" },
+            { "babel.slotall", "バベルの塔", "スロットの台の設定をまとめて変える", "babel slotall", "階(0=すべて 2 3) 設定(1〜6)" },
             { "cpu.list", "CPU馬主", "CPU馬主の一覧", "cpu list", "" },
             { "cpu.run", "CPU馬主", "いま運営を回す", "cpu run", "" },
             { "ranch.list", "牧場", "牧場の一覧", "ranch list", "" },
@@ -104,6 +124,12 @@ public final class AdminService
      */
     static final String[][] ARG_KINDS = {
             { "venue.create", "template", "", "" },
+            { "wild.add", "wname" },
+            { "farm.add", "fname" },
+            { "traincenter.place", "tcname" },
+            { "bank.place", "=small,large", "bkname" },
+            { "babel.release", "room" },
+            { "babel.resetroom", "room" },
             { "venue.generate", "venue", "=0,1,2,3" },
             { "venue.remove", "venue" },
             { "underground.build", "=0,1,2,3" },
@@ -126,7 +152,19 @@ public final class AdminService
             { "exchange.remove", "shop" },
             { "babel.floor", "=1,2,3,4,5,6,7,13,21" },
             { "babel.chips", "player", "=1000,10000,-1000" },
+            { "babel.slot", "=2,3", "=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24", "=1,2,3,4,5,6" },
+            { "babel.slotall", "=0,2,3", "=1,2,3,4,5,6" },
             { "ranch.demolish", "player" },
+            { "wild.fill", "wildpt" },
+            { "wild.reroll", "wildpt" },
+            { "wild.remove", "wildpt" },
+            { "bank.place", "=small,large" },
+            { "bank.build", "bankid" },
+            { "bank.remove", "bankid" },
+            { "bank.tp", "bankid" },
+            { "traincenter.build", "tcsite" },
+            { "traincenter.remove", "tcsite" },
+            { "traincenter.tp", "tcsite" },
     };
 
     static String[] argKinds(String id)
@@ -135,6 +173,14 @@ public final class AdminService
             if (k[0].equals(id))
                 return java.util.Arrays.copyOfRange(k, 1, k.length);
         return new String[0];
+    }
+
+    private static List<Object> numbered(String base, int n)
+    {
+        List<Object> l = new ArrayList<>();
+        l.add(base + (n + 1));
+        l.add(base + (n + 2));
+        return l;
     }
 
     /** 予測変換に使う候補の一覧(種類 → 候補)。 */
@@ -164,11 +210,43 @@ public final class AdminService
             for (com.keiba.core.Exchange.Shop s : ks.trade().exchange.shops())
                 shops.add(s.id);
         }
+        List<Object> wpts = new ArrayList<>(), tcs = new ArrayList<>();
+        for (com.keiba.core.WildSpawn.Point wp : ks.data().wild.points())
+            wpts.add(wp.id);
+        for (com.keiba.core.TrainCenter.Site ts : ks.data().train.sites())
+            tcs.add(ts.id);
+        List<Object> bks = new ArrayList<>();
+        for (com.keiba.core.Bank.Branch bb : ks.data().bank.branches())
+            bks.add(bb.id);
+        m.put("bankid", bks);
+        m.put("wildpt", wpts);
+        // 新しく作る名前・IDの候補(まだ使われていないもの)
+        m.put("wname", numbered("野生馬の地点", ks.data().wild.points().size()));
+        m.put("tcname", numbered("訓練場", ks.data().train.sites().size()));
+        m.put("bkname", numbered("銀行", ks.data().bank.branches().size()));
+        m.put("fname", numbered("牧場", ks.trade() == null ? 0 : ks.trade().farms.list().size()));
+        List<Object> rooms = new ArrayList<>();
+        try
+        {
+            if (ks.trade() != null)
+                for (int rn : ks.trade().babel.occupiedRooms())
+                    rooms.add(String.valueOf(rn));
+        }
+        catch (RuntimeException ignored)
+        {
+        }
+        m.put("room", rooms);
+        m.put("tcsite", tcs);
         m.put("hall", halls);
         m.put("farm", farms);
         m.put("event", events);
         m.put("shop", shops);
         return m;
+    }
+
+    private static String fmtNum(double v)
+    {
+        return v == Math.rint(v) && Math.abs(v) < 9e15 ? String.format("%,d", (long) v) : String.valueOf(v);
     }
 
     private static String[] catalog(String id)
@@ -193,6 +271,7 @@ public final class AdminService
         tabs.add(Json.map("key", "player", "label", "補填・補助"));
         tabs.add(Json.map("key", "info", "label", "状態・掃除"));
         tabs.add(Json.map("key", "event", "label", "世界イベント"));
+        tabs.add(Json.map("key", "set", "label", "数値の設定"));
         vm.put("tabs", tabs);
         vm.put("target", target);
         switch (tab)
@@ -206,10 +285,93 @@ public final class AdminService
         case "event":
             vm.put("world", ks.data().world.adminView(ks.now()));
             break;
+        case "set":
+            settingsTab(vm, target);
+            break;
         default:
             commandTab(vm);
         }
         return vm;
+    }
+
+    /** 数値の設定: グループを選び、1つ選んで、入力欄の値にする。銀行・ギャング・コンシェルジュ・倉庫番などの数値も、ここから変えられる。 */
+    private void settingsTab(Map<String, Object> vm, String group)
+    {
+        List<String> names = new ArrayList<>();
+        for (com.keiba.core.TradeSettings.Def d : com.keiba.core.TradeSettings.defs())
+            if (!names.contains(d.group))
+                names.add(d.group);
+        names.add(SLOT_N);
+        names.add(SLOT_V);
+        if (group != null && (group.startsWith(SLOT_N) || group.startsWith(SLOT_V)))
+        {
+            String bs = group.startsWith(SLOT_V) ? SLOT_V : SLOT_N;
+            slotItems(vm, bs, group.length() > bs.length() + 1 ? group.substring(bs.length() + 1) : "");
+            vm.put("setGroups", new ArrayList<Object>(names));
+            return;
+        }
+        if (group == null || group.isEmpty() || !names.contains(group))
+            group = names.contains("銀行") ? "銀行" : names.isEmpty() ? "" : names.get(0);
+        vm.put("setGroups", new ArrayList<Object>(names));
+        vm.put("setGroup", group);
+        List<Object> items = new ArrayList<>();
+        for (com.keiba.core.TradeSettings.Def d : com.keiba.core.TradeSettings.defs())
+            if (d.group.equals(group))
+                items.add(Json.map("key", d.key, "label", d.label, "note", d.note, "min", d.min, "max", d.max, "def", d.def,
+                        "value", com.keiba.core.TradeSettings.get(d.key)));
+        vm.put("setItems", items);
+    }
+
+    static final String SLOT_N = "スロット台(通常)", SLOT_V = "スロット台(VIP)";
+
+    /** 数値の設定のうち、スロットの台ごとの設定: 台を選ぶと、その台だけの設定が並ぶ。キーは「slot|台|項目」。 */
+    private void slotItems(Map<String, Object> vm, String base, String key)
+    {
+        boolean vip = base.equals(SLOT_V);
+        int fl = vip ? 3 : 2;
+        com.keiba.core.Babel b = ks.trade() == null ? null : ks.trade().babel;
+        List<Object> machines = new ArrayList<>();
+        List<Object> items = new ArrayList<>();
+        if (b != null)
+        {
+            for (int id = 1; id <= com.keiba.core.BabelPlan.slotCount(fl); id++)
+                machines.add(Json.map("key", fl + ":" + id, "label", String.valueOf(id)));
+            if (key.isEmpty())
+                key = fl + ":1";
+            if (!key.startsWith(fl + ":"))
+                key = fl + ":1";
+            com.keiba.core.Slot.Machine m = b.slotMachine(key);
+            items.add(Json.map("key", "slot|" + key + "|setting", "label", "設定(1〜6)", "note", "大きいほど、ボーナスや継続に勝ちやすく、還元率が上がります", "min", 1.0, "max", 6.0, "def", (double) com.keiba.core.Babel.slotDefaultSetting(), "value", (double) m.setting));
+            for (com.keiba.core.Slot.OvrDef d : com.keiba.core.Slot.OVR)
+            {
+                if (vip ? d.normalOnly : d.smartOnly)
+                    continue;
+                Double cur = m.ovr.get(d.key);
+                items.add(Json.map("key", "slot|" + key + "|" + d.key, "label", d.label, "note", d.note, "min", d.min, "max", d.max, "def", d.def, "value", cur == null ? d.def : cur));
+            }
+        }
+        vm.put("setGroup", base + "|" + key);
+        vm.put("setBase", base);
+        vm.put("setMachines", machines);
+        vm.put("setMachine", key);
+        vm.put("setItems", items);
+    }
+
+    private String[] slotSet(String key, double v, boolean reset)
+    {
+        String[] a = key.split("\\|");
+        if (a.length != 3 || ks.trade() == null)
+            return new String[] { "台を選んでください", "0", "" };
+        com.keiba.core.Babel b = ks.trade().babel;
+        com.keiba.core.Babel.Res r;
+        if (a[2].equals("setting"))
+            r = b.setSlotSetting(a[1], (int) Math.round(reset ? com.keiba.core.Babel.slotDefaultSetting() : v));
+        else
+        {
+            com.keiba.core.Slot.OvrDef d = com.keiba.core.Slot.ovrDef(a[2]);
+            r = b.setSlotOvr(a[1], a[2], reset && d != null ? d.def : v);
+        }
+        return new String[] { r.msg, r.ok ? "1" : "0", "" };
     }
 
     private void commandTab(Map<String, Object> vm)
@@ -374,6 +536,53 @@ public final class AdminService
                 com.keiba.core.TradeSettings.save(ks.store());
                 ks.data().kpi.log("admin_setting", p.getStringUUID(), p.getGameProfile().name(), null, 0, key + "=" + v, "mc", ks.now());
                 return new String[] { d.label + "を " + Money.fmt(v) + " にしました", "1", "" };
+            }
+            case "admin.set":
+            case "admin.setdef":
+            {
+                String key = Json.str(a, "key", "");
+                if (key.startsWith("slot|"))
+                {
+                    double sv = 0;
+                    if (!action.equals("admin.setdef"))
+                    {
+                        try
+                        {
+                            sv = Double.parseDouble(input.replace(",", "").replace("_", "").trim());
+                        }
+                        catch (NumberFormatException e)
+                        {
+                            return new String[] { "入力欄に数字で値を入れてください", "0", "" };
+                        }
+                    }
+                    synchronized (ks.ranchLock())
+                    {
+                        return slotSet(key, sv, action.equals("admin.setdef"));
+                    }
+                }
+                com.keiba.core.TradeSettings.Def d = com.keiba.core.TradeSettings.def(key);
+                if (d == null)
+                    return new String[] { "変える設定を、一覧から選んでください", "0", "" };
+                double v;
+                if (action.equals("admin.setdef"))
+                    v = d.def;
+                else
+                {
+                    try
+                    {
+                        v = Double.parseDouble(input.replace(",", "").replace("_", "").trim());
+                    }
+                    catch (NumberFormatException e)
+                    {
+                        return new String[] { "入力欄に数字で値を入れてください(範囲 " + fmtNum(d.min) + "〜" + fmtNum(d.max) + ")", "0", "" };
+                    }
+                    if (Double.isNaN(v) || v < d.min || v > d.max)
+                        return new String[] { "範囲外です(" + fmtNum(d.min) + "〜" + fmtNum(d.max) + ")", "0", "" };
+                }
+                com.keiba.core.TradeSettings.set(key, v);
+                com.keiba.core.TradeSettings.save(ks.store());
+                ks.data().kpi.log("admin_setting", p.getStringUUID(), p.getGameProfile().name(), null, 0, key + "=" + v, "mc", ks.now());
+                return new String[] { d.label + " を " + fmtNum(v) + " にしました", "1", "" };
             }
             case "admin.tablet":
                 return giveTablet(target, false);

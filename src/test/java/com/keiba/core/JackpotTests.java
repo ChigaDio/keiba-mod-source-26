@@ -32,6 +32,22 @@ public class JackpotTests {
         int inRot = 0;
         for (Venue v : data.venues.values()) if (v.rotation.contains(Jackpot.RACE_ID)) { inRot++; check(Jackpot.isTokyo(v), "東京競馬場のローテーションだけに入る"); }
         check(inRot >= 1 || data.venues.values().stream().noneMatch(Jackpot::isTokyo), "東京のローテーションに組み込まれる");
+        // 東京の初期のローテーションに、大型レースが1周に2回入る(大井には入らない)。持越しの積み立ても東京のレースに付く
+        {
+            Venue tk = VenueTemplates.createVenue(VenueTemplates.get("tokyo"), "tokyo", "東京競馬場"), oi = VenueTemplates.createVenue(VenueTemplates.get("ooi"), "ooi", "大井競馬場");
+            List<String> rt = DefaultRaces.defaultRotation(tk, data.racesList()), ro = DefaultRaces.defaultRotation(oi, data.racesList());
+            check(Collections.frequency(rt, Jackpot.RACE_ID) == 2 && !ro.contains(Jackpot.RACE_ID), "東京の順番に大型レースが2回・大井には入らない");
+            check(data.jackpot.info(data.races.get(Jackpot.RACE_ID)) != null && data.jackpot.pot(data.races.get(Jackpot.RACE_ID)) >= 3_000_000_000L, "持越しの積み立て(元手つき)が見える");
+            // 順番から外れてしまった既存のワールドでも、1度だけ戻る
+            Store st2 = new JsonFileStore(Files.createTempDirectory("keiba-jackpot2"));
+            GameData d2 = new GameData(st2); d2.load();
+            Venue t2 = VenueTemplates.createVenue(VenueTemplates.get("tokyo"), "tokyo", "東京競馬場");
+            t2.rotation = new ArrayList<>(List.of("tenku_sho", "jooh_hai", "mile_champ", "year_grand"));
+            d2.saveVenue(t2);
+            st2.delete(Store.NS_META, "jackpotRestore1");
+            GameData d3 = new GameData(st2); d3.load();
+            check(Collections.frequency(d3.venues.get("tokyo").rotation, Jackpot.RACE_ID) == 2, "抜けていた大型レースが東京の順番に戻る");
+        }
         // 保存→読み込みで項目が残る
         RaceDef r2 = RaceDef.fromMap(d.toMap());
         check(r2.jackpot && r2.jackpotSeed == d.jackpotSeed && r2.jackpotType == BetType.TRIFECTA, "保存と読み込みで残る");

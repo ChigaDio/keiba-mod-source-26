@@ -59,6 +59,7 @@ public class TradeWebTests {
         sch.runWithoutPlayers = true;
         WebAdmin web = new WebAdmin(data, sch, eco, TOKEN, 0);
         AutoRaces ar = new AutoRaces(data, eco);
+        TradeSettings.set("quest.enabled", 0);   // 日替わりクエストの報酬(日付で当たりが変わる)が残高の検算に混ざらないように
         long now = System.currentTimeMillis();
         ar.load(now); ar.tick(now);
         web.setAutoRaces(ar);
@@ -127,7 +128,7 @@ public class TradeWebTests {
 
         // ---------------- セール会場
         Resp vn = adm("GET", "sale-venues", null);
-        check(Json.list(vn.j, "items").size() == 4, "見本の会場が4つ");
+        check(Json.list(vn.j, "items").size() == 5, "見本の会場が5つ(馬探屋専用を含む)");
         Resp nv = adm("POST", "sale-venues", Map.of("name", "テスト幼駒会場", "cats", List.of("FOAL"), "startMinutes", List.of(720, 1260), "dayMask", 31, "minReserve", 50, "maxLots", 10, "listingMin", 90));
         check(Json.b(nv.j, "ok", false), "会場を追加: " + nv.raw);
         String vid = Json.str(mp(nv.j.get("item")), "id", "");
@@ -212,6 +213,7 @@ public class TradeWebTests {
         check(Json.i(my("GET", "sales/" + eid, null, ak).j, "cur", -1) == 0, "いま競っている番号が分かる");
         Resp tooLow = my("POST", "sales/" + eid + "/bid", Map.of("amount", reserve + 500L * Money.K + 1), ak);
         check(!Json.b(tooLow.j, "ok", true), "最低上げ幅に満たない入札は不可");
+        TradeSettings.set("quest.enabled", 0);
         long s0 = eco.balance("u-steve");
         t += 6500; hub.sales.tick(t);
         check(Json.str(my("GET", "sales/" + eid, null, ak).j, "phase", "").equals("RESULT") || e.state == Sales.State.DONE, "競りが締まる");
@@ -219,7 +221,7 @@ public class TradeWebTests {
         check(e.state == Sales.State.DONE && e.soldCount == 1, "終了・1頭落札");
         check(data.horse("t-s1").ownerUuid.equals("u-alex") && data.horse("t-s1").location != Location.SALE, "落札者の牧場に移る");
         long fee5 = Math.round((reserve + 500L * Money.K) * TradeSettings.get("sales.commissionPct") / 100.0);
-        check(eco.balance("u-steve") == s0 + (reserve + 500L * Money.K) - fee5, "売り手は手数料を引いて受け取る");
+        check(eco.balance("u-steve") == s0 + (reserve + 500L * Money.K) - fee5, "売り手は手数料を引いて受け取る " + (eco.balance("u-steve") - s0) + " 期待 " + (reserve + 500L * Money.K - fee5));
         check(eco.balance("u-alex") == a0 - (reserve + 500L * Money.K), "買い手の支払いは落札額");
         boolean stillListed = false;
         for (Object o : Json.list(my("GET", "sales", null, ak).j, "items")) if (eid.equals(Json.str(mp(o), "id", ""))) stillListed = true;

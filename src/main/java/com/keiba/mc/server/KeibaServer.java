@@ -125,6 +125,88 @@ public final class KeibaServer {
         return babelService;
     }
 
+    private JobService jobService;
+
+    public JobService jobs() {
+        if (jobService == null) jobService = new JobService(this);
+        return jobService;
+    }
+
+    private WildService wildService;
+
+    /** 野生馬(馬探屋)のゲーム側。 */
+    public WildService wild() {
+        if (wildService == null) wildService = new WildService(this);
+        return wildService;
+    }
+
+    private PaddockService paddockService;
+
+    /** 馬探放牧ブロックのゲーム側。 */
+    public PaddockService paddock() {
+        if (paddockService == null) paddockService = new PaddockService(this);
+        return paddockService;
+    }
+
+    private TrainService trainService;
+
+    /** ジョブ訓練場のゲーム側。 */
+    public TrainService train() {
+        if (trainService == null) trainService = new TrainService(this);
+        return trainService;
+    }
+
+    private ConciergeService conciergeService;
+
+    /** バベルの塔のコンシェルジュ・倉庫番。 */
+    public ConciergeService concierge() {
+        if (conciergeService == null) conciergeService = new ConciergeService(this);
+        return conciergeService;
+    }
+
+    /** 新聞を渡す(ルームサービス)。出ている新聞がどの競馬場にもなければ理由を返す。成功は null。 */
+    public String givePaperTo(net.minecraft.server.level.ServerPlayer sp) {
+        for (Venue v : data.venues.values()) {
+            RaceFactory.Prepared pr = paperRace(v);
+            if (pr == null) continue;
+            java.util.Map<String, Object> face = PaperFace.build(pr, now());
+            if (face == null) continue;
+            net.minecraft.world.item.ItemStack st = com.keiba.mc.item.ModItems.makePaper(face);
+            if (!sp.getInventory().add(st)) sp.drop(st, false, net.minecraft.util.Prediction.SERVER_ONLY);
+            return null;
+        }
+        return "出走表の確定した次のレースがありません";
+    }
+
+    private GangService gangService;
+
+    /** ギャング(組織・手下)のゲーム側。 */
+    public GangService gang() {
+        if (gangService == null) gangService = new GangService(this);
+        return gangService;
+    }
+
+    private BankService bankService;
+    private com.keiba.mc.world.BankBuilder bankBuilder;
+
+    /** 銀行のゲーム側(窓口・金庫・警備員・死亡時の没収)。 */
+    public BankService bank() {
+        if (bankService == null) bankService = new BankService(this);
+        return bankService;
+    }
+
+    public com.keiba.mc.world.BankBuilder bankBuilder() {
+        if (bankBuilder == null) bankBuilder = new com.keiba.mc.world.BankBuilder(this);
+        return bankBuilder;
+    }
+
+    private com.keiba.mc.world.TrainingBuilder trainBuilder;
+
+    public com.keiba.mc.world.TrainingBuilder trainBuilder() {
+        if (trainBuilder == null) trainBuilder = new com.keiba.mc.world.TrainingBuilder(this);
+        return trainBuilder;
+    }
+
     public com.keiba.mc.world.BabelBuilder babelBuilder() {
         return babelBuilder;
     }
@@ -381,6 +463,7 @@ public final class KeibaServer {
 
         // --- スケジューラ ---
         scheduler = new Scheduler(data, economy);
+        try { gang(); } catch (Throwable t) { LOG.error("[keiba] gang init", t); }
         scheduler.yearMs = Training.CFG.yearMs;
         scheduler.forecastSims = KeibaConfig.FORECAST_SIMS.get();
         scheduler.publicMoneyPerType = KeibaConfig.PUBLIC_MONEY.get();
@@ -777,6 +860,16 @@ public final class KeibaServer {
                 LOG.error("[keiba] exchangeBuilder", t);
             }
         }
+        try {
+            trainBuilder().tick();
+        } catch (Throwable t) {
+            LOG.error("[keiba] trainBuilder", t);
+        }
+        try {
+            bankBuilder().tick();
+        } catch (Throwable t) {
+            LOG.error("[keiba] bankBuilder", t);
+        }
         if (babelBuilder != null) {
             try {
                 babelBuilder.tick();
@@ -908,6 +1001,16 @@ public final class KeibaServer {
                 LOG.error("[keiba] exchangeBuilder", t);
             }
         }
+        try {
+            trainBuilder().tick();
+        } catch (Throwable t) {
+            LOG.error("[keiba] trainBuilder", t);
+        }
+        try {
+            bankBuilder().tick();
+        } catch (Throwable t) {
+            LOG.error("[keiba] bankBuilder", t);
+        }
         if (babelBuilder != null) {
             try {
                 babelBuilder.tick();
@@ -956,6 +1059,48 @@ public final class KeibaServer {
                 black.tick();
             } catch (Throwable t) {
                 LOG.error("[keiba] tipsters.tick", t);
+            }
+        }
+        if (tickCount % 20 == 15) {
+            try {
+                wild().tick(now());
+            } catch (Throwable t) {
+                LOG.error("[keiba] wild.tick", t);
+            }
+        }
+        if (tickCount % 20 == 9) {
+            try {
+                gang().tick(now());
+            } catch (Throwable t) {
+                LOG.error("[keiba] gang.tick", t);
+            }
+        }
+        if (tickCount % 20 == 11) {
+            try {
+                concierge().tick(now());
+            } catch (Throwable t) {
+                LOG.error("[keiba] concierge.tick", t);
+            }
+        }
+        if (tickCount % 20 == 7) {
+            try {
+                bank().tick(now());
+            } catch (Throwable t) {
+                LOG.error("[keiba] bank.tick", t);
+            }
+        }
+        if (tickCount % 20 == 5) {
+            try {
+                paddock().tick(now());
+            } catch (Throwable t) {
+                LOG.error("[keiba] paddock.tick", t);
+            }
+        }
+        if (tickCount % 10 == 5) {
+            try {
+                jobs().tick(now());
+            } catch (Throwable t) {
+                LOG.error("[keiba] jobs.tick", t);
             }
         }
         if (tickCount % 20 == 3) {

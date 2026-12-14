@@ -110,7 +110,7 @@ public final class BlackService {
             return false;
         // 競馬場(券売所)
         for (Venue v : ks.data().venues.values()) {
-            if (v.origin == null || v.spots.isEmpty())
+            if (!com.keiba.mc.world.VenueGeometry.ready(v))
                 continue;
             ServerLevel lv = ks.levelOf(v);
             if (p.level() != lv)
@@ -160,7 +160,7 @@ public final class BlackService {
         }
         Venue ug = null;
         for (Venue v : ks.data().venues.values())
-            if (com.keiba.core.Underground.isVenue(v) && v.origin != null && !v.spots.isEmpty())
+            if (com.keiba.core.Underground.isVenue(v) && com.keiba.mc.world.VenueGeometry.ready(v))
                 ug = v;
         net.minecraft.world.phys.Vec3 at = ug == null ? null : com.keiba.mc.world.VenueGeometry.spot(ug, "ticket");
         ServerLevel lv = ug == null ? null : ks.levelOf(ug);
