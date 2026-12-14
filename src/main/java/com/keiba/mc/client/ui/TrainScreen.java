@@ -65,6 +65,10 @@ public final class TrainScreen extends Screen {
     private boolean rhSent;
     // 問題系
     private long pickAt;
+    // 1問の制限時間
+    private long qT0 = now();
+    private boolean qTimeoutSent;
+    private final long[] keyAt = new long[512];
 
     public TrainScreen(Map<String, Object> vm) {
         super(Component.literal("keiba-train"));
@@ -76,7 +80,7 @@ public final class TrainScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (!closing) { closing = true; ClientActions.send("train.close", "game", game); }
+        if (!closing) { closing = true; ClientActions.send(page.equals("play") ? "train.abort" : "train.close", "game", game); }   // プレイ中に閉じたら中断(成績なし)
         UiManager.clearCurrent(null);
         super.onClose();
     }
@@ -90,8 +94,9 @@ public final class TrainScreen extends Screen {
         boolean fresh = !np.equals(page) || !ng.equals(game);
         vm = v; page = np; game = ng;
         if (np.equals("go")) { onClose(); return; }
+        if (np.equals("closed")) { closing = true; onClose(); return; }   // サーバーが強制終了した(ダウンなど)
         if (fresh) {
-            pageAt = now(); parts.clear(); lastEvN = -1; fbText = "";
+            pageAt = now(); parts.clear(); lastEvN = -1; fbText = ""; qT0 = now(); qTimeoutSent = false;
             if (np.equals("play")) initPlay();
             if (np.equals("result")) burstResult();
         }
@@ -127,7 +132,7 @@ public final class TrainScreen extends Screen {
         String ev = Json.str(d, "ev", "");
         if (evN != lastEvN) {
             boolean first = lastEvN < 0;
-            lastEvN = evN;
+            lastEvN = evN; qT0 = now(); qTimeoutSent = false;
             if (!first && !ev.isEmpty()) {
                 fbAt = now(); fbPick = (int) Json.l(d, "pick", -1); fbAnswer = (int) Json.l(d, "answer", -1);
                 switch (ev) {
@@ -138,6 +143,7 @@ public final class TrainScreen extends Screen {
                     case "round": fbText = "ROUND CLEAR!"; fbColor = YEL; burst(PW / 2, 70, 26, YEL, 90); break;
                     case "scene": fbText = "手当て完了!"; fbColor = YEL; burst(PW / 2, 70, 22, YEL, 80); break;
                     case "pad": rhPressAt = now(); rhPress = fbPick; break;
+                    case "time": fbText = "時間切れ!"; fbColor = RED; break;
                     case "go": break;
                     default: break;
                 }
@@ -360,8 +366,9 @@ public final class TrainScreen extends Screen {
             case "GATE": info = "反応を測る回数: " + Json.l(vm, "tries", 3) + "回"; break;
             case "MASH": info = "制限時間: " + Json.l(vm, "sec", 10) + "秒"; break;
             case "SPRINT": info = "障害物: 最大" + Json.l(vm, "hurdles", 0) + "個" + (vm.containsKey("parSec") ? " / Sの目安: " + Json.d(vm, "parSec", 0) + "秒" : ""); break;
-            case "POSTS": info = vm.containsKey("posts") ? "ポスト: " + Json.l(vm, "posts", 4) + "か所" : ""; break;
-            default: info = "出題数: " + Json.l(vm, "rounds", 5) + "問"; break;
+            case "POSTS": info = (vm.containsKey("posts") ? "ポスト: " + Json.l(vm, "posts", 4) + "か所 / " : "") + "制限 " + Json.l(vm, "postSec", 90) + "秒 / 強制終了キーで中断"; break;
+            case "RHYTHM": info = "ラウンド: " + Json.l(vm, "rounds", 6) + "回(間違えるとそこで終了)"; break;
+            default: info = "出題数: " + Json.l(vm, "rounds", 5) + "問" + (Json.l(vm, "qsec", 0) > 0 ? " / 1問 " + Json.l(vm, "qsec", 0) + "秒" : ""); break;
         }
         if (!info.isEmpty()) text(g, info, 14, 152, DIM);
         // 右: 動くデモ
@@ -503,7 +510,21 @@ public final class TrainScreen extends Screen {
 
     // ------------------------------------------------------------------ プレイ
 
+    /** 1問の制限時間(サーバーの設定)。バーが減り、0になったら時間切れを報告する。 */
+    private void timeBar(GuiGraphicsExtractor g, long t) {
+        long lim = Json.l(data(), "sec", 0);
+        if (lim <= 0 || game.equals("RHYTHM") || game.equals("GATE") || game.equals("MASH")) return;
+        long el = Math.max(0, t - qT0), tot = lim * 1000L;
+        double frac = Math.max(0, 1.0 - el / (double) tot);
+        rect(g, 0, 30, PW, 3, 0xFF0C0D10);
+        rect(g, 0, 30, (int) (PW * frac), 3, frac > 0.5 ? GREEN : frac > 0.25 ? ORANGE : RED);
+        right(g, String.format("%.0f", Math.ceil(Math.max(0, (tot - el) / 1000.0))) + "秒", PW - 8, 36, frac > 0.25 ? DIM : RED);
+        if (el >= tot && !qTimeoutSent && fbText.isEmpty()) { qTimeoutSent = true; ClientActions.send("train.in", "game", game, "arg", "timeout"); }
+        else if (el >= tot && !qTimeoutSent && t - fbAt > 900) { qTimeoutSent = true; ClientActions.send("train.in", "game", game, "arg", "timeout"); }
+    }
+
     private void drawPlay(GuiGraphicsExtractor g, long t) {
+        timeBar(g, t);
         switch (game) {
             case "GATE": playGate(g, t); break;
             case "MASH": playMash(g, t); break;
@@ -527,7 +548,7 @@ public final class TrainScreen extends Screen {
     }
 
     private void quit(GuiGraphicsExtractor g, boolean session) {
-        btn(g, "やめる", 12, 211, 56, 18, 0xFF5A5F6B, true, () -> { ClientActions.send(session ? "train.abort" : "train.close", "game", game); onClose(); });
+        btn(g, "やめる(Esc)", 12, 211, 70, 18, 0xFF5A5F6B, true, () -> { ClientActions.send(session ? "train.abort" : "train.close", "game", game); onClose(); });
     }
 
     // ---- ゲート反応
@@ -574,7 +595,7 @@ public final class TrainScreen extends Screen {
         }
         if (gState == 0) center(g, t < gT0 ? "READY…" : "ランプが消えたら!", PW / 2, 130, t < gT0 ? DIM : TEXT);
         else if (go) { float k = 1f + 0.12f * (float) Math.sin((t - gGoAt) / 60.0); bigShadow(g, "GO!", PW / 2, 124, 2.4f * k, GREEN); center(g, "クリック / スペース", PW / 2, 150, YEL); }
-        else if (gState == 2 && gTry < gTries) { long ms = gMs[gTry]; int gi = ms <= 300 ? 4 : ms <= 380 ? 3 : ms <= 500 ? 2 : ms <= 750 ? 1 : 0; bigShadow(g, ms + " ms", PW / 2, 124, 2f, GC[gi]); }
+        else if (gState == 2 && gTry < gTries) { long ms = gMs[gTry]; double gsv = Json.d(vm, "gs", 300); int gi = ms <= gsv ? 4 : ms <= Json.d(vm, "ga", gsv + 80) ? 3 : ms <= Json.d(vm, "gb", gsv + 200) ? 2 : ms <= Json.d(vm, "gc", gsv + 450) ? 1 : 0; bigShadow(g, ms + " ms", PW / 2, 124, 2f, GC[gi]); }
         else if (fly) bigShadow(g, gTimedOut ? "反応なし…" : "フライング!", PW / 2, 124, 2f, RED);
         // 記録
         int bx = 14;
@@ -627,8 +648,9 @@ public final class TrainScreen extends Screen {
         for (int i = 0; i < 6; i++) rect(g, tx + tw - 4, 52 + i * 15, 3, 7, 0xFFFFFFFF);
         // 目安の段階
         int by = 148;
-        bar(g, 14, by, PW - 28, 10, p, p >= 1 ? GC[4] : p >= 0.85 ? GC[3] : p >= 0.65 ? GC[2] : p >= 0.45 ? GC[1] : GC[0]);
-        double[] th = {0.45, 0.65, 0.85, 1.0};
+        double tA = Json.d(vm, "pA", 85) / 100.0, tB = Json.d(vm, "pB", 65) / 100.0, tC = Json.d(vm, "pC", 45) / 100.0;
+        bar(g, 14, by, PW - 28, 10, p, p >= 1 ? GC[4] : p >= tA ? GC[3] : p >= tB ? GC[2] : p >= tC ? GC[1] : GC[0]);
+        double[] th = {tC, tB, tA, 1.0};
         for (int i = 0; i < 4; i++) {
             int mx = 14 + 1 + (int) ((PW - 30) * th[i]);
             rect(g, mx - 1, by - 2, 2, 14, 0xFFFFFFFF);
@@ -656,7 +678,8 @@ public final class TrainScreen extends Screen {
 
     // ---- リズム騎乗
 
-    private static final long RH_STEP = 700, RH_LIT = 460;
+    private long rhStep() { return Math.max(150, Json.l(data(), "stepMs", 700)); }
+    private long rhLit() { return Math.max(80, Json.l(data(), "litMs", 460)); }
 
     private void playRhythm(GuiGraphicsExtractor g, long t) {
         Map<String, Object> d = data();
@@ -672,9 +695,9 @@ public final class TrainScreen extends Screen {
         boolean showing = phase.equals("show");
         if (showing && t >= rhShowAt) {
             long e = t - rhShowAt;
-            int idx = (int) (e / RH_STEP);
-            if (idx < seq.size() && e % RH_STEP < RH_LIT) lit = ((Number) seq.get(idx)).intValue();
-            if (idx >= seq.size() && e > seq.size() * RH_STEP + 300 && !rhSent) { rhSent = true; ClientActions.send("train.in", "game", "RHYTHM", "arg", "ok"); }
+            int idx = (int) (e / rhStep());
+            if (idx < seq.size() && e % rhStep() < rhLit()) lit = ((Number) seq.get(idx)).intValue();
+            if (idx >= seq.size() && e > seq.size() * rhStep() + 300 && !rhSent) { rhSent = true; ClientActions.send("train.in", "game", "RHYTHM", "arg", "ok"); }
         }
         String banner = showing ? (t < rhShowAt ? "よーい…" : "よく見て!") : phase.equals("input") ? "あなたの番!" : "";
         bigShadow(g, banner, PW / 2, 52, 1.2f, showing ? TEXT : YEL);
@@ -697,7 +720,7 @@ public final class TrainScreen extends Screen {
         int total = len, bx = PW / 2 - total * 8;
         for (int i = 0; i < total; i++) {
             boolean doneD = phase.equals("input") && i < pos;
-            disc(g, bx + i * 16 + 8, 168, 4, doneD ? GREEN : showing && lit >= 0 && t >= rhShowAt && (int) ((t - rhShowAt) / RH_STEP) == i ? YEL : 0xFF3A3F49);
+            disc(g, bx + i * 16 + 8, 168, 4, doneD ? GREEN : showing && lit >= 0 && t >= rhShowAt && (int) ((t - rhShowAt) / rhStep()) == i ? YEL : 0xFF3A3F49);
         }
         center(g, showing ? "光る順番を覚えましょう(" + len + "つ)" : "同じ順番に押す(" + Math.min(len, pos + 1) + "つめ)", PW / 2, 180, DIM);
         center(g, "キー 1 2 3 4 でも押せます", PW / 2, 196, DIM);
@@ -990,10 +1013,16 @@ public final class TrainScreen extends Screen {
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
         int k = event.key();
+        long tk = now();
+        boolean fresh = k < 0 || k >= keyAt.length || tk - keyAt[k] > 55;   // 押しっぱなしの自動連射(キーリピート)は数えない
+        if (k >= 0 && k < keyAt.length) keyAt[k] = tk;
         if (page.equals("play")) {
+            if (game.equals("MASH") && k != 256 && !(k >= 290 && k <= 314) && !(k >= 340 && k <= 347)) {   // 追い比べ: Esc以外のどのキーでも連打できる
+                if (fresh) mashBump();
+                return true;
+            }
             if (k == 32 || k == 257) {
-                if (game.equals("GATE")) { gateReact(); return true; }
-                if (game.equals("MASH")) { mashBump(); return true; }
+                if (game.equals("GATE")) { if (fresh) gateReact(); return true; }
             }
             if (game.equals("RHYTHM") && k >= 49 && k <= 52) { rhPad(k - 49); return true; }
         }

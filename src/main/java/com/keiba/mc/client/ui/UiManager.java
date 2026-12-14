@@ -31,6 +31,8 @@ public final class UiManager {
         if (screen.equals("train")) {   // ジョブ訓練場の専用画面(遊び方・ミニゲーム・結果)
             if (mc.gui.screen() instanceof TrainScreen ts) {
                 ts.update(vm);
+            } else if ("closed".equals(Json.str(vm, "page", ""))) {
+                return;   // 強制終了の知らせ。画面はもう閉じている
             } else {
                 current = null;
                 mc.setScreenAndShow(new TrainScreen(vm));

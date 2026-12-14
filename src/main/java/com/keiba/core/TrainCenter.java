@@ -176,7 +176,9 @@ public final class TrainCenter {
         if (g == null || g.world) return Jobs.Res.no("その種目は、台で行います");
         Jobs.Res r = pay(uuid, g, now);
         if (!r.ok) return r;
-        sessions.put(uuid, TrainGames.start(g, rng));
+        TrainGames.Session ns = TrainGames.start(g, rng);
+        if (ns != null) ns.qStart = now;
+        sessions.put(uuid, ns);
         return Jobs.Res.ok("");
     }
 
@@ -187,7 +189,11 @@ public final class TrainCenter {
     public synchronized Map<String, Object> input(String uuid, String arg, long now) {
         TrainGames.Session s = sessions.get(uuid);
         if (s == null) return null;
-        s.input(arg);
+        // 制限時間: 時間切れの報告、または経過時間が制限を(通信の余裕つきで)超えていたら、不正解として進める
+        boolean late = s.limitSec > 0 && s.qStart > 0 && now - s.qStart > s.limitSec * 1000L + 2500L;
+        if ("timeout".equals(arg) || late) {
+            if (s.limitSec > 0 && (late || now - s.qStart >= s.limitSec * 1000L - 1500L)) { s.timeout(); s.qStart = now; }
+        } else { int before = s.evN; s.input(arg); if (s.evN != before) s.qStart = now; }
         TrainGames.Frame f = s.frame();
         Map<String, Object> m = f.toMap();
         if (s.done()) {
@@ -284,7 +290,7 @@ public final class TrainCenter {
         if (r.next < n) { r.next++; return Jobs.Res.ok(r.next + "番のポストへ"); }
         posts.remove(uuid);
         long ms = now - r.startMs;
-        if (ms > 120_000L) return Jobs.Res.no("時間がかかりすぎました。もう一度1番から");
+        if (ms > Math.max(20, TradeSettings.l("job.train.posts.limitSec")) * 1000L) return Jobs.Res.no("時間がかかりすぎました(制限 " + TradeSettings.l("job.train.posts.limitSec") + "秒)。もう一度1番から");
         Jobs.Res f = finish(uuid, Game.POSTS, TrainGames.postsGrade(r.dist, ms), now, String.format("%.1f秒", ms / 1000.0));
         return new Jobs.Res(true, f.msg, f.id, 0);
     }
@@ -430,6 +436,12 @@ public final class TrainCenter {
     public synchronized boolean lampOn(Hit hit) {
         for (GateRun r : gates.values()) if (r.lit && r.site == hit.site && r.st == hit.station) return true;
         return false;
+    }
+
+    /** 何か訓練の途中か(画面の種目・ゲート・追い比べ・坂路・ポスト巡り)。ダウンしたときの強制終了の判断に使う。 */
+    public synchronized boolean active(String uuid) {
+        return sessions.containsKey(uuid) || gates.containsKey(uuid) || sprints.containsKey(uuid) || mashes.containsKey(uuid) || posts.containsKey(uuid)
+                || gateTries.containsKey(uuid) || mashTries.containsKey(uuid);
     }
 
     public synchronized void forget(String uuid) { sessions.remove(uuid); gates.remove(uuid); sprints.remove(uuid); mashes.remove(uuid); posts.remove(uuid); }

@@ -365,8 +365,8 @@ public final class RaceHud {
         long el = Json.l(train, "el", 0) + (now - trainAt);
         boolean sprint = "SPRINT".equals(Json.str(train, "game", ""));
         int cw = 250, x = (w - cw) / 2, y = 6;
-        g.fill(x - 1, y - 1, x + cw + 1, y + 47, 0xFFFFC928);
-        g.fill(x, y, x + cw, y + 46, 0xE0101114);
+        g.fill(x - 1, y - 1, x + cw + 1, y + 59, 0xFFFFC928);
+        g.fill(x, y, x + cw, y + 58, 0xE0101114);
         g.fill(x, y, x + cw, y + 3, 0xFFFFC928);
         g.text(f, sprint ? "坂路ダッシュ" : "ポスト巡り", x + 8, y + 8, 0xFFF2F3F5, false);
         double par = Json.d(train, "par", 0);
@@ -398,7 +398,17 @@ public final class RaceHud {
                 g.text(f, String.valueOf(i), cx - f.width(String.valueOf(i)) / 2, cy - 4, 0xFF111111, false);
             }
             g.text(f, "光っているポストへ", x + 8, y + 19, 0xFF9097A3, false);
+            if (train.containsKey("dist")) {   // 次のポストの方向(矢印)と距離
+                double ang = Json.d(train, "ang", 0), dist = Json.d(train, "dist", 0);
+                String[] ar = {"↑", "↗", "→", "↘", "↓", "↙", "←", "↖"};
+                int ai = (int) Math.floorMod(Math.round(ang / 45.0), 8L);
+                bigText(g, f, ar[ai], x + cw - 64, y + 26, 2f, (Math.abs(ang) < 25) ? 0xFF3FCF8E : 0xFFFFC928);
+                g.text(f, String.format("%.0fm", dist), x + cw - 44, y + 34, 0xFFF2F3F5, false);
+            }
+            long lim = Json.l(train, "limit", 0);
+            if (lim > 0) g.text(f, "制限 " + lim + "秒", x + 8, y + 49, el / 1000.0 > lim * 0.8 ? 0xFFFF9F2E : 0xFF9097A3, false);
         }
+        g.text(f, "[" + ClientSetup.KEY_TRAIN_QUIT.getTranslatedKeyMessage().getString() + "] 強制終了", x + cw - 70, y + 49, 0xFF6B7280, false);
         if (el < 1300) {
             int a = 255 - (int) (el * 255 / 1300);
             bigText(g, f, "GO!", w / 2, g.guiHeight() / 3, 4f, (Math.max(0, a) << 24) | 0x3FCF8E);

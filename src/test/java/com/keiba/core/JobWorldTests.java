@@ -25,7 +25,56 @@ public class JobWorldTests {
         return data;
     }
 
+    // ---------------------------------------------------------------- ミニゲームごとの難易度設定・制限時間・強制終了
+    static void trainDifficulty() throws Exception {
+        // 設定キーがぜんぶ「訓練場: ミニゲーム別」にあり、種目ごとに数値が違う
+        for (String k : new String[]{"job.train.gate.s", "job.train.mash.s", "job.train.sprint.par", "job.train.posts.pS", "job.train.rhythm.stepMs",
+                "job.train.menu.sec", "job.train.eye.sec", "job.train.blend.sec", "job.train.growth.sec", "job.train.care.sec", "job.train.menu.rounds"}) {
+            TradeSettings.Def df = TradeSettings.def(k);
+            check(df != null && df.group.equals("訓練場: ミニゲーム別"), "設定がある: " + k);
+        }
+        // 難しい既定: 画面種目は最初から制限時間つき、Sは全問正解が必要
+        TradeSettings.reset();
+        for (Game g : new Game[]{Game.MENU, Game.EYE, Game.GROWTH, Game.BLEND, Game.CARE}) {
+            TrainGames.Session s = TrainGames.start(g, new Rng(3));
+            check(s.limitSec > 0, g.label + ": 既定で制限時間がある");
+            check(TrainGames.qGrade(g, 0.9) < 4, g.label + ": 1つでもミスするとSにならない");
+            check(TrainGames.qGrade(g, 1.0) == 4, g.label + ": 全部できればS");
+        }
+        check(TrainGames.start(Game.RHYTHM, new Rng(3)).limitSec == 0, "リズムは制限時間なし(速さで難しくする)");
+        // 設定を変えると効く
+        TradeSettings.set("job.train.menu.rounds", 3);
+        check(TrainGames.start(Game.MENU, new Rng(1)).frame().data.get("rounds").equals(3L), "問題数を設定で変えられる");
+        TradeSettings.set("job.train.menu.pS", 60);
+        check(TrainGames.qGrade(Game.MENU, 0.6) == 4, "Sの線を下げるとミスしてもS");
+        TradeSettings.set("job.train.menu.sec", 0);
+        check(TrainGames.start(Game.MENU, new Rng(1)).limitSec == 0, "制限時間を0にすると無制限");
+        TradeSettings.set("job.train.rhythm.startLen", 6); TradeSettings.set("job.train.rhythm.lenStep", 2); TradeSettings.set("job.train.rhythm.stepMs", 300);
+        Map<String, Object> rf = TrainGames.start(Game.RHYTHM, new Rng(2)).frame().data;
+        check(rf.get("len").equals(6L) && rf.get("stepMs").equals(300L), "リズム: 合図の数と速さを設定で変えられる: " + rf.get("len") + "," + rf.get("stepMs"));
+        TradeSettings.reset();
+        // 制限時間: サーバーでも判定(時間切れの報告 / 大幅に遅れた回答は不正解)
+        GameData d = fresh(); Economy eco = new Economy(d.store);
+        long now = System.currentTimeMillis(); String tr = "wtd";
+        eco.deposit(tr, 1_000_000L * Money.K); d.jobs.join(tr, Job.TRAINER, now);
+        TradeSettings.set("job.train.cdSec", 0); TradeSettings.set("job.train.daily", 20);
+        TradeSettings.set("job.train.menu.sec", 5); TradeSettings.set("job.train.menu.rounds", 3);
+        check(d.train.startUi(tr, Game.MENU, now, new Rng(9)).ok, "制限時間つきで始められる");
+        Map<String, Object> m1 = d.train.input(tr, "timeout", now + 100);   // 早すぎる「時間切れ」報告は無視
+        check(Json.obj(m1, "data").get("q").equals(1L), "早すぎる時間切れは無視される");
+        Map<String, Object> m2 = d.train.input(tr, "timeout", now + 5000);
+        check(Json.obj(m2, "data").get("q").equals(2L) && "time".equals(Json.str(Json.obj(m2, "data"), "ev", "")), "時間切れで次の問題へ(不正解)");
+        Map<String, Object> m3 = d.train.input(tr, "0", now + 5000 + 20000);   // 20秒後の回答は遅すぎ
+        check(Json.obj(m3, "data").get("q").equals(3L), "制限を大きく過ぎた回答は不正解にされて進む");
+        // 強制終了・ダウン用: 途中かどうか、forgetで消える
+        check(d.train.active(tr), "途中の訓練がある");
+        d.train.forget(tr);
+        check(!d.train.active(tr) && d.train.frameOf(tr) == null, "強制終了で片付く");
+        TradeSettings.reset();
+    }
+
     static void run() throws Exception {
+        trainDifficulty();
         skills();
         gears();
         grades();
@@ -287,9 +336,9 @@ public class JobWorldTests {
         double dist = TrainPlan.dist(sprintStart, sprintGoal), par = TradeSettings.get("job.train.sprint.par");
         long ideal = (long) (dist / par * 1000);
         check(TrainGames.sprintGrade(dist, ideal) == 4, "坂路: 基準の速さでS");
-        check(TrainGames.sprintGrade(dist, (long) (ideal * 1.1)) == 3, "坂路: 10%遅いとA");
-        check(TrainGames.sprintGrade(dist, (long) (ideal * 1.3)) == 2, "坂路: 30%遅いとB");
-        check(TrainGames.sprintGrade(dist, (long) (ideal * 1.6)) == 1, "坂路: 60%遅いとC");
+        check(TrainGames.sprintGrade(dist, (long) (ideal / ((TradeSettings.get("job.train.sprint.rA") / 100.0 + 1) / 2))) == 3, "坂路: 少し遅いとA");
+        check(TrainGames.sprintGrade(dist, (long) (ideal / ((TradeSettings.get("job.train.sprint.rB") + TradeSettings.get("job.train.sprint.rA")) / 200.0)) ) == 2, "坂路: もう少し遅いとB");
+        check(TrainGames.sprintGrade(dist, (long) (ideal / ((TradeSettings.get("job.train.sprint.rC") + TradeSettings.get("job.train.sprint.rB")) / 200.0)) ) == 1, "坂路: さらに遅いとC");
         check(TrainGames.sprintGrade(dist, ideal * 3) == 0, "坂路: とても遅いとD");
         check(TrainGames.sprintGrade(dist, (long) (dist / 5.6 * 1000)) == 4, "坂路: ふつうのダッシュ(約5.6ブロック/秒)でSに届く(以前はCが上限だった)");
         // 障害物の位置: 数・間隔・範囲

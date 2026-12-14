@@ -22,6 +22,7 @@
  "key.keiba.sale_up": "セリ: 10%上乗せ入札",
  "key.keiba.sale_ui": "セリ: 入札ボタン画面",
  "key.keiba.hud": "レースHUD表示切替",
+ "key.keiba.train_quit": "訓練ミニゲームを強制終了",
  "entity.keiba.npc.groom": "厩務員",
  "entity.keiba.npc.trainer": "調教師",
  "entity.keiba.npc.jockey": "騎手",

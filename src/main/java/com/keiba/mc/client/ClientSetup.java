@@ -36,6 +36,9 @@ public final class ClientSetup {
             KeyMapping.Category.MISC);
     public static final KeyMapping KEY_SALE_UI = new KeyMapping("key.keiba.sale_ui", InputConstants.KEY_G,
             KeyMapping.Category.MISC);
+    /** 訓練場のミニゲーム(坂路ダッシュ・ポスト巡りなど)を、走っている最中に強制終了するキー。 */
+    public static final KeyMapping KEY_TRAIN_QUIT = new KeyMapping("key.keiba.train_quit", InputConstants.KEY_X,
+            KeyMapping.Category.MISC);
     public static final KeyMapping KEY_HUD = new KeyMapping("key.keiba.hud", InputConstants.KEY_H,
             KeyMapping.Category.MISC);
 
@@ -69,6 +72,7 @@ public final class ClientSetup {
             e.register(KEY_TERMINAL);
             e.register(KEY_CAMERA);
             e.register(KEY_HUD);
+            e.register(KEY_TRAIN_QUIT);
             e.register(KEY_SALE_BID);
             e.register(KEY_SALE_UP);
             e.register(KEY_SALE_UI);
@@ -88,6 +92,8 @@ public final class ClientSetup {
                 RaceCamera.cycle();
             while (KEY_HUD.consumeClick())
                 RaceHud.toggle();
+            while (KEY_TRAIN_QUIT.consumeClick())   // 訓練の強制終了(走っている最中。画面の種目は Esc で中断)
+                com.keiba.mc.client.ui.ClientActions.send("train.quit", "game", "");
             // 席に座ってセールを見ている間: キーで入札 / ボタン画面
             boolean sv = RaceHud.saleVisible();
             while (KEY_SALE_BID.consumeClick())

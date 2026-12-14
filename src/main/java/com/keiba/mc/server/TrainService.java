@@ -9,6 +9,7 @@ import com.keiba.core.TrainPlan.Kind;
 import com.keiba.mc.block.ModBlocks;
 import com.keiba.mc.block.TrainStationBlock;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.Block;
@@ -33,6 +34,7 @@ public final class TrainService {
     private final Map<String, Game> viewing = new HashMap<>();
     private final Set<String> hudOn = new HashSet<>();
     private final Map<String, BlockPos> litPost = new HashMap<>();
+    private final Map<String, Integer> lastNext = new HashMap<>();
     /** 障害物: ブロックの場所(dim|x|y|z) → 使っている人たち / 人ごとの場所。 */
     private final Map<String, Set<String>> hurdleOwners = new HashMap<>();
     private final Map<String, List<String>> myHurdles = new HashMap<>();
@@ -119,8 +121,33 @@ public final class TrainService {
 
     // ------------------------------------------------------------------ 進行(0.5秒ごと)
 
+    /** 訓練をぜんぶ強制終了する(強制終了キー・ダウン)。成績は付けず、障害物・光るポスト・HUD・専用画面を片付ける。 */
+    private void endAll(ServerPlayer sp, String msg) {
+        if (sp == null) return;
+        String me = uid(sp);
+        boolean wasViewing = viewing.remove(me) != null;
+        data().train.forget(me); data().train.abortTimed(me);
+        done.remove(me); pending.remove(me); clearHurdles(me); lastNext.remove(me);
+        try { Net.sendHud(sp, Json.write(Json.map("train", Json.map()))); } catch (RuntimeException ignored) { }
+        BlockPos old = litPost.remove(me);
+        if (old != null) { for (ServerLevel l : ks.server().getAllLevels()) if (l.hasChunkAt(old)) setLit(l, old, false); }
+        hudOn.remove(me);
+        if (wasViewing) ks.ui().push(sp, "train", Json.map("page", "closed", "game", "", "msg", msg));
+        if (msg != null && !msg.isEmpty()) { ks.bars().toast(sp.getUUID(), msg, ks.now()); sp.sendSystemMessage(KeibaServer.line("§6[訓練場] §f" + msg)); }
+    }
+
+    /** ダウン(倒れている)あいだは、訓練を続けられない: 途中のものを強制終了する。 */
+    private void downCheck() {
+        for (ServerPlayer sp : new ArrayList<>(ks.server().getPlayerList().getPlayers())) {
+            String me = uid(sp);
+            boolean busy = viewing.containsKey(me) || hudOn.contains(me) || data().train.active(me);
+            if (busy && data().downs.isDown(me)) endAll(sp, "§c倒れたので、訓練は強制終了になりました");
+        }
+    }
+
     public void tick(long now) {
         sweepOnce();
+        try { downCheck(); } catch (RuntimeException ignored) { }
         try { hud(now); } catch (RuntimeException ignored) { /* 表示の失敗で進行を止めない */ }
         List<Event> evs = data().train.tick(now);
         for (Event e : evs) {
@@ -176,7 +203,10 @@ public final class TrainService {
                 "fee", TradeSettings.l("job.train.fee"), "left", (long) data().train.dailyLeft(me, now), "max", (long) data().train.dailyMax(me),
                 "stat", g.stat, "statLabel", Jobs.STAT_LABEL.getOrDefault(g.stat, g.stat),
                 "value", gm == null ? 0L : Json.l(gm, "value", 0), "exp", gm == null ? 0.0 : Json.d(gm, "exp", 0), "need", gm == null ? 0.0 : Json.d(gm, "need", 0),
-                "best", gm == null ? "" : Json.str(gm, "best", ""), "rounds", (long) TradeSettings.i("job.train.rounds"),
+                "best", gm == null ? "" : Json.str(gm, "best", ""),
+                "rounds", g.world ? 0L : (long) TradeSettings.i("job.train." + g.name().toLowerCase() + ".rounds"),
+                "qsec", g.world || g == Game.RHYTHM ? 0L : (long) TradeSettings.i("job.train." + g.name().toLowerCase() + ".sec"),
+                "postSec", TradeSettings.l("job.train.posts.limitSec"),
                 "tries", (long) TradeSettings.i("job.train.gate.tries"), "sec", TradeSettings.l("job.train.mash.sec"),
                 "hurdles", (long) TradeSettings.i("job.train.sprint.hurdles"), "job", g.job.label, "wallet", ks.economy().balance(me));
         Hit h = pending.get(me);
@@ -221,6 +251,10 @@ public final class TrainService {
     public Map<String, Object> uiAction(ServerPlayer sp, String action, Map<String, Object> a) {
         String me = uid(sp);
         long now = ks.now();
+        if (action.equals("train.quit")) {   // 強制終了キー: 途中のものがあるときだけ
+            if (viewing.containsKey(me) || hudOn.contains(me) || data().train.active(me)) endAll(sp, "§e訓練を強制終了しました(成績なし)");
+            return null;
+        }
         Game g = Game.of(Json.str(a, "game", ""));
         if (g == null) return null;
         switch (action) {
@@ -276,12 +310,16 @@ public final class TrainService {
                 if (!r.ok) return introVm(sp, g, r.msg);
                 List<Object> ds = new ArrayList<>();
                 for (String x : r.id.split(",")) ds.add(Long.parseLong(x));
-                return Json.map("page", "play", "game", g.name(), "delays", ds, "tries", r.n);
+                return Json.map("page", "play", "game", g.name(), "delays", ds, "tries", r.n, "gs", TradeSettings.get("job.train.gate.s"),
+                        "ga", TradeSettings.get("job.train.gate.s") + TradeSettings.get("job.train.gate.stepA"),
+                        "gb", TradeSettings.get("job.train.gate.s") + TradeSettings.get("job.train.gate.stepB"),
+                        "gc", TradeSettings.get("job.train.gate.s") + TradeSettings.get("job.train.gate.stepC"));
             }
             case MASH: {
                 r = data().train.mashBegin(me, now);
                 if (!r.ok) return introVm(sp, g, r.msg);
-                return Json.map("page", "play", "game", g.name(), "sec", r.n, "goal", TradeSettings.get("job.train.mash.s"));
+                return Json.map("page", "play", "game", g.name(), "sec", r.n, "goal", TradeSettings.get("job.train.mash.s"),
+                        "pA", TradeSettings.get("job.train.mash.pA"), "pB", TradeSettings.get("job.train.mash.pB"), "pC", TradeSettings.get("job.train.mash.pC"));
             }
             case SPRINT: {
                 Hit h = pending.get(me);
@@ -404,8 +442,9 @@ public final class TrainService {
                 double par = goal == null ? 0 : TrainPlan.dist(ru.start, goal) / Math.max(0.5, TradeSettings.get("job.train.sprint.par"));
                 m = Json.map("game", "SPRINT", "el", el, "frac", frac, "hurdles", hf, "par", par);
             } else {
-                m = Json.map("game", "POSTS", "el", el, "next", (long) ru.next, "total", (long) ru.total);
-                try {   // 次のポストだけ光らせる
+                m = Json.map("game", "POSTS", "el", el, "next", (long) ru.next, "total", (long) ru.total,
+                        "limit", TradeSettings.l("job.train.posts.limitSec"));
+                try {   // 次のポストだけ光らせる。どこにあるか(矢印・距離)を送り、柱状のパーティクルでも目立たせる
                     List<TrainPlan.Station> ps = TrainPlan.posts(ru.start.lane);
                     if (ru.next >= 1 && ru.next <= ps.size()) {
                         int[] w = TrainCenter.worldOf(ru.site, ps.get(ru.next - 1));
@@ -417,6 +456,17 @@ public final class TrainService {
                             setLit(lv, bp, true);
                             litPost.put(ru.uuid, bp);
                         }
+                        Integer ln = lastNext.put(ru.uuid, ru.next);
+                        if (lv != null) {
+                            if (ln != null && ln != ru.next) Snd.play(lv, w[0], w[1], w[2], "block.note_block.chime", 1.2F, 0.8F + 0.1F * ru.next);
+                            lv.sendParticles(ParticleTypes.END_ROD, w[0] + 0.5, w[1] + 1.6, w[2] + 0.5, 5, 0.12, 1.1, 0.12, 0.01);
+                            lv.sendParticles(ParticleTypes.GLOW, w[0] + 0.5, w[1] + 0.6, w[2] + 0.5, 3, 0.4, 0.3, 0.4, 0.0);
+                        }
+                        double dx = w[0] + 0.5 - sp.getX(), dz = w[2] + 0.5 - sp.getZ();
+                        double want = Math.toDegrees(Math.atan2(-dx, dz)), rel = want - sp.getYRot();
+                        rel = ((rel % 360) + 540) % 360 - 180;
+                        m.put("dist", Math.round(Math.sqrt(dx * dx + dz * dz) * 10) / 10.0);
+                        m.put("ang", Math.round(rel));
                     }
                 } catch (RuntimeException ignored) { }
             }
@@ -424,6 +474,7 @@ public final class TrainService {
         }
         for (String u : new ArrayList<>(hudOn)) {
             if (active.contains(u)) continue;
+            lastNext.remove(u);
             ServerPlayer sp = player(u);
             if (sp != null) Net.sendHud(sp, Json.write(Json.map("train", Json.map())));
             BlockPos old = litPost.remove(u);
